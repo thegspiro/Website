@@ -1,6 +1,15 @@
 {% extends "admin/layout.html" %}
 {% block title %}Requests · Admin · The Logbook{% endblock %}
 {% block admin %}
+{% macro pages(p, label) -%}
+{% if p.prev or p.next %}
+<nav aria-label="Pages of {{ label }}"><p>
+  {% if p.prev %}<a href="{{ p.prev }}">Newer {{ label }}</a>{% endif %}
+  {% if p.prev and p.next %} · {% endif %}
+  {% if p.next %}<a href="{{ p.next }}">Older {{ label }}</a>{% endif %}
+</p></nav>
+{% endif %}
+{%- endmacro %}
 <h1>Requests</h1>
 <p>{{ new_counts.quotes }} new quote request{{ "s" if new_counts.quotes != 1 }} · {{ new_counts.contacts }} new message{{ "s" if new_counts.contacts != 1 }}</p>
 <form method="get" action="/admin" class="field">
@@ -29,6 +38,7 @@
   </tbody>
 </table>
 {% else %}<p>None.</p>{% endif %}
+{{ pages(quote_pages, "quote requests") }}
 
 <h2>Messages</h2>
 {% if contacts %}
@@ -46,6 +56,7 @@
   </tbody>
 </table>
 {% else %}<p>None.</p>{% endif %}
+{{ pages(contact_pages, "messages") }}
 
 <h2>Content refresh</h2>
 <table class="admin-table">

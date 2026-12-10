@@ -136,3 +136,12 @@ async def test_contact_is_stored_and_rate_limited(client) -> None:  # noqa: ANN0
         "/contact", data={**VALID_CONTACT, "form_token": token}, headers=other
     )
     assert response.status_code == 303
+
+
+def test_email_rules() -> None:
+    from app.forms import EMAIL_RE
+
+    assert EMAIL_RE.match("o'brien@example.org")
+    assert not EMAIL_RE.match("pat@exa'mple.org")
+    assert not EMAIL_RE.match("pat@example")
+    assert not EMAIL_RE.match("<pat>@example.org")

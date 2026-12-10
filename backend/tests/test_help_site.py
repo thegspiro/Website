@@ -38,6 +38,7 @@ def test_current_release_and_resolution(help_root: Path) -> None:
     )
     release = current_release(get_settings())
     assert release is not None and release.sha == SHA_A and release.csp == HELP_CSP
+    assert release.name.startswith(SHA_A + "-")
 
     found, slash = resolve_file(release, "")
     assert found is not None and found.read_text() == "home" and not slash
@@ -69,6 +70,16 @@ def test_help_page_exists(help_root: Path) -> None:
     assert help_page_exists(release, "/help/docs/x/")
     assert not help_page_exists(release, "/help/docs/y/")
     assert help_page_exists(None, "/help/anything/")
+
+
+def test_prune_keeps_current_and_newest(help_root: Path) -> None:
+    for build in range(5):
+        make_release(help_root, SHA_A, {"index.html": str(build)}, build=build)
+    current = current_release(get_settings())
+    assert current is not None
+    help_site._prune(help_root, 2, current.name)
+    left = sorted(p.name for p in (help_root / "releases").iterdir())
+    assert current.name in left and len(left) == 2
 
 
 def test_cache_control() -> None:
@@ -123,7 +134,14 @@ def test_build_switches_current_and_skips_when_unchanged(
     assert release.csp == "default-src 'self'"
     assert settings.help_site_url in (release.site / "index.html").read_text()
     assert build_help(settings) is None
+
+    first = release
     assert build_help(settings, force=True) == sha
+    rebuilt = current_release(settings)
+    # A forced rebuild of the same commit lands in a new directory; the one
+    # that was live is left whole until pruning, never rewritten in place.
+    assert rebuilt is not None and rebuilt.name != first.name
+    assert (first.site / "index.html").is_file()
 
 
 def test_failed_build_keeps_previous_release(help_root: Path, source_repo: Path) -> None:

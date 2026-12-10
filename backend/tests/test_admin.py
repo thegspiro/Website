@@ -170,22 +170,38 @@ async def test_status_update_needs_csrf_and_is_audited(client) -> None:  # noqa:
     detail = await client.get(f"/admin/quotes/{quote_id}")
     assert detail.status_code == 200 and "Need help please" in detail.text
     csrf = _token(detail.text, "csrf_token")
+    version = _token(detail.text, "version")
 
     forged = await client.post(
-        f"/admin/quotes/{quote_id}", data={"status": "closed", "csrf_token": "forged"}
+        f"/admin/quotes/{quote_id}",
+        data={"status": "closed", "csrf_token": "forged", "version": version},
     )
     assert forged.status_code == 403
 
     bad_status = await client.post(
-        f"/admin/quotes/{quote_id}", data={"status": "deleted", "csrf_token": csrf}
+        f"/admin/quotes/{quote_id}",
+        data={"status": "deleted", "csrf_token": csrf, "version": version},
     )
     assert bad_status.status_code == 422
 
     ok = await client.post(
         f"/admin/quotes/{quote_id}",
-        data={"status": "quoted", "admin_notes": "Sent quote", "csrf_token": csrf},
+        data={
+            "status": "quoted",
+            "admin_notes": "Sent quote",
+            "csrf_token": csrf,
+            "version": version,
+        },
     )
     assert ok.status_code == 303
+
+    # A save from a tab opened before that edit is refused, not applied.
+    stale = await client.post(
+        f"/admin/quotes/{quote_id}",
+        data={"status": "reviewed", "admin_notes": "", "csrf_token": csrf, "version": version},
+    )
+    assert stale.status_code == 409
+    assert "changed after you opened it" in stale.text
     async with get_sessionmaker()() as session:
         stored = await session.get(QuoteRequest, quote_id)
         assert (
@@ -195,3 +211,62 @@ async def test_status_update_needs_csrf_and_is_audited(client) -> None:  # noqa:
     assert "login_ok" in actions and "quote_updated" in actions
 
     assert (await client.get("/admin/quotes/999999")).status_code == 404
+
+
+async def test_concurrent_mfa_with_one_code_signs_in_once(db: None) -> None:
+    import asyncio
+
+    import httpx
+
+    from app.main import app
+
+    secret = pyotp.random_base32()
+    await _make_admin(secret)
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as one:
+        await _password_step(one)
+        page = await one.get("/admin/mfa")
+        form_token = _token(page.text)
+        cookies = dict(one.cookies)
+    code = pyotp.TOTP(secret).now()
+
+    async def attempt() -> int:
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://testserver", cookies=cookies
+        ) as c:
+            r = await c.post("/admin/mfa", data={"code": code, "form_token": form_token})
+            return 1 if r.headers.get("location") == "/admin" else 0
+
+    results = await asyncio.gather(attempt(), attempt())
+    assert sum(results) == 1
+    async with get_sessionmaker()() as session:
+        full = [
+            s for s in (await session.execute(select(AdminSession))).scalars() if s.stage == "full"
+        ]
+    assert len(full) == 1
+
+
+async def test_dashboard_pages_through_older_requests(client) -> None:  # noqa: ANN001
+    secret = pyotp.random_base32()
+    await _make_admin(secret)
+    async with get_sessionmaker()() as session:
+        for i in range(52):
+            session.add(
+                QuoteRequest(
+                    department_name=f"Dept {i:02d}",
+                    department_type="volunteer",
+                    contact_name="Pat",
+                    email="pat@example.org",
+                    hosting="unraid",
+                    services=["install"],
+                    message="Need help please",
+                )
+            )
+        await session.commit()
+    await _sign_in(client, secret)
+    first = await client.get("/admin?status=new")
+    assert "Dept 51" in first.text and "Dept 00" not in first.text
+    assert 'href="/admin?qpage=2&amp;status=new"' in first.text
+    second = await client.get("/admin?qpage=2&status=new")
+    assert "Dept 00" in second.text and "Dept 01" in second.text and "Dept 51" not in second.text
+    assert "Newer quote requests" in second.text

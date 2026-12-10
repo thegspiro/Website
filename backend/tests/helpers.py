@@ -9,8 +9,11 @@ SHA_B = "b" * 40
 HELP_CSP = "default-src 'self'; script-src 'self' 'sha256-test'"
 
 
-def make_release(help_dir: Path, sha: str, pages: dict[str, str], csp: str = HELP_CSP) -> Path:
-    release = help_dir / "releases" / sha
+def make_release(
+    help_dir: Path, sha: str, pages: dict[str, str], csp: str = HELP_CSP, build: int = 0
+) -> Path:
+    name = f"{sha}-{build:016x}"
+    release = help_dir / "releases" / name
     for rel, body in pages.items():
         target = release / "site" / rel
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -19,7 +22,7 @@ def make_release(help_dir: Path, sha: str, pages: dict[str, str], csp: str = HEL
     link = help_dir / "current"
     if link.is_symlink() or link.exists():
         link.unlink()
-    link.symlink_to(Path("releases") / sha)
+    link.symlink_to(Path("releases") / name)
     return release
 
 

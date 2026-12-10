@@ -9,7 +9,9 @@ from pydantic import BaseModel, BeforeValidator, Field, ValidationError, field_v
 
 from app.models import DEPARTMENT_TYPES, HOSTING_CHOICES, SERVICE_CHOICES
 
-EMAIL_RE = re.compile(r"^[^@\s<>\"']+@[^@\s<>\"']+\.[^@\s<>\"']+$")
+# Apostrophes are allowed before the @ (o'brien@example.org is a real
+# mailbox) but not in the domain, where they are never valid.
+EMAIL_RE = re.compile(r"^[^@\s<>\"]+@[^@\s<>\"']+\.[^@\s<>\"']+$")
 PHONE_RE = re.compile(r"^[0-9+().\-\s]{0,40}$")
 
 

@@ -8,9 +8,13 @@ is switched to it only after the build succeeds, so visitors never see a
 half-written site, and a failed build leaves the last good one in place.
 
 Layout under HELP_DIR:
-    releases/<commit sha>/site/   the built pages
-    releases/<commit sha>/csp     the Content-Security-Policy for those pages
-    current -> releases/<commit sha>
+    releases/<sha>-<build id>/site/   the built pages
+    releases/<sha>-<build id>/csp     the Content-Security-Policy for them
+    current -> releases/<sha>-<build id>
+
+Every build gets a new directory, even a forced rebuild of the commit already
+being served, so the directory "current" points at is never modified or
+deleted while it is live.
     venvs/<hash>/                 build tools, reused while requirements match
     work/                         scratch space for in-progress builds
 """
@@ -24,6 +28,7 @@ import shutil
 import subprocess  # nosec B404 - argument lists only, never a shell string
 import sys
 import tempfile
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -32,6 +37,7 @@ from loguru import logger
 from app.config import Settings
 
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
+RELEASE_RE = re.compile(r"^([0-9a-f]{40})-([0-9a-f]{16})$")
 CSP_RE = re.compile(r'add_header\s+Content-Security-Policy\s+"([^"]+)"\s+always;')
 # Theme bundles carry a content hash in their names, so they can be cached
 # for good; everything else changes with each docs update.
@@ -47,6 +53,7 @@ class HelpBuildError(RuntimeError):
 @dataclass(frozen=True)
 class HelpRelease:
     sha: str
+    name: str
     site: Path
     csp: str
 
@@ -61,12 +68,17 @@ def current_release(settings: Settings) -> HelpRelease | None:
         target = link.resolve(strict=True)
     except (FileNotFoundError, RuntimeError, OSError):
         return None
-    sha = target.name
+    match = RELEASE_RE.match(target.name)
     site = target / "site"
     csp_file = target / "csp"
-    if not SHA_RE.match(sha) or not site.is_dir() or not csp_file.is_file():
+    if not match or not site.is_dir() or not csp_file.is_file():
         return None
-    return HelpRelease(sha=sha, site=site, csp=csp_file.read_text("utf-8").strip())
+    return HelpRelease(
+        sha=match.group(1),
+        name=target.name,
+        site=site,
+        csp=csp_file.read_text("utf-8").strip(),
+    )
 
 
 def resolve_file(release: HelpRelease, url_path: str) -> tuple[Path | None, bool]:
@@ -181,26 +193,26 @@ def _ensure_venv(root: Path, requirements: Path, env: dict[str, str], timeout: i
     return venv
 
 
-def _switch_current(root: Path, sha: str) -> None:
+def _switch_current(root: Path, name: str) -> None:
     tmp_link = root / f".current-{os.getpid()}"
     if tmp_link.is_symlink() or tmp_link.exists():
         tmp_link.unlink()
-    tmp_link.symlink_to(Path("releases") / sha)
+    tmp_link.symlink_to(Path("releases") / name)
     os.replace(tmp_link, root / "current")
 
 
-def _prune(root: Path, keep: int, current_sha: str) -> None:
+def _prune(root: Path, keep: int, current_name: str) -> None:
     releases = root / "releases"
     if not releases.is_dir():
         return
     dirs = sorted(
-        (p for p in releases.iterdir() if p.is_dir() and SHA_RE.match(p.name)),
+        (p for p in releases.iterdir() if p.is_dir() and RELEASE_RE.match(p.name)),
         key=lambda p: p.stat().st_mtime,
         reverse=True,
     )
     kept = 0
     for path in dirs:
-        if path.name == current_sha or kept < keep:
+        if path.name == current_name or kept < keep:
             kept += 1
             continue
         shutil.rmtree(path, ignore_errors=True)
@@ -262,16 +274,15 @@ def build_help(settings: Settings, *, force: bool = False) -> str | None:
         if not match:
             raise HelpBuildError("build did not produce a Content-Security-Policy")
 
-        release = root / "releases" / sha
-        staging = root / "releases" / f".{sha}.partial"
-        shutil.rmtree(staging, ignore_errors=True)
+        name = f"{sha}-{time.time_ns():016x}"
+        release = root / "releases" / name
+        staging = root / "releases" / f".{name}.partial"
         staging.mkdir(parents=True)
         shutil.move(str(built_site), str(staging / "site"))
         (staging / "csp").write_text(match.group(1), "utf-8")
-        shutil.rmtree(release, ignore_errors=True)
         os.replace(staging, release)
 
-    _switch_current(root, sha)
-    _prune(root, settings.help_keep_releases, sha)
+    _switch_current(root, name)
+    _prune(root, settings.help_keep_releases, name)
     logger.info("help build: now serving {}", sha[:12])
     return sha

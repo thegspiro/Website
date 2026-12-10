@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import hashlib
+import hmac
 from datetime import timedelta
 from typing import Any
+from urllib.parse import urlencode
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from loguru import logger
 from sqlalchemy import func, select
@@ -183,6 +186,21 @@ async def mfa_submit(
         return _login_page(
             request, settings, "admin/mfa.html", "Too many attempts. Wait 15 minutes.", 429
         )
+    # Lock the admin row so two requests racing with the same code are
+    # serialised: the second sees the first's totp_last_step and is refused
+    # as a replay. Re-check the password-stage session under the lock, since
+    # the first request deletes it on success.
+    user = (
+        await session.execute(
+            select(AdminUser)
+            .where(AdminUser.id == user.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one()
+    if await load_session(session, request, settings, "password") is None:
+        await session.rollback()
+        return RedirectResponse("/admin/login", status_code=303)
     if is_locked(user) or not verify_totp(settings, user, str(form.get("code") or "")[:16]):
         register_failure(user)
         await audit(session, request, settings, "mfa_failed", user.id)
@@ -231,6 +249,8 @@ def _status_filter(value: str | None, allowed: tuple[str, ...]) -> str | None:
 async def dashboard(
     request: Request,
     status: str | None = None,
+    qpage: int = Query(default=1, ge=1, le=100000),
+    cpage: int = Query(default=1, ge=1, le=100000),
     auth: tuple[AdminSession, AdminUser] = Depends(require_admin),
     session: AsyncSession = Depends(get_session),
 ) -> Response:
@@ -238,8 +258,20 @@ async def dashboard(
     quote_status = _status_filter(status, REQUEST_STATUSES)
     contact_status = _status_filter(status, CONTACT_STATUSES)
 
-    quotes_q = select(QuoteRequest).order_by(QuoteRequest.created_at.desc()).limit(PAGE_SIZE)
-    contacts_q = select(ContactMessage).order_by(ContactMessage.created_at.desc()).limit(PAGE_SIZE)
+    # One extra row tells whether a next page exists. id breaks ties between
+    # submissions in the same second so rows never shift between pages.
+    quotes_q = (
+        select(QuoteRequest)
+        .order_by(QuoteRequest.created_at.desc(), QuoteRequest.id.desc())
+        .offset((qpage - 1) * PAGE_SIZE)
+        .limit(PAGE_SIZE + 1)
+    )
+    contacts_q = (
+        select(ContactMessage)
+        .order_by(ContactMessage.created_at.desc(), ContactMessage.id.desc())
+        .offset((cpage - 1) * PAGE_SIZE)
+        .limit(PAGE_SIZE + 1)
+    )
     if status:
         quotes_q = quotes_q.where(QuoteRequest.status == (quote_status or "__none__"))
         contacts_q = contacts_q.where(ContactMessage.status == (contact_status or "__none__"))
@@ -259,14 +291,18 @@ async def dashboard(
         ).scalar_one(),
     }
     jobs = list((await session.execute(select(SyncState).order_by(SyncState.job))).scalars())
+    quotes = list((await session.execute(quotes_q)).scalars())
+    contacts = list((await session.execute(contacts_q)).scalars())
     return render(
         request,
         "admin/dashboard.html",
         {
             "user": user,
             "csrf_token": admin_session.csrf_token,
-            "quotes": list((await session.execute(quotes_q)).scalars()),
-            "contacts": list((await session.execute(contacts_q)).scalars()),
+            "quotes": quotes[:PAGE_SIZE],
+            "contacts": contacts[:PAGE_SIZE],
+            "quote_pages": _pager(status, "qpage", qpage, len(quotes) > PAGE_SIZE, cpage=cpage),
+            "contact_pages": _pager(status, "cpage", cpage, len(contacts) > PAGE_SIZE, qpage=qpage),
             "new_counts": new_counts,
             "jobs": jobs,
             "status": status or "",
@@ -274,6 +310,36 @@ async def dashboard(
         },
         headers=NO_STORE,
     )
+
+
+def _pager(
+    status: str | None, key: str, page: int, has_next: bool, **other: int
+) -> dict[str, str | None]:
+    """Previous/next links for one list, keeping the filter and the other list's page."""
+
+    def link(target: int) -> str:
+        params: dict[str, str | int] = {k: v for k, v in other.items() if v > 1}
+        if status:
+            params["status"] = status
+        if target > 1:
+            params[key] = target
+        query = urlencode(sorted(params.items()))
+        return f"/admin?{query}" if query else "/admin"
+
+    return {
+        "prev": link(page - 1) if page > 1 else None,
+        "next": link(page + 1) if has_next else None,
+    }
+
+
+def record_version(item: Any) -> str:
+    """A fingerprint of the editable fields, sent with the edit form.
+
+    Saving compares it with the row as it is now, so a save from a tab opened
+    before someone else's edit is refused instead of overwriting their notes.
+    """
+    raw = f"{item.status}\0{item.admin_notes}".encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()
 
 
 async def _get_or_404(session: AsyncSession, model: Any, item_id: int) -> Any:
@@ -300,6 +366,7 @@ async def quote_detail(
             "item": item,
             "csrf_token": admin_session.csrf_token,
             "statuses": REQUEST_STATUSES,
+            "version": record_version(item),
         },
         headers=NO_STORE,
     )
@@ -322,6 +389,7 @@ async def contact_detail(
             "item": item,
             "csrf_token": admin_session.csrf_token,
             "statuses": CONTACT_STATUSES,
+            "version": record_version(item),
         },
         headers=NO_STORE,
     )
@@ -340,10 +408,27 @@ async def _update(
     admin_session, user = auth
     await check_csrf(request, admin_session)
     form = await request.form()
-    item = await _get_or_404(session, model, item_id)
     new_status = str(form.get("status") or "")
     if new_status not in allowed:
         raise HTTPException(status_code=422, detail="Unknown status")
+    item = (
+        await session.execute(
+            select(model)
+            .where(model.id == item_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one_or_none()
+    if item is None:
+        raise HTTPException(status_code=404)
+    if not hmac.compare_digest(str(form.get("version") or ""), record_version(item)):
+        await session.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "This request changed after you opened it. " "Reload it and make your change again."
+            ),
+        )
     item.status = new_status
     item.admin_notes = str(form.get("admin_notes") or "")[:10000]
     await audit(
