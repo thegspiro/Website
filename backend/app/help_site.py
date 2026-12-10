@@ -21,6 +21,7 @@ deleted while it is live.
 
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import os
 import re
@@ -219,6 +220,25 @@ def _prune(root: Path, keep: int, current_name: str) -> None:
 
 
 def build_help(settings: Settings, *, force: bool = False) -> str | None:
+    """Build /help, one build at a time.
+
+    The worker's scheduled build and a manual `build-help` run in different
+    processes. An exclusive lock on a file in HELP_DIR serialises them, so one
+    build can never prune a release another has finished but not yet
+    published. A second build waits, then usually finds the commit already
+    built and returns.
+    """
+    root = _root(settings)
+    root.mkdir(parents=True, exist_ok=True)
+    with open(root / ".build.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            return _build_locked(settings, force=force)
+        finally:
+            fcntl.flock(lock, fcntl.LOCK_UN)
+
+
+def _build_locked(settings: Settings, *, force: bool) -> str | None:
     """Build /help from the source repository's branch head.
 
     Returns the commit built, or None when the current build is already

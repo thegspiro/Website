@@ -164,3 +164,14 @@ def test_build_without_csp_is_refused(help_root: Path, source_repo: Path) -> Non
     with pytest.raises(HelpBuildError, match="Content-Security-Policy"):
         build_help(get_settings())
     assert current_release(get_settings()) is None
+
+
+def test_overlapping_builds_leave_a_served_release(help_root: Path, source_repo: Path) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
+    settings = get_settings().model_copy(update={"help_keep_releases": 1})
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(lambda _: build_help(settings, force=True), range(2)))
+    assert all(results)
+    release = current_release(settings)
+    assert release is not None and (release.site / "index.html").is_file()
