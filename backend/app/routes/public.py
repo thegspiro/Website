@@ -1,0 +1,255 @@
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi import APIRouter, Depends, Request
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from loguru import logger
+from pydantic import ValidationError
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.config import Settings, get_settings
+from app.db import get_session
+from app.forms import ContactForm, QuoteForm, errors_by_field
+from app.models import ContactMessage, ContentItem, QuoteRequest, Release
+from app.ratelimit import get_redis, hit
+from app.security import check_form_token, client_ip, ip_hash, make_form_token
+from app.turnstile import verify_turnstile
+from app.web import local_markdown, render
+
+router = APIRouter()
+
+FORM_COOKIE = "lb_form"
+HONEYPOT_FIELD = "website"
+
+
+async def _content(session: AsyncSession, *keys: str) -> dict[str, ContentItem]:
+    rows = await session.execute(select(ContentItem).where(ContentItem.key.in_(keys)))
+    return {item.key: item for item in rows.scalars()}
+
+
+async def _latest_release(session: AsyncSession) -> Release | None:
+    rows = await session.execute(
+        select(Release)
+        .where(Release.published_at.is_not(None))
+        .order_by(Release.published_at.desc())
+        .limit(1)
+    )
+    return rows.scalar_one_or_none()
+
+
+@router.get("/", response_class=HTMLResponse)
+async def home(request: Request, session: AsyncSession = Depends(get_session)) -> Response:
+    content = await _content(session, "features_summary", "modules", "repo_stats")
+    modules = content.get("modules")
+    module_titles = [m["title"] for m in (modules.data or {}).get("modules", [])] if modules else []
+    return render(
+        request,
+        "home.html",
+        {
+            "features": content.get("features_summary"),
+            "module_titles": module_titles,
+            "stats": (content["repo_stats"].data if "repo_stats" in content else None),
+            "latest": await _latest_release(session),
+        },
+    )
+
+
+@router.get("/features", response_class=HTMLResponse)
+async def features(request: Request, session: AsyncSession = Depends(get_session)) -> Response:
+    content = await _content(session, "features_summary", "modules")
+    modules = content.get("modules")
+    return render(
+        request,
+        "features.html",
+        {
+            "features": content.get("features_summary"),
+            "core": modules,
+            "modules": (modules.data or {}).get("modules", []) if modules else [],
+        },
+    )
+
+
+@router.get("/our-story", response_class=HTMLResponse)
+async def our_story(request: Request) -> Response:
+    return render(request, "story.html", {"body": local_markdown("our-story")})
+
+
+@router.get("/one-place", response_class=HTMLResponse)
+async def one_place(request: Request) -> Response:
+    return render(request, "one_place.html", {"body": local_markdown("one-place")})
+
+
+@router.get("/install", response_class=HTMLResponse)
+async def install(request: Request, session: AsyncSession = Depends(get_session)) -> Response:
+    content = await _content(session, "install")
+    return render(request, "synced_page.html", {"item": content.get("install"), "kind": "install"})
+
+
+@router.get("/faq", response_class=HTMLResponse)
+async def faq(request: Request, session: AsyncSession = Depends(get_session)) -> Response:
+    content = await _content(session, "faq")
+    return render(request, "synced_page.html", {"item": content.get("faq"), "kind": "faq"})
+
+
+@router.get("/changelog", response_class=HTMLResponse)
+async def changelog(request: Request, session: AsyncSession = Depends(get_session)) -> Response:
+    rows = await session.execute(select(Release).order_by(Release.published_at.desc()).limit(20))
+    content = await _content(session, "repo_stats")
+    return render(
+        request,
+        "changelog.html",
+        {
+            "releases": list(rows.scalars()),
+            "stats": (content["repo_stats"].data if "repo_stats" in content else None),
+        },
+    )
+
+
+@router.get("/pricing", response_class=HTMLResponse)
+async def pricing(request: Request) -> Response:
+    return render(request, "pricing.html")
+
+
+@router.get("/support", response_class=HTMLResponse)
+async def support() -> Response:
+    return RedirectResponse("/pricing", status_code=301)
+
+
+# --- forms ------------------------------------------------------------------
+
+
+def _form_response(
+    request: Request,
+    settings: Settings,
+    template: str,
+    context: dict[str, Any],
+    status_code: int = 200,
+) -> Response:
+    token = make_form_token(settings)
+    response = render(
+        request,
+        template,
+        {**context, "form_token": token},
+        status_code=status_code,
+        headers={"Cache-Control": "no-store"},
+    )
+    response.set_cookie(
+        FORM_COOKIE,
+        token,
+        max_age=2 * 60 * 60,
+        httponly=True,
+        secure=settings.cookie_secure,
+        samesite="lax",
+        path="/",
+    )
+    return response
+
+
+async def _guard(request: Request, settings: Settings, form: Any) -> tuple[str | None, str]:
+    """Shared checks for both forms. Returns (problem, ip_hash)."""
+    ip = client_ip(request, settings)
+    hashed = ip_hash(ip, settings)
+    if not check_form_token(settings, request.cookies.get(FORM_COOKIE), form.get("form_token")):
+        return "Your form expired. Please send it again.", hashed
+    if not await hit(get_redis(), f"form:{hashed}", settings.form_rate_limit_per_hour, 3600):
+        return (
+            "Too many messages from your network in the last hour. Please try again later.",
+            hashed,
+        )
+    if not await verify_turnstile(settings, form.get("cf-turnstile-response"), ip):
+        return "We could not confirm you are not a bot. Please try again.", hashed
+    return None, hashed
+
+
+@router.get("/quote", response_class=HTMLResponse)
+async def quote_form(request: Request, settings: Settings = Depends(get_settings)) -> Response:
+    return _form_response(request, settings, "quote.html", {"values": {}, "errors": {}})
+
+
+@router.post("/quote", response_class=HTMLResponse)
+async def quote_submit(
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    form = await request.form()
+    values: dict[str, Any] = {
+        k: str(form.get(k) or "") for k in QuoteForm.model_fields if k != "services"
+    }
+    values["services"] = [str(v) for v in form.getlist("services")]
+    if form.get(HONEYPOT_FIELD):
+        logger.info("quote form: honeypot filled, dropped")
+        return RedirectResponse("/thanks", status_code=303)
+    problem, hashed = await _guard(request, settings, form)
+    if problem:
+        return _form_response(
+            request,
+            settings,
+            "quote.html",
+            {"values": values, "errors": {}, "problem": problem},
+            400,
+        )
+    try:
+        data = QuoteForm.model_validate(values)
+    except ValidationError as exc:
+        return _form_response(
+            request,
+            settings,
+            "quote.html",
+            {"values": values, "errors": errors_by_field(exc)},
+            422,
+        )
+    record = QuoteRequest(**data.model_dump(), ip_hash=hashed, status="new")
+    session.add(record)
+    await session.commit()
+    logger.info("quote request {} stored", record.id)
+    return RedirectResponse("/thanks", status_code=303)
+
+
+@router.get("/contact", response_class=HTMLResponse)
+async def contact_form(request: Request, settings: Settings = Depends(get_settings)) -> Response:
+    return _form_response(request, settings, "contact.html", {"values": {}, "errors": {}})
+
+
+@router.post("/contact", response_class=HTMLResponse)
+async def contact_submit(
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    form = await request.form()
+    values = {k: str(form.get(k) or "") for k in ContactForm.model_fields}
+    if form.get(HONEYPOT_FIELD):
+        logger.info("contact form: honeypot filled, dropped")
+        return RedirectResponse("/thanks", status_code=303)
+    problem, hashed = await _guard(request, settings, form)
+    if problem:
+        return _form_response(
+            request,
+            settings,
+            "contact.html",
+            {"values": values, "errors": {}, "problem": problem},
+            400,
+        )
+    try:
+        data = ContactForm.model_validate(values)
+    except ValidationError as exc:
+        return _form_response(
+            request,
+            settings,
+            "contact.html",
+            {"values": values, "errors": errors_by_field(exc)},
+            422,
+        )
+    record = ContactMessage(**data.model_dump(), ip_hash=hashed, status="new")
+    session.add(record)
+    await session.commit()
+    logger.info("contact message {} stored", record.id)
+    return RedirectResponse("/thanks", status_code=303)
+
+
+@router.get("/thanks", response_class=HTMLResponse)
+async def thanks(request: Request) -> Response:
+    return render(request, "thanks.html")

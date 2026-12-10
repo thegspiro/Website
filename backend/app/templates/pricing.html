@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Support and pricing · The Logbook{% endblock %}
+{% block main %}
+<div class="page"><div class="wrap">
+  <h1>Support and pricing</h1>
+  <p class="lead">The Logbook is free to download and run. If your department wants a person to help, every engagement is quoted for your department's size, setup and needs, so a small volunteer company is not priced like a county agency.</p>
+  <div class="grid">
+    <div class="card tier">
+      <h2>Community</h2>
+      <p class="price-note">Free</p>
+      <ul>
+        <li>Install and admin guides in <a href="/help/">Help</a></li>
+        <li>Questions and bug reports on <a href="https://github.com/{{ source_repo }}/issues">GitHub</a></li>
+        <li>Answered as time allows</li>
+      </ul>
+    </div>
+    <div class="card tier">
+      <h2>Install help</h2>
+      <p class="price-note">One-time, quoted</p>
+      <ul>
+        <li>Remote install on Unraid, Docker or a cloud server</li>
+        <li>Secure access set up, such as a Cloudflare Tunnel</li>
+        <li>A walkthrough for your first administrator</li>
+      </ul>
+    </div>
+    <div class="card tier">
+      <h2>Hourly sessions and blocks</h2>
+      <p class="price-note">By the hour, quoted</p>
+      <ul>
+        <li>Screen-share sessions for setup, data moves or training</li>
+        <li>Prepaid blocks of hours to use through the year</li>
+      </ul>
+    </div>
+    <div class="card tier">
+      <h2>Monthly or annual support</h2>
+      <p class="price-note">Ongoing, quoted</p>
+      <ul>
+        <li>Email support with a set response time</li>
+        <li>Upgrade help as new versions ship</li>
+        <li>A set number of hours each month</li>
+      </ul>
+    </div>
+  </div>
+  <section class="section">
+    <h2>How a quote works</h2>
+    <ol>
+      <li>Tell us about your department and what you need on the <a href="/quote">quote form</a>.</li>
+      <li>We reply by email with any questions, then a written quote.</li>
+      <li>Nothing is billed until you accept the quote.</li>
+    </ol>
+    <p><a class="button" href="/quote">Request a quote</a></p>
+  </section>
+</div></div>
+{% endblock %}

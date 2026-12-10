@@ -1,0 +1,157 @@
+from __future__ import annotations
+
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.responses import PlainTextResponse, RedirectResponse, Response
+from fastapi.staticfiles import StaticFiles
+from loguru import logger
+from sqlalchemy import text
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from app.admin_auth import NotSignedIn
+from app.config import get_settings
+from app.db import dispose_engine, get_sessionmaker
+from app.help_site import current_release, resolve_file
+from app.ratelimit import close_redis, get_redis
+from app.routes import admin, help, public
+from app.web import APP_DIR, render
+
+# Turnstile's widget is the only third-party script, and only the two form
+# pages load it.
+SITE_CSP = (
+    "default-src 'self'; "
+    "script-src 'self' https://challenges.cloudflare.com; "
+    "frame-src https://challenges.cloudflare.com; "
+    "img-src 'self' data: https:; "
+    "style-src 'self'; "
+    "font-src 'self'; "
+    "connect-src 'self'; "
+    "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+)
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    get_settings()  # fail fast on missing or malformed configuration
+    yield
+    await dispose_engine()
+    await close_redis()
+
+
+def _site_paths() -> set[str]:
+    """Fixed (parameter-free) page addresses served by this app's routers."""
+    paths: set[str] = set()
+    for router in (public.router, help.router, admin.router):
+        for route in router.routes:
+            path = getattr(route, "path", "")
+            if path and "{" not in path:
+                paths.add(path)
+    return paths
+
+
+def create_app() -> FastAPI:
+    settings = get_settings()
+    docs = settings.environment == "development"
+    app = FastAPI(
+        title="The Logbook website",
+        lifespan=lifespan,
+        # Off so a trailing-slash address gets a permanent, relative redirect
+        # from old_address_redirect below instead of a 307 to an absolute URL.
+        redirect_slashes=False,
+        docs_url="/api/docs" if docs else None,
+        redoc_url=None,
+        openapi_url="/api/openapi.json" if docs else None,
+    )
+
+    @app.middleware("http")
+    async def security_headers(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        response = await call_next(request)
+        response.headers.setdefault("Content-Security-Policy", SITE_CSP)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        response.headers.setdefault(
+            "Permissions-Policy", "camera=(), microphone=(), geolocation=()"
+        )
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        return response
+
+    app.mount("/static", StaticFiles(directory=str(APP_DIR / "static")), name="static")
+    app.include_router(public.router)
+    app.include_router(help.router)
+    app.include_router(admin.router)
+
+    @app.get("/healthz", include_in_schema=False)
+    async def healthz() -> PlainTextResponse:
+        return PlainTextResponse("ok")
+
+    @app.get("/readyz", include_in_schema=False)
+    async def readyz() -> PlainTextResponse:
+        try:
+            async with get_sessionmaker()() as session:
+                await session.execute(text("SELECT 1"))
+            await get_redis().ping()
+        except Exception as exc:  # noqa: BLE001 - any failure means not ready
+            logger.warning("readiness check failed: {}", type(exc).__name__)
+            return PlainTextResponse("not ready", status_code=503)
+        return PlainTextResponse("ok")
+
+    @app.exception_handler(NotSignedIn)
+    async def not_signed_in(request: Request, _: NotSignedIn) -> Response:
+        return RedirectResponse("/admin/login", status_code=303)
+
+    @app.exception_handler(StarletteHTTPException)
+    async def http_error(request: Request, exc: StarletteHTTPException) -> Response:
+        if exc.status_code == 404 and request.method in ("GET", "HEAD"):
+            redirect = old_address_redirect(request.url.path)
+            if redirect:
+                return RedirectResponse(redirect, status_code=301)
+        if exc.status_code == 404:
+            return render(request, "404.html", status_code=404)
+        message = exc.detail if isinstance(exc.detail, str) else "Something went wrong"
+        return render(
+            request,
+            "error.html",
+            {"status": exc.status_code, "message": message},
+            status_code=exc.status_code,
+        )
+
+    @app.exception_handler(Exception)
+    async def server_error(request: Request, exc: Exception) -> Response:
+        logger.exception("unhandled error on {}", request.url.path)
+        return render(
+            request,
+            "error.html",
+            {"status": 500, "message": "Something went wrong on our side."},
+            status_code=500,
+        )
+
+    def old_address_redirect(path: str) -> str | None:
+        """Keep links to the old docs site at the domain root working.
+
+        thelogbook.us used to serve the docs at its root. A path that is not a
+        page of this site but is a page of the /help build is sent there with
+        a permanent redirect. A trailing-slash form of one of this site's own
+        pages (the old /faq/) goes to that page.
+        """
+        if len(path) > 1 and path.endswith("/") and path.rstrip("/") in _site_paths():
+            return path.rstrip("/")
+        if path.startswith(("/help", "/admin", "/static")):
+            return None
+        release = current_release(settings)
+        if release is None:
+            return None
+        found, needs_slash = resolve_file(release, path)
+        if found is not None:
+            return f"/help{path}"
+        if needs_slash:
+            return f"/help{path}/"
+        return None
+
+    return app
+
+
+app = create_app()

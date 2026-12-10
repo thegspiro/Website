@@ -1,0 +1,14 @@
+{% extends "admin/layout.html" %}
+{% block title %}Message · Admin · The Logbook{% endblock %}
+{% block admin %}
+<h1>{{ item.subject }}</h1>
+<dl class="details">
+  <dt>Received (UTC)</dt><dd>{{ item.created_at.strftime("%Y-%m-%d %H:%M") }}</dd>
+  <dt>From</dt><dd>{{ item.name }}</dd>
+  <dt>Email</dt><dd><a href="mailto:{{ item.email }}">{{ item.email }}</a></dd>
+  <dt>Organization</dt><dd>{{ item.organization }}</dd>
+  <dt>Message</dt><dd>{{ item.message }}</dd>
+</dl>
+{% set action = "/admin/contacts/" ~ item.id %}
+{% include "admin/_status_form.html" %}
+{% endblock %}

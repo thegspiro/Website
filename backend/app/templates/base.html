@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}The Logbook{% endblock %}</title>
+  <meta name="description" content="{% block description %}The Logbook is a free, open-source, self-hosted records platform for fire and EMS departments, with optional person-to-person support.{% endblock %}">
+  <link rel="canonical" href="{{ public_base_url }}{{ path }}">
+  <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/css/site.css">
+  {% block head %}{% endblock %}
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="/">
+        <img src="/static/img/logo-128.png" alt="" width="40" height="40">
+        <span>The Logbook</span>
+      </a>
+      <nav class="site-nav" aria-label="Main">
+        <ul>
+          {% for href, label in nav %}
+          <li><a href="{{ href }}"{% if path == href or (href != '/' and path.startswith(href)) %} aria-current="page"{% endif %}>{{ label }}</a></li>
+          {% endfor %}
+          <li><a class="button" href="/quote">Request a quote</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+  <main id="main">
+    {% block main %}{% endblock %}
+  </main>
+  <footer class="site-footer">
+    <div class="wrap">
+      <p>The Logbook is free, open-source software under the MIT License.</p>
+      <ul>
+        <li><a href="https://github.com/{{ source_repo }}">Source code on GitHub</a></li>
+        <li><a href="/install">Install</a></li>
+        <li><a href="/faq">FAQ</a></li>
+        <li><a href="/changelog">What's new</a></li>
+        <li><a href="/contact">Contact</a></li>
+      </ul>
+    </div>
+  </footer>
+</body>
+</html>

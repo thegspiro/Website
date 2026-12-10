@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}The Logbook: one place for your department's records{% endblock %}
+{% block main %}
+<section class="hero">
+  <div class="wrap">
+    <h1>One place for your department's records</h1>
+    <p class="lead">The Logbook is a free, open-source platform for fire and EMS departments. Training, shifts, apparatus, inventory, meetings and elections live in one system your department runs and owns, so every record is entered once and used everywhere it matters.</p>
+    <div class="actions">
+      <a class="button" href="/install">Install it free</a>
+      <a class="button secondary" href="/pricing">Get help setting it up</a>
+    </div>
+    {% if latest or stats %}
+    <p class="hero-meta">
+      {% if latest %}Latest release: <a href="/changelog">{{ latest.name }}</a>{% endif %}
+      {% if latest and stats %} · {% endif %}
+      {% if stats %}<a href="{{ stats.html_url }}">Open source on GitHub</a>{% endif %}
+    </p>
+    {% endif %}
+  </div>
+</section>
+
+<section class="section">
+  <div class="wrap">
+    <div class="grid">
+      <div class="card message-card">
+        <h2>Enter it once. Use it everywhere.</h2>
+        <p>Most departments keep records in spreadsheets, binders, group texts and a paid service or two, and the numbers never agree. In The Logbook a training session counts toward member hours, compliance and reports at once, and one list of rooms serves events, training and meetings.</p>
+        <p><a href="/one-place">See how fewer places for data helps</a></p>
+      </div>
+      <div class="card message-card">
+        <h2>Your department comes first, not the vendor.</h2>
+        <p>The Logbook is open source and self-hosted. Your department owns its data and its server, pays no per-member or subscription fee, and sets its own rules instead of fitting its work around a product's pricing tiers.</p>
+        <p><a href="/our-story">Read why we built it</a></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section alt">
+  <div class="wrap">
+    <h2>What's inside</h2>
+    {% if features %}
+    <div class="prose">{{ features.body_html | trusted_html }}</div>
+    {% endif %}
+    {% if module_titles %}
+    <ul class="pill-list" aria-label="Modules">
+      {% for title in module_titles %}<li>{{ title }}</li>{% endfor %}
+    </ul>
+    {% endif %}
+    <p><a href="/features">Explore every module</a></p>
+  </div>
+</section>
+
+<section class="section">
+  <div class="wrap">
+    <h2>Free to run, with help when you want it</h2>
+    <div class="grid">
+      <div class="card">
+        <h3>Do it yourself</h3>
+        <p>Install on Unraid, any Docker host or a cloud server with the guides in <a href="/help/">Help</a>. Ask questions on GitHub at no cost.</p>
+      </div>
+      <div class="card">
+        <h3>Get a hand</h3>
+        <p>Remote install, setup for your department's rules, training for officers, and upgrades handled for you. Every engagement is quoted for your department's size and needs.</p>
+        <p><a class="button" href="/quote">Request a quote</a></p>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,81 @@
+{% extends "admin/layout.html" %}
+{% block title %}Requests · Admin · The Logbook{% endblock %}
+{% block admin %}
+{% macro pages(p, label) -%}
+{% if p.prev or p.next %}
+<nav aria-label="Pages of {{ label }}"><p>
+  {% if p.prev %}<a href="{{ p.prev }}">Newer {{ label }}</a>{% endif %}
+  {% if p.prev and p.next %} · {% endif %}
+  {% if p.next %}<a href="{{ p.next }}">Older {{ label }}</a>{% endif %}
+</p></nav>
+{% endif %}
+{%- endmacro %}
+<h1>Requests</h1>
+<p>{{ new_counts.quotes }} new quote request{{ "s" if new_counts.quotes != 1 }} · {{ new_counts.contacts }} new message{{ "s" if new_counts.contacts != 1 }}</p>
+<form method="get" action="/admin" class="field">
+  <label for="status">Show status</label>
+  <select id="status" name="status">
+    <option value="">All</option>
+    {% for s in statuses %}<option value="{{ s }}"{% if s == status %} selected{% endif %}>{{ s|capitalize }}</option>{% endfor %}
+  </select>
+  <button class="button secondary" type="submit">Filter</button>
+</form>
+
+<h2>Quote requests</h2>
+{% if quotes %}
+<table class="admin-table">
+  <thead><tr><th scope="col">Received (UTC)</th><th scope="col">Department</th><th scope="col">Contact</th><th scope="col">Help wanted</th><th scope="col">Status</th></tr></thead>
+  <tbody>
+  {% for q in quotes %}
+  <tr>
+    <td>{{ q.created_at.strftime("%Y-%m-%d %H:%M") }}</td>
+    <td><a href="/admin/quotes/{{ q.id }}">{{ q.department_name }}</a> <span class="hint">({{ q.department_type }})</span></td>
+    <td>{{ q.contact_name }}{% if q.contact_role %}, {{ q.contact_role }}{% endif %}</td>
+    <td>{{ q.services|join(", ") }}</td>
+    <td class="status status-{{ q.status }}">{{ q.status }}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}<p>None.</p>{% endif %}
+{{ pages(quote_pages, "quote requests") }}
+
+<h2>Messages</h2>
+{% if contacts %}
+<table class="admin-table">
+  <thead><tr><th scope="col">Received (UTC)</th><th scope="col">From</th><th scope="col">Subject</th><th scope="col">Status</th></tr></thead>
+  <tbody>
+  {% for c in contacts %}
+  <tr>
+    <td>{{ c.created_at.strftime("%Y-%m-%d %H:%M") }}</td>
+    <td>{{ c.name }}{% if c.organization %} <span class="hint">({{ c.organization }})</span>{% endif %}</td>
+    <td><a href="/admin/contacts/{{ c.id }}">{{ c.subject }}</a></td>
+    <td class="status status-{{ c.status }}">{{ c.status }}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}<p>None.</p>{% endif %}
+{{ pages(contact_pages, "messages") }}
+
+<h2>Content refresh</h2>
+<table class="admin-table">
+  <thead><tr><th scope="col">Job</th><th scope="col">Last success (UTC)</th><th scope="col">Commit</th><th scope="col">Last error</th></tr></thead>
+  <tbody>
+  {% for job in jobs %}
+  <tr>
+    <td>{{ job.job }}</td>
+    <td>{{ job.last_success_at.strftime("%Y-%m-%d %H:%M") if job.last_success_at else "never" }}</td>
+    <td>{{ (job.last_sha or "")[:12] }}</td>
+    <td>{{ job.last_error or "" }}</td>
+  </tr>
+  {% else %}
+  <tr><td colspan="4">No runs yet.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+<form method="post" action="/admin/sync">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <button class="button secondary" type="submit">Refresh content and help now</button>
+</form>
+{% endblock %}

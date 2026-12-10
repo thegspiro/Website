@@ -1,0 +1,109 @@
+"""Background jobs: content refresh from GitHub and the /help build.
+
+Run with `celery -A app.worker worker --beat --concurrency 1`. One process is
+enough for this site; --beat in the same process keeps it to one container.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Awaitable, Callable
+from typing import TypeVar
+
+import httpx
+from celery import Celery
+from celery.signals import worker_ready
+from loguru import logger
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+
+from app.config import get_settings
+from app.github_sync import SyncError, record_job, sync_content
+from app.help_site import HelpBuildError, build_help, current_release
+
+T = TypeVar("T")
+
+_settings = get_settings()
+
+celery_app = Celery("logbook_website", broker=_settings.redis_url)
+celery_app.conf.update(
+    task_acks_late=True,
+    worker_prefetch_multiplier=1,
+    task_ignore_result=True,
+    broker_connection_retry_on_startup=True,
+    timezone="UTC",
+    beat_schedule={
+        "sync-content": {
+            "task": "app.worker.sync_content_task",
+            "schedule": _settings.content_sync_minutes * 60,
+        },
+        "build-help": {
+            "task": "app.worker.build_help_task",
+            "schedule": _settings.content_sync_minutes * 60,
+        },
+    },
+)
+
+
+async def _with_session(job: Callable[[AsyncSession], Awaitable[T]]) -> T:
+    # Each run gets its own engine: asyncio.run() makes a new event loop per
+    # task, and pooled aiomysql connections cannot cross loops.
+    engine = create_async_engine(_settings.database_url, pool_pre_ping=True)
+    try:
+        async with async_sessionmaker(engine, expire_on_commit=False)() as session:
+            return await job(session)
+    finally:
+        await engine.dispose()
+
+
+async def run_content_sync() -> str:
+    async def job(session: AsyncSession) -> str:
+        async with httpx.AsyncClient(timeout=30) as client:
+            return await sync_content(_settings, session, client)
+
+    return await _with_session(job)
+
+
+async def run_help_build(force: bool = False) -> str | None:
+    try:
+        sha = await asyncio.to_thread(build_help, _settings, force=force)
+    except (HelpBuildError, OSError) as exc:
+        message = str(exc)
+        logger.error("help build failed: {}", message)
+
+        async def failed(session: AsyncSession) -> None:
+            await record_job(session, "help", sha=None, error=message)
+
+        await _with_session(failed)
+        raise
+
+    async def ok(session: AsyncSession) -> None:
+        release = current_release(_settings)
+        await record_job(session, "help", sha=release.sha if release else sha, error=None)
+
+    await _with_session(ok)
+    return sha
+
+
+@celery_app.task(name="app.worker.sync_content_task")
+def sync_content_task() -> None:
+    try:
+        asyncio.run(run_content_sync())
+    except SyncError:
+        # Already logged and recorded; the next scheduled run tries again.
+        return
+
+
+@celery_app.task(name="app.worker.build_help_task")
+def build_help_task() -> None:
+    try:
+        asyncio.run(run_help_build())
+    except (HelpBuildError, OSError):
+        return
+
+
+@worker_ready.connect
+def _run_on_start(**_: object) -> None:
+    # Beat waits a full interval before its first run; a fresh install should
+    # not wait an hour for its content and /help.
+    sync_content_task.delay()
+    build_help_task.delay()
