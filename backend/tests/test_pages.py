@@ -1,0 +1,137 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from app.db import get_sessionmaker
+from app.models import ContentItem, Release
+from tests.helpers import HELP_CSP, SHA_A, clear_help, make_release
+
+pytestmark = pytest.mark.integration
+
+
+@pytest.fixture(autouse=True)
+def _help(help_dir: Path):  # noqa: ANN202
+    clear_help(help_dir)
+    yield
+    clear_help(help_dir)
+
+
+PAGES = ["/", "/features", "/our-story", "/one-place", "/install", "/faq", "/changelog", "/pricing"]
+
+
+@pytest.mark.parametrize("path", PAGES)
+async def test_pages_render_before_any_sync(client, path: str) -> None:  # noqa: ANN001
+    response = await client.get(path)
+    assert response.status_code == 200
+    assert "text/html" in response.headers["content-type"]
+    assert "The Logbook" in response.text
+    csp = response.headers["content-security-policy"]
+    assert "default-src 'self'" in csp and "frame-ancestors 'none'" in csp
+    assert response.headers["x-content-type-options"] == "nosniff"
+
+
+async def test_home_shows_synced_content(client) -> None:  # noqa: ANN001
+    async with get_sessionmaker()() as session:
+        session.add(
+            ContentItem(
+                key="features_summary",
+                source_path="README.md",
+                title="Features",
+                body_html="<ul><li>Modular Architecture</li></ul>",
+            )
+        )
+        session.add(
+            ContentItem(
+                key="modules",
+                source_path="README.md",
+                title="Modules",
+                body_html="",
+                data={"modules": [{"title": "Event Management", "html": "<p>Events</p>"}]},
+            )
+        )
+        session.add(
+            Release(tag_name="v1", name="Release One", prerelease=False, html_url="", body_html="")
+        )
+        await session.commit()
+    home = await client.get("/")
+    assert "Modular Architecture" in home.text
+    assert "Event Management" in home.text
+    features = await client.get("/features")
+    assert "<p>Events</p>" in features.text
+
+
+async def test_our_story_renders_local_markdown(client) -> None:  # noqa: ANN001
+    response = await client.get("/our-story")
+    assert "It miscounted" in response.text
+
+
+async def test_unknown_page_is_404(client) -> None:  # noqa: ANN001
+    response = await client.get("/no-such-page")
+    assert response.status_code == 404
+    assert "Page not found" in response.text
+
+
+async def test_trailing_slash_of_own_page_redirects(client) -> None:  # noqa: ANN001
+    response = await client.get("/faq/")
+    assert response.status_code == 301
+    assert response.headers["location"] == "/faq"
+
+
+async def test_help_unavailable_before_first_build(client) -> None:  # noqa: ANN001
+    response = await client.get("/help/")
+    assert response.status_code == 503
+    assert response.headers["retry-after"] == "300"
+
+
+async def test_help_served_with_its_own_csp(client, help_dir: Path) -> None:  # noqa: ANN001
+    make_release(
+        help_dir,
+        SHA_A,
+        {
+            "index.html": "<html>help home</html>",
+            "docs/training/index.html": "training",
+            "404.html": "help 404",
+            "assets/javascripts/bundle.1a2b3c4d.min.js": "js",
+        },
+    )
+    response = await client.get("/help/")
+    assert response.status_code == 200
+    assert "help home" in response.text
+    assert response.headers["content-security-policy"] == HELP_CSP
+    assert response.headers["cache-control"] == "no-cache"
+
+    asset = await client.get("/help/assets/javascripts/bundle.1a2b3c4d.min.js")
+    assert "immutable" in asset.headers["cache-control"]
+
+    assert (await client.get("/help")).headers["location"] == "/help/"
+    slash = await client.get("/help/docs/training")
+    assert slash.status_code == 301 and slash.headers["location"] == "/help/docs/training/"
+
+    missing = await client.get("/help/nope/")
+    assert missing.status_code == 404 and "help 404" in missing.text
+
+    traversal = await client.get("/help/..%2F..%2Fcsp")
+    assert traversal.status_code == 404
+
+
+async def test_old_docs_addresses_redirect_to_help(client, help_dir: Path) -> None:  # noqa: ANN001
+    make_release(help_dir, SHA_A, {"index.html": "x", "docs/training/02-training/index.html": "t"})
+    response = await client.get("/docs/training/02-training/")
+    assert response.status_code == 301
+    assert response.headers["location"] == "/help/docs/training/02-training/"
+    no_slash = await client.get("/docs/training/02-training")
+    assert no_slash.headers["location"] == "/help/docs/training/02-training/"
+    assert (await client.get("/docs/nothing/")).status_code == 404
+
+
+async def test_static_assets(client) -> None:  # noqa: ANN001
+    response = await client.get("/static/css/site.css")
+    assert response.status_code == 200
+    assert "--brand: #991b1b" in response.text
+
+
+async def test_health(client) -> None:  # noqa: ANN001
+    assert (await client.get("/healthz")).text == "ok"
+    assert (await client.get("/readyz")).status_code == 200

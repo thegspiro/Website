@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}{{ item.title if item else ("Install" if kind == "install" else "FAQ") }} · The Logbook{% endblock %}
+{% block main %}
+<div class="page"><div class="wrap">
+  {% if kind == "install" %}
+  <h1>Install The Logbook</h1>
+  <p class="lead">The quickest path is Unraid. The <a href="/help/">Help</a> pages cover Docker, Linux hosts and cloud servers too. Prefer a hand? <a href="/quote">Request a quote for install help</a>.</p>
+  {% else %}
+  <h1>Frequently asked questions</h1>
+  {% endif %}
+  {% if item %}
+  <div class="prose">{{ item.body_html | trusted_html }}</div>
+  {% else %}
+  <p>This page is loading from The Logbook's repository. See <a href="/help/">Help</a> in the meantime.</p>
+  {% endif %}
+</div></div>
+{% endblock %}

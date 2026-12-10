@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% from "_macros.html" import text_field, textarea_field, form_guard %}
+{% block title %}Contact · The Logbook{% endblock %}
+{% block head %}{% if turnstile_site_key %}<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>{% endif %}{% endblock %}
+{% block main %}
+<div class="page"><div class="wrap">
+  <h1>Contact</h1>
+  <p class="lead">Questions about The Logbook or about support? Send a message. For a bug in the software, <a href="https://github.com/{{ source_repo }}/issues">open an issue on GitHub</a> so everyone can follow it. To ask for paid help, use the <a href="/quote">quote form</a>.</p>
+  {% if problem %}<div class="notice" role="alert">{{ problem }}</div>{% endif %}
+  {% if errors %}<div class="notice" role="alert">Please fix the {{ errors|length }} field{{ "s" if errors|length != 1 }} marked below.</div>{% endif %}
+  <form class="form" method="post" action="/contact" novalidate>
+    {{ form_guard(form_token, turnstile_site_key) }}
+    {{ text_field("name", "Your name", values, errors, required=True, autocomplete="name") }}
+    {{ text_field("email", "Email", values, errors, type="email", required=True, autocomplete="email", maxlength=254) }}
+    {{ text_field("organization", "Department or organization", values, errors, autocomplete="organization") }}
+    {{ text_field("subject", "Subject", values, errors, required=True) }}
+    {{ textarea_field("message", "Message", values, errors) }}
+    <button class="button" type="submit">Send message</button>
+  </form>
+</div></div>
+{% endblock %}

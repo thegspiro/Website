@@ -1,0 +1,101 @@
+"""Settings read from the environment.
+
+Every value that differs between a laptop, Unraid and AWS comes from here, so
+nothing about a host is written into code. Secrets have no defaults: the app
+refuses to start without them rather than run with a guessable value.
+"""
+
+from __future__ import annotations
+
+import base64
+import binascii
+from functools import lru_cache
+
+from pydantic import Field, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=None, extra="ignore")
+
+    environment: str = Field(default="production", pattern="^(production|development|test)$")
+
+    # Async URL for the app (mysql+aiomysql://...) and a sync URL for Alembic
+    # (mysql+pymysql://...). Both point at the same database.
+    database_url: str
+    database_url_sync: str
+    redis_url: str
+
+    # The public address of the site, with no trailing slash. Used for
+    # canonical links and for the /help build's sitemap.
+    public_base_url: str = "https://thelogbook.us"
+
+    # 32 random bytes, base64-encoded. Signs the public forms' CSRF tokens.
+    secret_key: str
+    # 32 random bytes, base64-encoded. Encrypts admin TOTP secrets at rest.
+    encryption_key: str
+
+    # Cookies are Secure unless explicitly turned off for local HTTP work.
+    cookie_secure: bool = True
+    admin_session_hours: int = Field(default=12, ge=1, le=168)
+
+    # Behind Cloudflare Tunnel the visitor's address arrives in
+    # CF-Connecting-IP. Only trust it when nothing but the tunnel can reach
+    # the app, which is how docker-compose.yml wires it.
+    trust_cloudflare_headers: bool = True
+
+    # Cloudflare Turnstile. When the secret is unset the forms still work but
+    # rely on the honeypot and rate limit only; production should set both.
+    turnstile_site_key: str = ""
+    turnstile_secret_key: str = ""
+
+    form_rate_limit_per_hour: int = Field(default=5, ge=1, le=1000)
+    login_rate_limit_per_15min: int = Field(default=10, ge=1, le=1000)
+
+    # Content refresh from The Logbook's repository.
+    source_repo: str = Field(default="thegspiro/the-logbook", pattern=r"^[\w.-]+/[\w.-]+$")
+    source_branch: str = Field(default="main", pattern=r"^[\w./-]+$")
+    github_token: str = ""
+    github_api_url: str = "https://api.github.com"
+    content_sync_minutes: int = Field(default=60, ge=5, le=1440)
+
+    # Where the /help builds are kept. Shared by the worker (writes) and the
+    # API (reads) through a volume.
+    help_dir: str = "/data/help"
+    help_keep_releases: int = Field(default=3, ge=1, le=20)
+    help_build_timeout_seconds: int = Field(default=900, ge=60, le=7200)
+
+    @field_validator("secret_key", "encryption_key")
+    @classmethod
+    def _must_be_32_bytes(cls, value: str) -> str:
+        try:
+            raw = base64.b64decode(value, validate=True)
+        except (binascii.Error, ValueError) as exc:
+            raise ValueError("must be base64") from exc
+        if len(raw) != 32:
+            raise ValueError("must decode to exactly 32 bytes")
+        return value
+
+    @field_validator("public_base_url")
+    @classmethod
+    def _no_trailing_slash(cls, value: str) -> str:
+        if not value.startswith(("https://", "http://")):
+            raise ValueError("must start with https:// or http://")
+        return value.rstrip("/")
+
+    @property
+    def secret_key_bytes(self) -> bytes:
+        return base64.b64decode(self.secret_key)
+
+    @property
+    def encryption_key_bytes(self) -> bytes:
+        return base64.b64decode(self.encryption_key)
+
+    @property
+    def help_site_url(self) -> str:
+        return f"{self.public_base_url}/help/"
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    return Settings()

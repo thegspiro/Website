@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% from "_macros.html" import text_field, textarea_field, field_error, described, form_guard %}
+{% block title %}Request a quote · The Logbook{% endblock %}
+{% block head %}{% if turnstile_site_key %}<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>{% endif %}{% endblock %}
+{% block main %}
+<div class="page"><div class="wrap">
+  <h1>Request a quote</h1>
+  <p class="lead">Tell us about your department. We'll reply by email, usually with a few questions first, then a written quote. Nothing is billed until you accept it.</p>
+  {% if problem %}<div class="notice" role="alert">{{ problem }}</div>{% endif %}
+  {% if errors %}<div class="notice" role="alert">Please fix the {{ errors|length }} field{{ "s" if errors|length != 1 }} marked below.</div>{% endif %}
+  <form class="form" method="post" action="/quote" novalidate>
+    {{ form_guard(form_token, turnstile_site_key) }}
+    <h2>Your department</h2>
+    {{ text_field("department_name", "Department name", values, errors, required=True, autocomplete="organization") }}
+    <div class="field{% if errors.get('department_type') %} has-error{% endif %}">
+      <label for="department_type">Department type</label>
+      <select id="department_type" name="department_type" required{{ described(errors, "department_type") }}>
+        <option value="">Choose one</option>
+        {% for value, label in [("volunteer", "Volunteer"), ("combination", "Combination"), ("career", "Career"), ("other", "Other")] %}
+        <option value="{{ value }}"{% if values.get("department_type") == value %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      {{ field_error(errors, "department_type") }}
+    </div>
+    {{ text_field("member_count", "Number of members", values, errors, type="number", maxlength=6) }}
+    {{ text_field("location", "City and state", values, errors) }}
+    <h2>You</h2>
+    {{ text_field("contact_name", "Your name", values, errors, required=True, autocomplete="name") }}
+    {{ text_field("contact_role", "Your role", values, errors, hint="For example chief, president, secretary or IT volunteer.") }}
+    {{ text_field("email", "Email", values, errors, type="email", required=True, autocomplete="email", maxlength=254) }}
+    {{ text_field("phone", "Phone", values, errors, type="tel", autocomplete="tel", maxlength=40) }}
+    <h2>What you need</h2>
+    <div class="field{% if errors.get('hosting') %} has-error{% endif %}">
+      <label for="hosting">Where does The Logbook run, or where will it?</label>
+      <select id="hosting" name="hosting" required{{ described(errors, "hosting") }}>
+        <option value="">Choose one</option>
+        {% for value, label in [("not_installed", "Not installed yet"), ("unraid", "Unraid"), ("docker", "Docker on another server"), ("cloud", "A cloud server (AWS or similar)"), ("other", "Somewhere else"), ("unsure", "Not sure")] %}
+        <option value="{{ value }}"{% if values.get("hosting") == value %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      {{ field_error(errors, "hosting") }}
+    </div>
+    <div class="field{% if errors.get('services') %} has-error{% endif %}">
+      <fieldset{{ described(errors, "services") }}>
+        <legend>What kind of help? Choose any.</legend>
+        <div class="checks">
+          {% for value, label in [("install", "Install help"), ("hourly", "Hourly sessions"), ("block", "A block of prepaid hours"), ("retainer", "Monthly support"), ("annual", "Annual support"), ("other", "Something else")] %}
+          <label><input type="checkbox" name="services" value="{{ value }}"{% if value in values.get("services", []) %} checked{% endif %}> {{ label }}</label>
+          {% endfor %}
+        </div>
+      </fieldset>
+      {{ field_error(errors, "services") }}
+    </div>
+    {{ text_field("timeline", "When do you need it?", values, errors, hint="For example before our March meeting, or no rush.") }}
+    {{ textarea_field("message", "Tell us more", values, errors, hint="What you use today, what you want to move over, and anything that worries you.") }}
+    <button class="button" type="submit">Send request</button>
+  </form>
+</div></div>
+{% endblock %}

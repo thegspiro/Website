@@ -1,0 +1,14 @@
+<form class="form" method="post" action="{{ action }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <div class="field">
+    <label for="status">Status</label>
+    <select id="status" name="status">
+      {% for s in statuses %}<option value="{{ s }}"{% if s == item.status %} selected{% endif %}>{{ s|capitalize }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="field">
+    <label for="admin_notes">Private notes</label>
+    <textarea id="admin_notes" name="admin_notes" maxlength="10000">{{ item.admin_notes }}</textarea>
+  </div>
+  <button class="button" type="submit">Save</button>
+</form>

@@ -1,1 +1,169 @@
-# Website
+# The Logbook website
+
+The business website for [The Logbook](https://github.com/thegspiro/the-logbook):
+what the app is, how to install it, help docs, and requests for paid support.
+It is planned to be served at `thelogbook.us`, with the documentation at
+`thelogbook.us/help`.
+
+## What it does
+
+| Area | Where | Notes |
+| --- | --- | --- |
+| Public pages | `/`, `/features`, `/one-place`, `/our-story`, `/pricing`, `/install`, `/faq`, `/changelog` | Server-rendered HTML; no script except Cloudflare Turnstile on the two forms |
+| Help docs | `/help/` | Built from The Logbook's own `docs-site/` and served as files |
+| Forms | `/quote`, `/contact` | Stored in MySQL; CSRF token, honeypot, per-IP rate limit, optional Turnstile |
+| Admin | `/admin` | Password + authenticator code; quote requests, messages, content-refresh status |
+
+### Content that stays current
+
+A background worker checks The Logbook's repository every
+`CONTENT_SYNC_MINUTES` (60 by default) and once when it starts:
+
+- **Content refresh**: the README's feature and module lists, the Unraid quick
+  start, the FAQ, releases and repository stats come from the GitHub API. They
+  are rendered from Markdown, sanitised with an allow-list and stored in
+  MySQL. If GitHub fails, the last good copy stays up.
+- **Help build**: when the branch head changes, the worker clones the
+  repository, runs `docs-site/build.sh` (MkDocs) with
+  `SITE_URL=<PUBLIC_BASE_URL>/help/`, and switches `/help` to the new build
+  only after it succeeds. The Content-Security-Policy the build produces is
+  served with its pages.
+
+Links in synced content point at the `/help` page for a guide when the help
+build publishes it, and at GitHub otherwise.
+
+### Old docs addresses
+
+`thelogbook.us` used to serve the docs at its root. Any address that is not a
+page of this site but is a page of the help build gets a permanent redirect to
+`/help/...` (for example `/docs/training/02-training/`). The old `/faq/` and
+`/features/` go to this site's own FAQ and Features pages.
+
+### Our Story and "One place" pages
+
+These are Markdown files in [`backend/content/`](backend/content/). Edit them
+and redeploy; links in them are used as written.
+
+## Layout
+
+```text
+backend/
+  app/            FastAPI app, worker, templates, static files
+  alembic/        database migrations
+  content/        the site's own Markdown pages
+  tests/          pytest (unit + MySQL/Redis integration)
+docker-compose.yml
+scripts/install.sh
+```
+
+## Deploy (Unraid, any Linux Docker host, or a cloud VM)
+
+Needs Docker with Compose v2. On Unraid, use the Compose Manager plugin or run
+the commands over SSH.
+
+1. In Cloudflare Zero Trust, create a tunnel for this site (Networks >
+   Tunnels > Create a tunnel > Cloudflared). Copy its token. Under Public
+   Hostname, add `thelogbook.us` with service `http://api:8000`.
+2. Clone this repository on the host and create `.env`:
+
+   ```sh
+   sh scripts/install.sh
+   ```
+
+   It asks for the public address and the tunnel token and generates the
+   database passwords and keys. Optionally set `MYSQL_DATA` to a host folder
+   such as `/mnt/user/appdata/logbook-website/mysql`.
+3. Start it:
+
+   ```sh
+   docker compose up -d --build
+   ```
+
+   The `migrate` service applies database migrations before the API and
+   worker start.
+4. Create your admin account. This also enrols your authenticator app; scan
+   the QR code it prints and enter a code to confirm:
+
+   ```sh
+   docker compose exec api python -m app.cli create-admin you@example.com
+   ```
+
+   Running it again for the same email resets the password and authenticator
+   and signs that admin out everywhere.
+5. Optional: add a Cloudflare Turnstile site and put its keys in `.env`
+   (`TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`), then
+   `docker compose up -d`. Optionally protect `/admin*` with a Cloudflare
+   Access application as a second sign-in.
+
+### Moving thelogbook.us from the old docs tunnel
+
+The Logbook's `docs-site/` stack currently serves `thelogbook.us`. Once this
+stack is running and `/help/` shows the docs (check it on a test hostname
+first), move the `thelogbook.us` public hostname from the docs tunnel to this
+site's tunnel in Cloudflare. Old docs links keep working through the
+redirects above. The docs stack can then be stopped.
+
+### Backups
+
+Everything that matters is in MySQL; `/help` is rebuilt from GitHub.
+
+```sh
+docker compose exec -T mysql sh -c 'exec mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --single-transaction "$MYSQL_DATABASE"' > website-$(date +%F).sql
+```
+
+Restore into a running stack:
+
+```sh
+docker compose exec -T mysql sh -c 'exec mysql -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE"' < website-YYYY-MM-DD.sql
+```
+
+### Upgrading
+
+```sh
+git pull
+docker compose up -d --build
+```
+
+### Server commands
+
+```sh
+docker compose exec api python -m app.cli sync-content        # refresh content now
+docker compose exec worker python -m app.cli build-help --force   # rebuild /help now
+docker compose exec api python -m app.cli disable-admin you@example.com
+```
+
+The admin page also has a "Refresh content and help now" button.
+
+## Configuration
+
+All settings are environment variables; see [`.env.example`](.env.example)
+for the full list and [`backend/app/config.py`](backend/app/config.py) for
+defaults and validation. No secret has a default.
+
+## Development
+
+```sh
+cd backend
+python3.13 -m venv .venv && . .venv/bin/activate
+pip install -r requirements-dev.txt
+black --check . && isort --check-only . && flake8
+```
+
+Integration tests need MySQL 8 and Redis. With Docker:
+
+```sh
+docker run -d --name website-mysql -p 3307:3306 -e MYSQL_ROOT_PASSWORD=rootpw \
+  -e MYSQL_DATABASE=website_test -e MYSQL_USER=website -e MYSQL_PASSWORD=websitepw mysql:8.0
+docker run -d --name website-redis -p 6380:6379 redis:7-alpine
+export TEST_DATABASE_URL=mysql+aiomysql://website:websitepw@127.0.0.1:3307/website_test
+export TEST_REDIS_URL=redis://127.0.0.1:6380/0
+python -m pytest
+```
+
+Without those two variables the integration tests are skipped and the unit
+tests still run.
+
+## Credits
+
+The logo and favicon in `backend/app/static/img/` are copied from The
+Logbook's repository, which is MIT licensed.

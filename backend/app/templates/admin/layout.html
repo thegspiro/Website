@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block head %}<meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block main %}
+<div class="page"><div class="wrap">
+  {% if user is defined and csrf_token is defined %}
+  <div class="admin-bar">
+    <p><a href="/admin">Requests</a> · Signed in as {{ user.email }}</p>
+    <form class="inline-form" method="post" action="/admin/logout">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button class="button secondary" type="submit">Sign out</button>
+    </form>
+  </div>
+  {% endif %}
+  {% block admin %}{% endblock %}
+</div></div>
+{% endblock %}

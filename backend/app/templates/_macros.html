@@ -1,0 +1,36 @@
+{% macro field_error(errors, name) -%}
+  {% if errors.get(name) %}<p class="field-error" id="{{ name }}-error">{{ errors[name] }}</p>{% endif %}
+{%- endmacro %}
+
+{% macro described(errors, name) -%}
+  {% if errors.get(name) %} aria-invalid="true" aria-describedby="{{ name }}-error"{% endif %}
+{%- endmacro %}
+
+{% macro text_field(name, label, values, errors, type="text", required=False, hint="", autocomplete="", maxlength=200) -%}
+<div class="field{% if errors.get(name) %} has-error{% endif %}">
+  <label for="{{ name }}">{{ label }}{% if not required %} <span class="hint">(optional)</span>{% endif %}</label>
+  {% if hint %}<p class="hint" id="{{ name }}-hint">{{ hint }}</p>{% endif %}
+  <input id="{{ name }}" name="{{ name }}" type="{{ type }}" value="{{ values.get(name, '') }}" maxlength="{{ maxlength }}"{% if required %} required{% endif %}{% if autocomplete %} autocomplete="{{ autocomplete }}"{% endif %}{{ described(errors, name) }}>
+  {{ field_error(errors, name) }}
+</div>
+{%- endmacro %}
+
+{% macro textarea_field(name, label, values, errors, hint="", required=True) -%}
+<div class="field{% if errors.get(name) %} has-error{% endif %}">
+  <label for="{{ name }}">{{ label }}</label>
+  {% if hint %}<p class="hint">{{ hint }}</p>{% endif %}
+  <textarea id="{{ name }}" name="{{ name }}" maxlength="5000"{% if required %} required{% endif %}{{ described(errors, name) }}>{{ values.get(name, '') }}</textarea>
+  {{ field_error(errors, name) }}
+</div>
+{%- endmacro %}
+
+{% macro form_guard(form_token, turnstile_site_key) -%}
+<input type="hidden" name="form_token" value="{{ form_token }}">
+<div class="hp" aria-hidden="true">
+  <label for="website">Leave this empty</label>
+  <input id="website" name="website" type="text" tabindex="-1" autocomplete="off">
+</div>
+{% if turnstile_site_key %}
+<div class="field"><div class="cf-turnstile" data-sitekey="{{ turnstile_site_key }}"></div></div>
+{% endif %}
+{%- endmacro %}

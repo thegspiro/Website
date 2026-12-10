@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}One place for your data · The Logbook{% endblock %}
+{% block main %}
+<div class="page"><div class="wrap">
+  <h1>One place for your department's data</h1>
+  <svg class="diagram" viewBox="0 0 760 330" role="img" aria-labelledby="diagram-title diagram-desc">
+    <title id="diagram-title">One record, used by every module that needs it</title>
+    <desc id="diagram-desc">A training session entered once updates member training hours, compliance status and reports. A location entered once is used by events, training and meetings.</desc>
+    <g>
+      <rect class="hub" x="40" y="60" width="200" height="56" rx="10"/>
+      <text class="hub-text" x="140" y="94" text-anchor="middle">Training session</text>
+      <path class="edge" d="M240 88 H330 V40 H420"/>
+      <path class="edge" d="M330 88 H420"/>
+      <path class="edge" d="M330 88 V136 H420"/>
+      <rect class="box" x="420" y="16" width="300" height="48" rx="10"/>
+      <text x="570" y="45" text-anchor="middle">Member training hours</text>
+      <rect class="box" x="420" y="64" width="300" height="48" rx="10"/>
+      <text x="570" y="93" text-anchor="middle">Compliance status</text>
+      <rect class="box" x="420" y="112" width="300" height="48" rx="10"/>
+      <text x="570" y="141" text-anchor="middle">Reports</text>
+    </g>
+    <g>
+      <rect class="hub" x="40" y="222" width="200" height="56" rx="10"/>
+      <text class="hub-text" x="140" y="256" text-anchor="middle">Location</text>
+      <path class="edge" d="M240 250 H330 V202 H420"/>
+      <path class="edge" d="M330 250 H420"/>
+      <path class="edge" d="M330 250 V298 H420"/>
+      <rect class="box" x="420" y="178" width="300" height="48" rx="10"/>
+      <text x="570" y="207" text-anchor="middle">Events and check-in</text>
+      <rect class="box" x="420" y="226" width="300" height="48" rx="10"/>
+      <text x="570" y="255" text-anchor="middle">Training</text>
+      <rect class="box" x="420" y="274" width="300" height="48" rx="10"/>
+      <text x="570" y="303" text-anchor="middle">Meetings</text>
+    </g>
+  </svg>
+  <div class="prose">{{ body }}</div>
+  <p><a class="button" href="/features">See every module</a> <a class="button secondary" href="/quote">Get help moving your records</a></p>
+</div></div>
+{% endblock %}

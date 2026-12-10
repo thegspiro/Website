@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Features · The Logbook{% endblock %}
+{% block main %}
+<div class="page"><div class="wrap">
+  <h1>Features</h1>
+  <p class="lead">Turn on only the modules your department needs. Every module reads from the same members, locations and records, so nothing is typed twice.</p>
+  {% if features %}<div class="prose">{{ features.body_html | trusted_html }}</div>{% endif %}
+  {% if core and core.body_html %}
+  <h2>Core modules</h2>
+  <div class="prose">{{ core.body_html | trusted_html }}</div>
+  {% endif %}
+  {% if modules %}
+  <h2>Modules</h2>
+  {% for module in modules %}
+  <details class="module card">
+    <summary>{{ module.title }}</summary>
+    <div class="prose">{{ module.html | trusted_html }}</div>
+  </details>
+  {% endfor %}
+  {% endif %}
+  {% if not features and not modules %}
+  <p>The feature list is loading from The Logbook's repository. In the meantime, see the <a href="https://github.com/{{ source_repo }}">project on GitHub</a>.</p>
+  {% endif %}
+  <p><a class="button" href="/install">Install it free</a> <a class="button secondary" href="/quote">Request a quote</a></p>
+</div></div>
+{% endblock %}

@@ -1,0 +1,138 @@
+from __future__ import annotations
+
+import re
+
+import pytest
+from sqlalchemy import select
+
+from app.db import get_sessionmaker
+from app.models import ContactMessage, QuoteRequest
+
+pytestmark = pytest.mark.integration
+
+VALID_QUOTE = {
+    "department_name": "Maple Ridge Volunteer Fire Company",
+    "department_type": "volunteer",
+    "member_count": "35",
+    "location": "Maple Ridge, PA",
+    "contact_name": "Pat Doe",
+    "contact_role": "IT volunteer",
+    "email": "pat@example.org",
+    "phone": "(555) 010-0000",
+    "hosting": "unraid",
+    "services": ["install", "retainer"],
+    "timeline": "Before spring",
+    "message": "We want to move off spreadsheets and need install help.",
+}
+
+VALID_CONTACT = {
+    "name": "Pat Doe",
+    "email": "pat@example.org",
+    "organization": "Maple Ridge VFC",
+    "subject": "A question",
+    "message": "Does The Logbook run on a Raspberry Pi?",
+}
+
+
+async def _token(client, path: str) -> str:  # noqa: ANN001
+    page = await client.get(path)
+    assert page.status_code == 200
+    assert page.headers["cache-control"] == "no-store"
+    match = re.search(r'name="form_token" value="([^"]+)"', page.text)
+    assert match
+    return match.group(1)
+
+
+async def _count(model) -> int:  # noqa: ANN001
+    async with get_sessionmaker()() as session:
+        return len(list((await session.execute(select(model))).scalars()))
+
+
+async def test_quote_is_stored(client) -> None:  # noqa: ANN001
+    token = await _token(client, "/quote")
+    response = await client.post(
+        "/quote",
+        data={**VALID_QUOTE, "form_token": token},
+        headers={"cf-connecting-ip": "203.0.113.7"},
+    )
+    assert response.status_code == 303
+    assert response.headers["location"] == "/thanks"
+    async with get_sessionmaker()() as session:
+        stored = (await session.execute(select(QuoteRequest))).scalar_one()
+    assert stored.department_name == VALID_QUOTE["department_name"]
+    assert stored.services == ["install", "retainer"]
+    assert stored.member_count == 35
+    assert stored.status == "new"
+    assert stored.ip_hash and "203.0.113.7" not in stored.ip_hash
+
+
+async def test_missing_token_is_refused(client) -> None:  # noqa: ANN001
+    response = await client.post("/quote", data=VALID_QUOTE)
+    assert response.status_code == 400
+    assert "expired" in response.text
+    assert await _count(QuoteRequest) == 0
+
+
+async def test_token_from_another_visitor_is_refused(client) -> None:  # noqa: ANN001
+    token = await _token(client, "/quote")
+    client.cookies.clear()
+    response = await client.post("/quote", data={**VALID_QUOTE, "form_token": token})
+    assert response.status_code == 400
+
+
+async def test_validation_errors_are_shown_and_escaped(client) -> None:  # noqa: ANN001
+    token = await _token(client, "/quote")
+    bad = {
+        **VALID_QUOTE,
+        "email": "not-an-email",
+        "department_type": "pirates",
+        "services": [],
+        "department_name": '<script>alert("x")</script>',
+        "form_token": token,
+    }
+    response = await client.post("/quote", data=bad)
+    assert response.status_code == 422
+    assert "Enter a valid email address" in response.text
+    assert "Choose a department type" in response.text
+    assert "<script>alert" not in response.text
+    assert "&lt;script&gt;" in response.text
+    assert await _count(QuoteRequest) == 0
+
+
+async def test_unknown_service_is_rejected(client) -> None:  # noqa: ANN001
+    token = await _token(client, "/quote")
+    data = {**VALID_QUOTE, "services": ["install", "free-pizza"], "form_token": token}
+    assert (await client.post("/quote", data=data)).status_code == 422
+
+
+async def test_honeypot_drops_silently(client) -> None:  # noqa: ANN001
+    token = await _token(client, "/contact")
+    response = await client.post(
+        "/contact", data={**VALID_CONTACT, "website": "http://spam", "form_token": token}
+    )
+    assert response.status_code == 303
+    assert await _count(ContactMessage) == 0
+
+
+async def test_contact_is_stored_and_rate_limited(client) -> None:  # noqa: ANN001
+    headers = {"cf-connecting-ip": "198.51.100.20"}
+    for _ in range(3):
+        token = await _token(client, "/contact")
+        response = await client.post(
+            "/contact", data={**VALID_CONTACT, "form_token": token}, headers=headers
+        )
+        assert response.status_code == 303
+    token = await _token(client, "/contact")
+    response = await client.post(
+        "/contact", data={**VALID_CONTACT, "form_token": token}, headers=headers
+    )
+    assert response.status_code == 400
+    assert "Too many messages" in response.text
+    assert await _count(ContactMessage) == 3
+
+    other = {"cf-connecting-ip": "198.51.100.21"}
+    token = await _token(client, "/contact")
+    response = await client.post(
+        "/contact", data={**VALID_CONTACT, "form_token": token}, headers=other
+    )
+    assert response.status_code == 303

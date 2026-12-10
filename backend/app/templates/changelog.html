@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}What's new · The Logbook{% endblock %}
+{% block main %}
+<div class="page"><div class="wrap">
+  <h1>What's new</h1>
+  {% if releases %}
+  {% for rel in releases %}
+  <article class="card stack">
+    <h2><a href="{{ rel.html_url }}">{{ rel.name }}</a></h2>
+    <p class="hint">{% if rel.published_at %}{{ rel.published_at.strftime("%B %-d, %Y") }}{% endif %}{% if rel.prerelease %} · pre-release{% endif %}</p>
+    <div class="prose">{{ rel.body_html | trusted_html }}</div>
+  </article>
+  {% endfor %}
+  {% else %}
+  <p>No releases have been published yet.</p>
+  {% endif %}
+  <p>Every change, as it lands, is in the <a href="https://github.com/{{ source_repo }}/commits">project's history on GitHub</a>{% if stats and stats.pushed_at %} (last updated {{ stats.pushed_at[:10] }}){% endif %}.</p>
+</div></div>
+{% endblock %}
