@@ -8,6 +8,17 @@ interface AuthState {
   signOut: () => Promise<void>;
 }
 
+/** Sign-out failed and the browser is now signed in to a different account. */
+export class AccountChangedError extends Error {
+  readonly me: Me;
+
+  constructor(me: Me) {
+    super('Signed in to another account');
+    this.name = 'AccountChangedError';
+    this.me = me;
+  }
+}
+
 const AuthContext = createContext<AuthState | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -40,21 +51,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Only report signed out once the server has ended the session. Signing in
   // again in another tab replaces the session and its CSRF token, so a 403
-  // here means this tab's token is stale: fetch the current one and retry.
-  // A 401 means the session is already gone. Anything else leaves the user
-  // signed in and is passed to the caller to show.
+  // here means this tab's token is stale: fetch the current session and retry
+  // with its token for that one call. If the retry fails, the browser is still
+  // signed in to the current session, so the tab switches to it rather than
+  // keep showing an account its writes no longer go to. A 401 means the
+  // session is already gone. Anything else leaves the user signed in and is
+  // passed to the caller to show.
   const signOut = useCallback(async () => {
     try {
       await api('/logout', { method: 'POST' });
     } catch (err) {
       if (!(err instanceof ApiError)) throw err;
       if (err.status === 403) {
+        let current: Me | null = null;
         try {
-          const current = await api<Me>('/me');
-          setCsrfToken(current.csrf_token);
-          await api('/logout', { method: 'POST' });
+          current = await api<Me>('/me');
+          await api('/logout', { method: 'POST', csrfToken: current.csrf_token });
         } catch (retryErr) {
-          if (!(retryErr instanceof ApiError) || retryErr.status !== 401) throw retryErr;
+          if (!(retryErr instanceof ApiError) || retryErr.status !== 401) {
+            if (current) {
+              setCsrfToken(current.csrf_token);
+              setMe(current);
+              if (current.user.id !== me?.user.id) throw new AccountChangedError(current);
+            }
+            throw retryErr;
+          }
         }
       } else if (err.status !== 401) {
         throw err;
@@ -62,7 +83,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     setCsrfToken('');
     setMe(null);
-  }, []);
+  }, [me]);
 
   const value = useMemo(() => ({ me, loading, signedIn, signOut }), [me, loading, signedIn, signOut]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router';
-import { useAuth } from './auth';
+import { AccountChangedError, useAuth } from './auth';
 
 function navClass({ isActive }: { isActive: boolean }): string {
   return isActive
@@ -17,8 +17,12 @@ export function Layout() {
     setSignOutError('');
     try {
       await signOut();
-    } catch {
-      setSignOutError('We could not sign you out. Check your connection and try again.');
+    } catch (err) {
+      setSignOutError(
+        err instanceof AccountChangedError
+          ? `This browser was signed in as ${err.me.user.name} (${err.me.department.name}) in another tab, so this page now shows that account. We could not sign it out; try again.`
+          : 'We could not sign you out. Check your connection and try again.'
+      );
       return;
     }
     navigate('/sign-in', { replace: true });
@@ -53,7 +57,8 @@ export function Layout() {
             {signOutError}
           </div>
         )}
-        <Outlet />
+        {/* Remount the page when the account changes so it reloads that account's data. */}
+        <Outlet key={me?.user.id ?? 0} />
       </main>
       <footer className="border-t border-slate-200 py-6 text-sm text-slate-600 dark:border-slate-800 dark:text-slate-300">
         <div className="mx-auto max-w-5xl px-4">

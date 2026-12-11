@@ -19,12 +19,18 @@ export function setCsrfToken(token: string): void {
   csrfToken = token;
 }
 
-export async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+// `csrfToken` sends a given token for this one call instead of the shared
+// one, without changing what later calls send.
+export async function api<T>(
+  path: string,
+  init: { method?: string; body?: unknown; csrfToken?: string } = {}
+): Promise<T> {
   const method = init.method ?? 'GET';
   const headers: Record<string, string> = { 'X-Requested-With': 'logbook-portal', Accept: 'application/json' };
   if (method !== 'GET') {
     headers['Content-Type'] = 'application/json';
-    if (csrfToken) headers['X-CSRF-Token'] = csrfToken;
+    const token = init.csrfToken ?? csrfToken;
+    if (token) headers['X-CSRF-Token'] = token;
   }
   let response: Response;
   try {

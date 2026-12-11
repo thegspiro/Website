@@ -654,17 +654,21 @@ async def _ticket_page(
     problem: str = "",
     body: str = "",
     status_code: int = 200,
+    locking: bool = False,
 ) -> Response:
     dept = await _get_department(session, ticket.department_id)
-    rows = (
-        await session.execute(
-            select(TicketMessage, CustomerUser.name, AdminUser.email)
-            .outerjoin(CustomerUser, CustomerUser.id == TicketMessage.customer_user_id)
-            .outerjoin(AdminUser, AdminUser.id == TicketMessage.admin_user_id)
-            .where(TicketMessage.ticket_id == ticket.id)
-            .order_by(TicketMessage.id)
-        )
-    ).all()
+    query = (
+        select(TicketMessage, CustomerUser.name, AdminUser.email)
+        .outerjoin(CustomerUser, CustomerUser.id == TicketMessage.customer_user_id)
+        .outerjoin(AdminUser, AdminUser.id == TicketMessage.admin_user_id)
+        .where(TicketMessage.ticket_id == ticket.id)
+        .order_by(TicketMessage.id)
+    )
+    if locking:
+        # Same reason as _last_message_id: inside a transaction that started
+        # before the ticket lock, only a locking read shows the newest reply.
+        query = query.with_for_update(of=TicketMessage)
+    rows = (await session.execute(query)).all()
     return render(
         request,
         "admin/ticket.html",
@@ -724,13 +728,19 @@ async def ticket_reply(
         raise HTTPException(status_code=422, detail="Unknown status")
     current = ticket_version(ticket, await _last_message_id(session, ticket.id, locking=True))
     if not hmac.compare_digest(str(form.get("version") or ""), current):
-        await session.rollback()
-        raise HTTPException(
-            status_code=409,
-            detail=(
-                "This ticket changed after you opened it, perhaps with a new reply. "
-                "Reload it before saving. Your reply was not sent; copy it first if you need it."
-            ),
+        # Show the latest conversation with the unsent draft kept in the box,
+        # so the admin can read what changed and send again.
+        return await _ticket_page(
+            request,
+            session,
+            auth,
+            ticket,
+            "This ticket changed after you opened it, perhaps with a new reply. "
+            "Read the latest messages, then choose the status and send again. "
+            "Your reply has not been sent yet.",
+            body[:20000],
+            409,
+            locking=True,
         )
     if len(body) > 20000:
         return await _ticket_page(

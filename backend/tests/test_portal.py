@@ -638,11 +638,28 @@ async def test_stale_close_does_not_hide_a_new_customer_reply(client) -> None:  
         },
     )
     assert stale.status_code == 409
+    # The conflict page shows the new reply and keeps the unsent draft.
+    assert "It still jams." in stale.text
+    assert ">Closing this.</textarea>" in stale.text
+    assert "no-store" in stale.headers["cache-control"]
+    async with get_sessionmaker()() as session:
+        assert (await session.get(Ticket, ticket_id)).status == "waiting_on_us"
+    retry = await client.post(
+        f"/admin/tickets/{ticket_id}",
+        data={
+            "csrf_token": _token(stale.text, "csrf_token"),
+            "version": _token(stale.text, "version"),
+            "body": "Closing this.",
+            "status": "closed",
+        },
+    )
+    assert retry.status_code == 303
     async with get_sessionmaker()() as session:
         ticket = await session.get(Ticket, ticket_id)
-        assert ticket.status == "waiting_on_us"
+        assert ticket.status == "closed"
         bodies = [m.body for m in (await session.execute(select(TicketMessage))).scalars()]
-    assert "Closing this." not in bodies
+    # Sent once, only after the admin saw the customer's reply.
+    assert bodies == ["It jams.", "It still jams.", "Closing this."]
 
 
 async def test_stale_invite_button_does_not_reset_a_new_sign_in(client) -> None:  # noqa: ANN001
