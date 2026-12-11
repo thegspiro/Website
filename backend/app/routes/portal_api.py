@@ -112,12 +112,46 @@ async def _limit(request: Request, settings: Settings, bucket: str) -> None:
 # spread across many addresses. The key also carries a fingerprint of the
 # stored password hash, so a reset that sets new credentials starts a fresh
 # count instead of inheriting a lock earned against the old password.
-def _failure_key(request: Request, settings: Settings, user: CustomerUser) -> str:
-    generation = hmac.new(
+def _generation(settings: Settings, user: CustomerUser) -> str:
+    return hmac.new(
         settings.secret_key_bytes, (user.password_hash or "").encode("utf-8"), hashlib.sha256
     ).hexdigest()[:16]
+
+
+def _failure_key(request: Request, settings: Settings, user: CustomerUser) -> str:
     address = ip_hash(client_ip(request, settings), settings)
-    return f"portal-fail:{user.id}:{generation}:{address}"
+    return f"portal-fail:{user.id}:{_generation(settings, user)}:{address}"
+
+
+# Wrong authenticator codes are also counted per account across every address,
+# so someone holding a stolen password cannot spread code guesses over many
+# addresses. Only a caller past the password step can add to this count, so a
+# stranger who knows a contact's email still cannot pause their sign-in.
+ACCOUNT_CODE_FAILURES = 20
+ACCOUNT_CODE_WINDOW_SECONDS = 3600
+
+
+def _code_keys(settings: Settings, user: CustomerUser) -> tuple[str, str]:
+    base = f"{user.id}:{_generation(settings, user)}"
+    return f"portal-code-fail:{base}", f"portal-code-pause:{base}"
+
+
+async def _codes_paused(settings: Settings, user: CustomerUser) -> bool:
+    return bool(await get_redis().exists(_code_keys(settings, user)[1]))
+
+
+async def _register_code_failure(settings: Settings, user: CustomerUser) -> None:
+    count_key, pause_key = _code_keys(settings, user)
+    redis = get_redis()
+    async with redis.pipeline(transaction=True) as pipe:
+        pipe.incr(count_key)
+        pipe.expire(count_key, ACCOUNT_CODE_WINDOW_SECONDS, nx=True)
+        count, _ = await pipe.execute()
+    if int(count) >= ACCOUNT_CODE_FAILURES:
+        async with redis.pipeline(transaction=True) as pipe:
+            pipe.set(pause_key, "1", ex=LOCKOUT_MINUTES * 60)
+            pipe.delete(count_key)
+            await pipe.execute()
 
 
 async def _is_locked(request: Request, settings: Settings, user: CustomerUser) -> bool:
@@ -330,13 +364,14 @@ async def mfa(
     if await load_session(session, request, settings, "password") is None:
         await session.rollback()
         raise HTTPException(status_code=401, detail="Your sign-in timed out. Start again.")
-    # While locked, refuse without checking the code, and do not count the
-    # attempt: counting it would push the unlock time back on every retry.
-    locked = await _is_locked(request, settings, user)
-    if locked or not verify_totp(settings, user, payload.code):
-        if not locked:
+    # While locked or paused, refuse without checking the code, and do not
+    # count the attempt: counting it would push the unlock time back.
+    blocked = await _is_locked(request, settings, user) or await _codes_paused(settings, user)
+    if blocked or not verify_totp(settings, user, payload.code):
+        if not blocked:
             await _register_failure(request, settings, user)
-        await audit(session, request, settings, "mfa_failed", user.id)
+            await _register_code_failure(settings, user)
+        await audit(session, request, settings, "mfa_blocked" if blocked else "mfa_failed", user.id)
         await session.commit()
         raise HTTPException(status_code=401, detail="That code did not work.")
 
@@ -352,6 +387,7 @@ async def mfa(
         raise HTTPException(status_code=401, detail="Sign in to continue")
     await session.commit()
     await _clear_failures(request, settings, user)
+    await get_redis().delete(_code_keys(settings, user)[0])
     set_session_cookie(response, settings, token, settings.portal_session_hours * 3600)
     return _me(Customer(customer_session, user, department))
 

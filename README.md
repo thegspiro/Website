@@ -52,7 +52,10 @@ new link; **Disable** signs them out and stops them signing in.
 
 Five wrong passwords or codes in a row lock that contact's account for 15
 minutes, but only from the address that sent them, so someone who knows a
-contact's email cannot lock them out from elsewhere. Each address is also
+contact's email cannot lock them out from elsewhere. Wrong authenticator codes
+are also counted across all addresses: 20 in an hour pause the code step for
+that account for 15 minutes, which only someone who already has the password
+can trigger. A reset sign-in starts every count afresh. Each address is also
 limited to `LOGIN_RATE_LIMIT_PER_15MIN` sign-in attempts.
 
 Tickets they open appear under **Tickets** in admin, where you reply and set

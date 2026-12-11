@@ -404,6 +404,30 @@ async def test_retries_while_locked_do_not_extend_the_lock(client) -> None:  # n
     assert 0 < await redis.ttl(key) <= 60
 
 
+async def test_wrong_codes_from_many_addresses_pause_the_account(client) -> None:  # noqa: ANN001
+    dept_id = await _make_department()
+    secret = pyotp.random_base32()
+    await _make_customer(dept_id, secret=secret)
+    login = {"email": "chief@example.org", "password": CUSTOMER_PASSWORD}
+
+    async def from_address(address: str, codes: list[str]) -> list[int]:
+        client.cookies.clear()
+        headers = {**PORTAL, "CF-Connecting-IP": address}
+        first = await client.post("/api/portal/login", json=login, headers=headers)
+        assert first.status_code == 200
+        return [
+            (await client.post("/api/portal/mfa", json={"code": c}, headers=headers)).status_code
+            for c in codes
+        ]
+
+    # Four wrong codes from each of five addresses: no address reaches its own
+    # lock, but together they reach the account-wide cap of 20.
+    for n in range(5):
+        await from_address(f"203.0.113.{n + 1}", ["000000"] * 4)
+    # Now even the right code from a fresh address is refused for a while.
+    assert await from_address("198.51.100.9", [pyotp.TOTP(secret).now()]) == [401]
+
+
 async def test_replayed_code_is_refused(client) -> None:  # noqa: ANN001
     dept_id = await _make_department()
     secret = pyotp.random_base32()
