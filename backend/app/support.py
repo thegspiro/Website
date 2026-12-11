@@ -21,6 +21,7 @@ from app.models import (
     HourBlock,
     ResponseTarget,
     Ticket,
+    TicketCategory,
     TicketNote,
     TimeEntry,
 )
@@ -30,15 +31,6 @@ PRIORITY_LABELS = {
     "P2": "P2 · High",
     "P3": "P3 · Normal",
     "P4": "P4 · Low",
-}
-CATEGORY_LABELS = {
-    "install": "Install",
-    "upgrade": "Upgrade",
-    "problem": "Something broken",
-    "how_to": "How do I…",
-    "data_import": "Moving records in",
-    "training": "Training",
-    "other": "Other",
 }
 
 
@@ -90,6 +82,16 @@ def mark_waiting(ticket: Ticket, now: datetime, *, answered: bool = False) -> No
         ticket.waiting_since = None
     elif answered or ticket.waiting_since is None:
         ticket.waiting_since = now
+
+
+async def categories(session: AsyncSession) -> list[TicketCategory]:
+    """Every category, hidden ones too, in the order admins see them."""
+    query = select(TicketCategory).order_by(TicketCategory.sort_order, TicketCategory.label)
+    return list((await session.execute(query)).scalars())
+
+
+async def category_labels(session: AsyncSession) -> dict[str, str]:
+    return {c.key: c.label for c in await categories(session)}
 
 
 async def response_targets(session: AsyncSession) -> dict[str, int]:
@@ -170,6 +172,10 @@ async def ticket_tools(session: AsyncSession, ticket: Ticket) -> dict[str, objec
         (await session.execute(select(CannedReply).order_by(CannedReply.title))).scalars()
     )
     targets = await response_targets(session)
+    all_categories = await categories(session)
+    # The picker offers active categories, plus the ticket's own if it was
+    # hidden since, so saving other details does not drop it.
+    choices = {c.key: c.label for c in all_categories if c.is_active or c.key == ticket.category}
     return {
         "notes": notes,
         "time_entries": entries,
@@ -180,7 +186,8 @@ async def ticket_tools(session: AsyncSession, ticket: Ticket) -> dict[str, objec
         "due": due_at(ticket, targets),
         "details_version": details_version(ticket),
         "priorities": PRIORITY_LABELS,
-        "categories": CATEGORY_LABELS,
+        "categories": choices,
+        "category_labels": {c.key: c.label for c in all_categories},
     }
 
 

@@ -48,6 +48,7 @@ TABLES = (
     "hour_blocks",
     "canned_replies",
     "response_targets",
+    "ticket_categories",
     "ticket_messages",
     "tickets",
     "customer_audit_log",
@@ -65,8 +66,20 @@ TABLES = (
     "content_items",
 )
 # Tables each migration adds, in the order TABLES lists them.
-TOOLS_TABLES = TABLES[:5]
-PORTAL_TABLES = TABLES[5:12]
+TOOLS_TABLES = TABLES[:6]
+PORTAL_TABLES = TABLES[6:13]
+
+
+def starting_categories() -> tuple[tuple[str, str], ...]:
+    """The categories the ticket tools migration fills in, read from it."""
+    import importlib.util
+
+    path = BACKEND / "alembic" / "versions" / "20261211_0003_ticket_tools.py"
+    spec = importlib.util.spec_from_file_location("ticket_tools_migration", path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.STARTING_CATEGORIES
 
 
 def run_alembic(*args: str) -> None:
@@ -97,6 +110,15 @@ async def db(migrated: None) -> AsyncIterator[None]:
         await session.execute(text("SET FOREIGN_KEY_CHECKS = 0"))
         for table in TABLES:
             await session.execute(text(f"DELETE FROM {table}"))
+        # Every test starts with the categories a fresh install has.
+        for order, (key, label) in enumerate(starting_categories(), start=1):
+            await session.execute(
+                text(
+                    "INSERT INTO ticket_categories (`key`, label, sort_order, is_active)"
+                    " VALUES (:key, :label, :order, 1)"
+                ),
+                {"key": key, "label": label, "order": order},
+            )
         await session.execute(text("SET FOREIGN_KEY_CHECKS = 1"))
         await session.commit()
     await get_redis().flushdb()

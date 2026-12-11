@@ -37,7 +37,6 @@ TICKET_AWAITING_SUPPORT = ("new", "waiting_on_us")
 TICKET_PRIORITIES = ("P1", "P2", "P3", "P4")
 DEFAULT_PRIORITY = "P3"
 # Admin-only grouping for the queue and reports; "" means not yet sorted.
-TICKET_CATEGORIES = ("install", "upgrade", "problem", "how_to", "data_import", "training", "other")
 
 
 class Base(DeclarativeBase):
@@ -383,6 +382,20 @@ class HourBlock(Base):
     created_by: Mapped[int | None] = mapped_column(
         ForeignKey("admin_users.id", ondelete="SET NULL"), nullable=True
     )
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class TicketCategory(Base):
+    """A ticket category admins manage. Tickets store the key, which never
+    changes, so renaming a category relabels its tickets. Hidden categories
+    leave the picker but stay on the tickets that use them."""
+
+    __tablename__ = "ticket_categories"
+
+    key: Mapped[str] = mapped_column(String(32), primary_key=True)
+    label: Mapped[str] = mapped_column(String(60), unique=True)
+    sort_order: Mapped[int] = mapped_column(Integer)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 

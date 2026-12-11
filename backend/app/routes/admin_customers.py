@@ -40,9 +40,9 @@ from app.models import (
 from app.portal_auth import end_all_sessions
 from app.security import new_token, token_hash
 from app.support import (
-    CATEGORY_LABELS,
     PRIORITY_LABELS,
     TICKET_CLOSED,
+    category_labels,
     due_at,
     hours_by_department,
     hours_text,
@@ -142,7 +142,6 @@ def _base_context(auth: Auth) -> dict[str, Any]:
         "hosting_choices": HOSTING_LABELS,
         "ticket_labels": TICKET_LABELS,
         "priority_labels": PRIORITY_LABELS,
-        "category_labels": CATEGORY_LABELS,
         "hours_text": hours_text,
     }
 
@@ -700,6 +699,7 @@ async def tickets(
                 for t, d, a in rows[:PAGE_SIZE]
             ],
             "now": now,
+            "category_labels": await category_labels(session),
             "filters": {k: v or "" for k, v in filters.items()},
             "statuses": TICKET_STATUSES,
             "admins": admins,

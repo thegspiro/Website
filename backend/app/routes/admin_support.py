@@ -11,7 +11,7 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field, ValidationError, field_validator
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -20,13 +20,13 @@ from app.config import Settings, get_settings
 from app.db import get_session
 from app.forms import Text, errors_by_field
 from app.models import (
-    TICKET_CATEGORIES,
     TICKET_PRIORITIES,
     AdminUser,
     CannedReply,
     HourBlock,
     ResponseTarget,
     Ticket,
+    TicketCategory,
     TicketNote,
     TimeEntry,
 )
@@ -41,7 +41,9 @@ from app.routes.admin_customers import (
 )
 from app.support import (
     canned_version,
+    categories,
     details_version,
+    form_version,
     plan_version,
     response_targets,
     targets_version,
@@ -53,6 +55,7 @@ router = APIRouter(prefix="/admin")
 VERSION_RE = re.compile(r"^[0-9A-Za-z.\-+ ]{0,40}$")
 # ASCII digits only: str.isdigit() also accepts characters int() rejects.
 WHOLE_RE = re.compile(r"^[0-9]{1,9}$")
+CATEGORY_KEY_RE = re.compile(r"^[a-z0-9_]{1,32}$")
 
 
 def _date(value: str, *, allow_blank: bool = False) -> date | None:
@@ -79,7 +82,8 @@ class TicketDetailsForm(BaseModel):
     @field_validator("category")
     @classmethod
     def _category(cls, value: str) -> str:
-        if value and value not in TICKET_CATEGORIES:
+        # Shape only here; whether it exists is checked against the table.
+        if value and not CATEGORY_KEY_RE.match(value):
             raise ValueError("Choose a category")
         return value
 
@@ -214,6 +218,12 @@ async def ticket_details(
         if admin is None or not admin.is_active:
             return await _ticket_page(
                 request, session, auth, ticket, "Choose who handles it.", status_code=422
+            )
+    if form.category and form.category != ticket.category:
+        category = await session.get(TicketCategory, form.category)
+        if category is None or not category.is_active:
+            return await _ticket_page(
+                request, session, auth, ticket, "Choose a category.", status_code=422
             )
     ticket.priority = form.priority
     ticket.category = form.category
@@ -586,3 +596,208 @@ async def save_targets(
     await audit(session, request, settings, "targets_saved", auth[1].id, summary)
     await session.commit()
     return RedirectResponse("/admin/targets", status_code=303)
+
+
+# Ticket categories ----------------------------------------------------------
+
+
+class CategoryForm(BaseModel):
+    label: Text = Field(min_length=2, max_length=60)
+
+
+def category_version(category: TicketCategory) -> str:
+    return form_version(category.label, category.is_active)
+
+
+def _new_key(label: str, taken: set[str]) -> str:
+    """A stable key from the first label: "Radio programming" -> "radio_programming"."""
+    base = re.sub(r"[^a-z0-9]+", "_", label.lower()).strip("_")[:28] or "category"
+    key, n = base, 2
+    while key in taken:
+        key = f"{base[:28]}_{n}"
+        n += 1
+    return key
+
+
+async def _categories_page(
+    request: Request,
+    session: AsyncSession,
+    auth: Auth,
+    *,
+    values: dict[str, str] | None = None,
+    errors: dict[str, str] | None = None,
+    editing: str | None = None,
+    status_code: int = 200,
+) -> Response:
+    counts = dict(
+        (
+            await session.execute(
+                select(Ticket.category, func.count())
+                .where(Ticket.category != "")
+                .group_by(Ticket.category)
+            )
+        ).all()
+    )
+    return render(
+        request,
+        "admin/categories.html",
+        {
+            **_base_context(auth),
+            "categories": await categories(session),
+            "counts": counts,
+            "category_version": category_version,
+            "values": values or {},
+            "errors": errors or {},
+            "editing": editing,
+        },
+        status_code=status_code,
+        headers=NO_STORE,
+    )
+
+
+async def _category(session: AsyncSession, key: str) -> TicketCategory:
+    if not CATEGORY_KEY_RE.match(key):
+        raise HTTPException(status_code=404)
+    category = await session.get(TicketCategory, key, with_for_update=True)
+    if category is None:
+        raise HTTPException(status_code=404)
+    return category
+
+
+async def _label_taken(session: AsyncSession, label: str, key: str | None) -> bool:
+    # The column's collation ignores case, so "install" matches "Install".
+    found = (
+        await session.execute(select(TicketCategory.key).where(TicketCategory.label == label))
+    ).scalar_one_or_none()
+    return found is not None and found != key
+
+
+DUPLICATE_LABEL = {"label": "Another category already has this name"}
+
+
+@router.get("/categories", response_class=HTMLResponse)
+async def categories_page(
+    request: Request,
+    auth: Auth = Depends(require_admin),
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    return await _categories_page(request, session, auth)
+
+
+@router.post("/categories")
+async def add_category(
+    request: Request,
+    auth: Auth = Depends(require_admin),
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    await check_csrf(request, auth[0])
+    values = await _form_dict(request)
+    try:
+        form = CategoryForm(**values)
+    except ValidationError as exc:
+        return await _categories_page(
+            request, session, auth, values=values, errors=errors_by_field(exc), status_code=422
+        )
+    existing = await categories(session)
+    if await _label_taken(session, form.label, None):
+        return await _categories_page(
+            request, session, auth, values=values, errors=DUPLICATE_LABEL, status_code=422
+        )
+    category = TicketCategory(
+        key=_new_key(form.label, {c.key for c in existing}),
+        label=form.label,
+        sort_order=max((c.sort_order for c in existing), default=0) + 1,
+        is_active=True,
+    )
+    session.add(category)
+    try:
+        await session.flush()
+    except IntegrityError:
+        await session.rollback()
+        return await _categories_page(
+            request, session, auth, values=values, errors=DUPLICATE_LABEL, status_code=422
+        )
+    await audit(
+        session, request, settings, "category_added", auth[1].id, f"category:{category.key}"
+    )
+    await session.commit()
+    return RedirectResponse("/admin/categories", status_code=303)
+
+
+@router.post("/categories/{key}")
+async def rename_category(
+    key: str,
+    request: Request,
+    auth: Auth = Depends(require_admin),
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    await check_csrf(request, auth[0])
+    category = await _category(session, key)
+    values = await _form_dict(request)
+    await _refuse_if_stale(
+        session, values.pop("version", ""), category_version(category), "This category"
+    )
+    try:
+        form = CategoryForm(**values)
+    except ValidationError as exc:
+        return await _categories_page(
+            request,
+            session,
+            auth,
+            values=values,
+            errors=errors_by_field(exc),
+            editing=key,
+            status_code=422,
+        )
+    if await _label_taken(session, form.label, key):
+        return await _categories_page(
+            request,
+            session,
+            auth,
+            values=values,
+            errors=DUPLICATE_LABEL,
+            editing=key,
+            status_code=422,
+        )
+    category.label = form.label
+    try:
+        await session.flush()
+    except IntegrityError:
+        await session.rollback()
+        return await _categories_page(
+            request,
+            session,
+            auth,
+            values=values,
+            errors=DUPLICATE_LABEL,
+            editing=key,
+            status_code=422,
+        )
+    await audit(session, request, settings, "category_renamed", auth[1].id, f"category:{key}")
+    await session.commit()
+    return RedirectResponse("/admin/categories", status_code=303)
+
+
+@router.post("/categories/{key}/active")
+async def show_or_hide_category(
+    key: str,
+    request: Request,
+    auth: Auth = Depends(require_admin),
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    """Hide a category from the picker, or show it again. Nothing is deleted:
+    tickets that use a hidden category keep it."""
+    await check_csrf(request, auth[0])
+    category = await _category(session, key)
+    values = await _form_dict(request)
+    await _refuse_if_stale(
+        session, values.get("version", ""), category_version(category), "This category"
+    )
+    category.is_active = values.get("active") == "1"
+    action = "category_shown" if category.is_active else "category_hidden"
+    await audit(session, request, settings, action, auth[1].id, f"category:{key}")
+    await session.commit()
+    return RedirectResponse("/admin/categories", status_code=303)

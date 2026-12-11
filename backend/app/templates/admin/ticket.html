@@ -64,7 +64,7 @@
         </select>
       </div>
       <div class="field">
-        <label for="category">Category</label>
+        <label for="category">Category <a class="hint" href="/admin/categories">(manage)</a></label>
         <select id="category" name="category">
           <option value="">Not sorted</option>
           {% for c, label in categories.items() %}<option value="{{ c }}"{% if c == ticket.category %} selected{% endif %}>{{ label }}</option>{% endfor %}

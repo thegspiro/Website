@@ -69,6 +69,11 @@ portal.
   a category, and who handles it. Add internal notes, which only admins see and
   the portal never receives. Log time in minutes, billable or not, and start a
   reply from a saved reply with **Use**.
+- **Categories** (admin menu): add, rename or hide ticket categories. A fresh
+  install starts with Install, Upgrade, Something broken, How do I…, Moving
+  records in, Training and Other. Renaming relabels every ticket in that
+  category; hiding takes it out of the ticket page's list, and tickets already
+  in it keep it. Nothing is deleted.
 - **Response targets** (admin menu): hours to respond within, per priority.
   The clock runs while a ticket is new or waiting on you, and restarts when you
   reply. Leave a priority blank for no target. Overdue tickets are flagged in

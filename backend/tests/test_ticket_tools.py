@@ -507,3 +507,121 @@ async def test_tickets_of_a_disabled_admin_count_as_unassigned(client) -> None: 
     assert "Finished ticket" not in nobody.text and "Mine to do" not in nobody.text
     dashboard = await client.get("/admin")
     assert "<strong>1</strong> open with nobody handling" in dashboard.text
+
+
+# Categories -----------------------------------------------------------------
+
+
+async def test_a_fresh_install_has_the_seven_categories(client) -> None:  # noqa: ANN001
+    await _admin(client)
+    page = await client.get("/admin/categories")
+    for label in (
+        "Install",
+        "Upgrade",
+        "Something broken",
+        "How do I…",
+        "Moving records in",
+        "Training",
+        "Other",
+    ):
+        assert f'value="{label}"' in page.text
+
+
+async def test_admins_add_rename_and_hide_categories(client) -> None:  # noqa: ANN001
+    dept_id = await _make_department()
+    ticket_id = await _ticket(dept_id, category="training")
+    other_id = await _ticket(dept_id, subject="Other ticket")
+    await _admin(client)
+    page = await client.get("/admin/categories")
+    csrf = _token(page.text, "csrf_token")
+
+    for bad in ("", "x", "y" * 61, "install"):
+        response = await client.post("/admin/categories", data={"csrf_token": csrf, "label": bad})
+        assert response.status_code == 422, bad
+    added = await client.post(
+        "/admin/categories", data={"csrf_token": csrf, "label": "Radio <programming>"}
+    )
+    assert added.status_code == 303
+    page = await client.get("/admin/categories")
+    assert 'value="Radio &lt;programming&gt;"' in page.text
+    assert 'action="/admin/categories/radio_programming"' in page.text
+
+    # Renaming keeps the key, so tickets in it show the new name.
+    version = _version(page.text, "/admin/categories/training")
+    renamed = await client.post(
+        "/admin/categories/training",
+        data={"csrf_token": csrf, "version": version, "label": "Officer training"},
+    )
+    assert renamed.status_code == 303
+    stale = await client.post(
+        "/admin/categories/training",
+        data={"csrf_token": csrf, "version": version, "label": "Training again"},
+    )
+    assert stale.status_code == 409
+    taken = await client.post(
+        "/admin/categories/upgrade",
+        data={
+            "csrf_token": csrf,
+            "version": _version(page.text, "/admin/categories/upgrade"),
+            "label": "officer TRAINING",
+        },
+    )
+    assert taken.status_code == 422 and "already has this name" in taken.text
+    listing = await client.get("/admin/tickets")
+    assert "Officer training" in listing.text
+
+    page = await client.get("/admin/categories")
+    hidden = await client.post(
+        "/admin/categories/training/active",
+        data={
+            "csrf_token": csrf,
+            "version": _version(page.text, "/admin/categories/training"),
+            "active": "0",
+        },
+    )
+    assert hidden.status_code == 303
+    assert (
+        await client.post("/admin/categories/NOPE/active", data={"csrf_token": csrf})
+    ).status_code == 404
+
+    # A ticket already in the hidden category keeps it and can still save.
+    page = await client.get(f"/admin/tickets/{ticket_id}")
+    assert 'value="training" selected' in page.text
+    kept = await client.post(
+        f"/admin/tickets/{ticket_id}/details",
+        data={
+            "csrf_token": csrf,
+            "version": _version(page.text, f"/admin/tickets/{ticket_id}/details"),
+            "priority": "P2",
+            "category": "training",
+        },
+    )
+    assert kept.status_code == 303
+    assert (await _get(ticket_id)).category == "training"
+
+    # Other tickets cannot pick a hidden or unknown category.
+    page = await client.get(f"/admin/tickets/{other_id}")
+    assert 'value="training"' not in page.text
+    details = f"/admin/tickets/{other_id}/details"
+    for category in ("training", "made_up"):
+        refused = await client.post(
+            details,
+            data={
+                "csrf_token": csrf,
+                "version": _version(page.text, details),
+                "priority": "P3",
+                "category": category,
+            },
+        )
+        assert refused.status_code == 422, category
+    chosen = await client.post(
+        details,
+        data={
+            "csrf_token": csrf,
+            "version": _version(page.text, details),
+            "priority": "P3",
+            "category": "radio_programming",
+        },
+    )
+    assert chosen.status_code == 303
+    assert {"category_added", "category_renamed", "category_hidden"} <= set(await _actions())

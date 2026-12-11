@@ -5,7 +5,13 @@ import os
 import pytest
 from sqlalchemy import create_engine, inspect
 
-from tests.conftest import PORTAL_TABLES, TABLES, TOOLS_TABLES, run_alembic
+from tests.conftest import (
+    PORTAL_TABLES,
+    TABLES,
+    TOOLS_TABLES,
+    run_alembic,
+    starting_categories,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -108,6 +114,12 @@ def test_ticket_tools_migration_keeps_rows_and_backfills_the_clock(migrated: Non
         assert str(rows[0][4]) == "2026-12-01 10:00:00"
         assert rows[1][4] is None
         assert tuple(dept) == ("", "", None)
+        with engine.connect() as conn:
+            seeded = conn.exec_driver_sql(
+                "SELECT `key`, label FROM ticket_categories ORDER BY sort_order"
+            ).all()
+        assert [tuple(r) for r in seeded] == list(starting_categories())
+        assert len(seeded) == 7
         assert set(TOOLS_TABLES) <= _tables()
 
         run_alembic("downgrade", "20261211_0002")

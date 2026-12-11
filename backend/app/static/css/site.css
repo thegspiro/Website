@@ -326,3 +326,7 @@ dl.details dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 }
 .ticket-side .mini-list { margin-bottom: 1rem; }
 .canned-picker select { font: inherit; padding: 0.45rem 0.6rem; border: 1px solid var(--input-border); border-radius: 6px; background: var(--input-bg); color: var(--text); }
+.visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.inline-edit { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.inline-edit input[type="text"] { font: inherit; padding: 0.4rem 0.6rem; border: 1px solid var(--input-border); border-radius: 6px; background: var(--input-bg); color: var(--text); min-width: 12rem; }
+.inline-edit .field-error { flex-basis: 100%; }

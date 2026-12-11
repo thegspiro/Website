@@ -1,15 +1,18 @@
 """Ticket and customer tools: priority, response targets, internal notes,
-canned replies, time tracking and purchased hours.
+canned replies, time tracking, purchased hours and ticket categories.
 
-Adds columns to departments and tickets and five new tables. New columns
+Adds columns to departments and tickets and six new tables. New columns
 have server defaults or allow NULL, so existing rows stay valid: existing
 tickets become priority P3 with no category or assignee, and tickets
 already waiting on support get waiting_since set from their last activity.
 Every step checks first, so a re-run after a half-finished attempt does not
 fail.
 
-Downgrade drops the five new tables and the added columns, which deletes
-the notes, canned replies, time entries, hour blocks, response targets and
+ticket_categories starts with the seven categories approved for launch;
+admins add, rename and hide them afterwards.
+
+Downgrade drops the six new tables and the added columns, which deletes
+the notes, canned replies, time entries, hour blocks, response targets, categories and
 the plan, version, priority, category and assignee values; tickets,
 messages and departments themselves are kept. Back up with mysqldump first.
 
@@ -34,7 +37,24 @@ TABLE_ARGS = {
     "mysql_collate": "utf8mb4_unicode_ci",
 }
 
-NEW_TABLES = ("ticket_notes", "canned_replies", "time_entries", "hour_blocks", "response_targets")
+NEW_TABLES = (
+    "ticket_notes",
+    "canned_replies",
+    "time_entries",
+    "hour_blocks",
+    "response_targets",
+    "ticket_categories",
+)
+# Written out here, not imported: a migration must not change when the app does.
+STARTING_CATEGORIES = (
+    ("install", "Install"),
+    ("upgrade", "Upgrade"),
+    ("problem", "Something broken"),
+    ("how_to", "How do I…"),
+    ("data_import", "Moving records in"),
+    ("training", "Training"),
+    ("other", "Other"),
+)
 ASSIGNEE_FK = "fk_tickets_assignee_id_admin_users"
 
 DEPARTMENT_COLUMNS = (
@@ -171,6 +191,23 @@ def upgrade() -> None:
             sa.Column("priority", sa.String(2), primary_key=True),
             sa.Column("hours", sa.Integer(), nullable=False),
             **TABLE_ARGS,
+        )
+    if _missing("ticket_categories"):
+        categories = op.create_table(
+            "ticket_categories",
+            sa.Column("key", sa.String(32), primary_key=True),
+            sa.Column("label", sa.String(60), nullable=False, unique=True),
+            sa.Column("sort_order", sa.Integer(), nullable=False),
+            sa.Column("is_active", sa.Boolean(), nullable=False),
+            sa.Column("created_at", sa.DateTime(), server_default=sa.func.now(), nullable=False),
+            **TABLE_ARGS,
+        )
+        op.bulk_insert(
+            categories,
+            [
+                {"key": key, "label": label, "sort_order": i, "is_active": True}
+                for i, (key, label) in enumerate(STARTING_CATEGORIES, start=1)
+            ],
         )
 
 
