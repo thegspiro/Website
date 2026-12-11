@@ -1,0 +1,29 @@
+{% extends "admin/layout.html" %}
+{% from "_macros.html" import text_field, field_error, described %}
+{% block title %}Departments · Admin · The Logbook{% endblock %}
+{% block admin %}
+<h1>Departments</h1>
+{% if departments %}
+<table class="admin-table">
+  <thead><tr><th scope="col">Department</th><th scope="col">Type</th><th scope="col">Location</th><th scope="col">Contacts</th><th scope="col">Open tickets</th></tr></thead>
+  <tbody>
+  {% for row in departments %}
+  <tr>
+    <td><a href="/admin/departments/{{ row.dept.id }}">{{ row.dept.name }}</a></td>
+    <td>{{ department_types.get(row.dept.department_type, row.dept.department_type) }}</td>
+    <td>{{ row.dept.location }}</td>
+    <td>{{ row.contacts }}</td>
+    <td>{{ row.open_tickets }}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}<p>No departments yet. Add one below, then add its contacts.</p>{% endif %}
+
+<h2>Add a department</h2>
+<form class="form" method="post" action="/admin/departments" novalidate>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  {% include "admin/_department_fields.html" %}
+  <button class="button" type="submit">Add department</button>
+</form>
+{% endblock %}

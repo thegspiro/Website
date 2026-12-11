@@ -40,3 +40,32 @@ def test_upgrade_tolerates_tables_that_already_exist(migrated: None) -> None:
         engine.dispose()
     run_alembic("upgrade", "head")
     assert set(TABLES) <= _tables()
+
+
+PORTAL_TABLES = set(TABLES[:7])
+
+
+def test_portal_downgrade_keeps_phase_1_tables_and_rows(migrated: None) -> None:
+    engine = create_engine(os.environ["DATABASE_URL_SYNC"])
+    try:
+        run_alembic("upgrade", "head")
+        with engine.begin() as conn:
+            conn.exec_driver_sql("DELETE FROM contact_messages")
+            conn.exec_driver_sql(
+                "INSERT INTO contact_messages (name, email, organization, subject, message,"
+                " status, admin_notes, ip_hash) VALUES ('A', 'a@example.org', '', 'S', 'M',"
+                " 'new', '', '')"
+            )
+        run_alembic("downgrade", "20261210_0001")
+        remaining = _tables()
+        assert not (PORTAL_TABLES & remaining)
+        assert set(TABLES[7:]) <= remaining
+        with engine.connect() as conn:
+            count = conn.exec_driver_sql("SELECT COUNT(*) FROM contact_messages").scalar_one()
+        assert count == 1
+        run_alembic("upgrade", "head")
+        assert PORTAL_TABLES <= _tables()
+    finally:
+        with engine.begin() as conn:
+            conn.exec_driver_sql("DELETE FROM contact_messages")
+        engine.dispose()

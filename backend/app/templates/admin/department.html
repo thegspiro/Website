@@ -1,0 +1,86 @@
+{% extends "admin/layout.html" %}
+{% from "_macros.html" import text_field %}
+{% block title %}{{ dept.name }} · Admin · The Logbook{% endblock %}
+{% block admin %}
+<p><a href="/admin/departments">All departments</a></p>
+<h1>{{ dept.name }}</h1>
+
+<h2>Contacts</h2>
+{% if contacts %}
+<table class="admin-table">
+  <thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Phone</th><th scope="col">Portal sign-in</th><th scope="col">Actions</th></tr></thead>
+  <tbody>
+  {% for row in contacts %}{% set c = row.c %}
+  <tr>
+    <td>{{ c.name }}{% if c.role %}, {{ c.role }}{% endif %}{% if c.is_primary %} <span class="hint">(primary)</span>{% endif %}</td>
+    <td><a href="mailto:{{ c.email }}">{{ c.email }}</a></td>
+    <td>{{ c.phone }}</td>
+    <td>{{ row.state }}</td>
+    <td>
+      {% if c.is_active %}
+      <form class="inline-form" method="post" action="/admin/customers/{{ c.id }}/invite">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button class="button secondary" type="submit">{% if c.totp_enabled %}Reset sign-in{% else %}Create invite link{% endif %}</button>
+      </form>
+      {% if not c.is_primary %}
+      <form class="inline-form" method="post" action="/admin/customers/{{ c.id }}/primary">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button class="button secondary" type="submit">Make primary</button>
+      </form>
+      {% endif %}
+      <form class="inline-form" method="post" action="/admin/customers/{{ c.id }}/active">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="active" value="0">
+        <button class="button secondary" type="submit">Disable</button>
+      </form>
+      {% else %}
+      <form class="inline-form" method="post" action="/admin/customers/{{ c.id }}/active">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="active" value="1">
+        <button class="button secondary" type="submit">Enable</button>
+      </form>
+      {% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}<p>No contacts yet.</p>{% endif %}
+
+<h3>Add a contact</h3>
+<form class="form" method="post" action="/admin/departments/{{ dept.id }}/contacts" novalidate>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  {{ text_field("name", "Name", contact_values, contact_errors, required=True, autocomplete="off") }}
+  {{ text_field("email", "Email", contact_values, contact_errors, type="email", required=True, autocomplete="off", maxlength=254) }}
+  {{ text_field("role", "Role", contact_values, contact_errors, hint="For example Chief, President or IT lead") }}
+  {{ text_field("phone", "Phone", contact_values, contact_errors, type="tel", maxlength=40) }}
+  <div class="field">
+    <label><input type="checkbox" name="is_primary"{% if contact_values.get("is_primary") == "on" %} checked{% endif %}> Primary contact</label>
+  </div>
+  <button class="button" type="submit">Add contact</button>
+</form>
+
+<h2>Recent tickets</h2>
+{% if tickets %}
+<table class="admin-table">
+  <thead><tr><th scope="col">Last activity (UTC)</th><th scope="col">Subject</th><th scope="col">Status</th></tr></thead>
+  <tbody>
+  {% for t in tickets %}
+  <tr>
+    <td>{{ t.last_activity_at.strftime("%Y-%m-%d %H:%M") }}</td>
+    <td><a href="/admin/tickets/{{ t.id }}">{{ t.subject }}</a></td>
+    <td class="status status-{{ t.status }}">{{ ticket_labels[t.status] }}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}<p>None.</p>{% endif %}
+
+<h2>Department details</h2>
+<form class="form" method="post" action="/admin/departments/{{ dept.id }}" novalidate>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="version" value="{{ version }}">
+  {% include "admin/_department_fields.html" %}
+  <button class="button" type="submit">Save details</button>
+</form>
+{% endblock %}

@@ -1,0 +1,37 @@
+{% extends "admin/layout.html" %}
+{% block title %}Ticket #{{ ticket.id }} · Admin · The Logbook{% endblock %}
+{% block admin %}
+<p><a href="/admin/tickets">All tickets</a></p>
+<h1>{{ ticket.subject }}</h1>
+<dl class="details">
+  <dt>Ticket</dt><dd>#{{ ticket.id }}</dd>
+  <dt>Department</dt><dd><a href="/admin/departments/{{ dept.id }}">{{ dept.name }}</a></dd>
+  <dt>Opened (UTC)</dt><dd>{{ ticket.created_at.strftime("%Y-%m-%d %H:%M") }}</dd>
+  <dt>Status</dt><dd class="status status-{{ ticket.status }}">{{ ticket_labels[ticket.status] }}</dd>
+</dl>
+
+<h2>Conversation</h2>
+{% for m, customer_name, admin_email in messages %}
+<article class="card stack thread-message{% if m.author_type == 'admin' %} from-support{% endif %}">
+  <p class="hint">{% if m.author_type == "admin" %}Support ({{ admin_email or "former admin" }}){% else %}{{ customer_name or "Former contact" }}{% endif %} · {{ m.created_at.strftime("%Y-%m-%d %H:%M") }} UTC</p>
+  <p class="message-body">{{ m.body }}</p>
+</article>
+{% endfor %}
+
+<h2>Reply</h2>
+{% if problem %}<div class="notice" role="alert">{{ problem }}</div>{% endif %}
+<form class="form" method="post" action="/admin/tickets/{{ ticket.id }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <div class="field">
+    <label for="body">Reply to the department <span class="hint">(optional; leave empty to change the status only)</span></label>
+    <textarea id="body" name="body" maxlength="20000">{{ body }}</textarea>
+  </div>
+  <div class="field">
+    <label for="status">Status after saving</label>
+    <select id="status" name="status">
+      {% for s in statuses %}<option value="{{ s }}"{% if (ticket.status in ("new", "waiting_on_us") and s == "waiting_on_customer") or (ticket.status not in ("new", "waiting_on_us") and s == ticket.status) %} selected{% endif %}>{{ ticket_labels[s] }}</option>{% endfor %}
+    </select>
+  </div>
+  <button class="button" type="submit">Save</button>
+</form>
+{% endblock %}

@@ -38,6 +38,11 @@ class Settings(BaseSettings):
     # Cookies are Secure unless explicitly turned off for local HTTP work.
     cookie_secure: bool = True
     admin_session_hours: int = Field(default=12, ge=1, le=168)
+    # Customer portal sign-in lifetime, and how long an invite link works.
+    portal_session_hours: int = Field(default=12, ge=1, le=168)
+    portal_invite_days: int = Field(default=7, ge=1, le=30)
+    # The built React portal (frontend/dist), copied here by the Dockerfile.
+    portal_dir: str = "/app/portal"
 
     # Behind Cloudflare Tunnel the visitor's address arrives in
     # CF-Connecting-IP. Only trust it when nothing but the tunnel can reach

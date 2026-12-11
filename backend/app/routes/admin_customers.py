@@ -1,0 +1,724 @@
+"""Admin pages for customers: departments, contacts, invite links and tickets."""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+from datetime import timedelta
+from typing import Any
+from urllib.parse import urlencode
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from pydantic import BaseModel, Field, ValidationError, field_validator
+from sqlalchemy import delete, func, select, update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.admin_auth import audit, check_csrf, require_admin, utcnow
+from app.config import Settings, get_settings
+from app.db import get_session
+from app.forms import PHONE_RE, Text, _email, errors_by_field
+from app.models import (
+    DEPARTMENT_TYPES,
+    HOSTING_CHOICES,
+    TICKET_STATUSES,
+    AdminSession,
+    AdminUser,
+    CustomerInvite,
+    CustomerUser,
+    Department,
+    Ticket,
+    TicketMessage,
+)
+from app.portal_auth import end_all_sessions
+from app.security import new_token, token_hash
+from app.web import render
+
+router = APIRouter(prefix="/admin")
+
+NO_STORE = {"Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow"}
+PAGE_SIZE = 50
+TICKET_LABELS = {
+    "new": "New",
+    "waiting_on_us": "Waiting on you",
+    "waiting_on_customer": "Waiting on customer",
+    "resolved": "Resolved",
+    "closed": "Closed",
+}
+DEPARTMENT_LABELS = {
+    "volunteer": "Volunteer",
+    "combination": "Combination",
+    "career": "Career",
+    "other": "Other",
+}
+HOSTING_LABELS = {
+    "not_installed": "Not installed yet",
+    "unraid": "Unraid",
+    "docker": "Docker on Linux",
+    "cloud": "Cloud server",
+    "other": "Other",
+    "unsure": "Not sure",
+}
+
+Auth = tuple[AdminSession, AdminUser]
+
+
+class DepartmentForm(BaseModel):
+    name: Text = Field(min_length=2, max_length=200)
+    department_type: Text
+    location: Text = Field(default="", max_length=200)
+    hosting: Text
+    admin_notes: str = Field(default="", max_length=10000)
+
+    @field_validator("department_type")
+    @classmethod
+    def _dept(cls, value: str) -> str:
+        if value not in DEPARTMENT_TYPES:
+            raise ValueError("Choose a department type")
+        return value
+
+    @field_validator("hosting")
+    @classmethod
+    def _hosting(cls, value: str) -> str:
+        if value not in HOSTING_CHOICES:
+            raise ValueError("Choose where The Logbook runs")
+        return value
+
+
+class ContactPersonForm(BaseModel):
+    name: Text = Field(min_length=2, max_length=200)
+    email: Text
+    role: Text = Field(default="", max_length=200)
+    phone: Text = Field(default="", max_length=40)
+    is_primary: bool = False
+
+    @field_validator("email")
+    @classmethod
+    def _check_email(cls, value: str) -> str:
+        return _email(value.lower())
+
+    @field_validator("phone")
+    @classmethod
+    def _phone(cls, value: str) -> str:
+        if not PHONE_RE.match(value):
+            raise ValueError("Use digits, spaces and + ( ) - only")
+        return value
+
+
+def department_version(dept: Department) -> str:
+    raw = "\0".join(
+        [dept.name, dept.department_type, dept.location, dept.hosting, dept.admin_notes]
+    )
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def _base_context(auth: Auth) -> dict[str, Any]:
+    admin_session, user = auth
+    return {
+        "user": user,
+        "csrf_token": admin_session.csrf_token,
+        "department_types": DEPARTMENT_LABELS,
+        "hosting_choices": HOSTING_LABELS,
+        "ticket_labels": TICKET_LABELS,
+    }
+
+
+async def _form_dict(request: Request) -> dict[str, str]:
+    form = await request.form()
+    return {k: str(v) for k, v in form.items() if isinstance(v, str)}
+
+
+# Departments --------------------------------------------------------------
+
+
+async def _departments_page(
+    request: Request,
+    session: AsyncSession,
+    auth: Auth,
+    values: dict[str, str] | None = None,
+    errors: dict[str, str] | None = None,
+    status_code: int = 200,
+) -> Response:
+    contact_count = (
+        select(CustomerUser.department_id, func.count().label("n"))
+        .group_by(CustomerUser.department_id)
+        .subquery()
+    )
+    open_count = (
+        select(Ticket.department_id, func.count().label("n"))
+        .where(Ticket.status.in_(("new", "waiting_on_us", "waiting_on_customer")))
+        .group_by(Ticket.department_id)
+        .subquery()
+    )
+    rows = (
+        await session.execute(
+            select(Department, contact_count.c.n, open_count.c.n)
+            .outerjoin(contact_count, contact_count.c.department_id == Department.id)
+            .outerjoin(open_count, open_count.c.department_id == Department.id)
+            .order_by(Department.name, Department.id)
+        )
+    ).all()
+    return render(
+        request,
+        "admin/departments.html",
+        {
+            **_base_context(auth),
+            "departments": [
+                {"dept": d, "contacts": c or 0, "open_tickets": t or 0} for d, c, t in rows
+            ],
+            "values": values or {},
+            "errors": errors or {},
+        },
+        status_code=status_code,
+        headers=NO_STORE,
+    )
+
+
+@router.get("/departments", response_class=HTMLResponse)
+async def departments(
+    request: Request,
+    auth: Auth = Depends(require_admin),
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    return await _departments_page(request, session, auth)
+
+
+@router.post("/departments")
+async def create_department(
+    request: Request,
+    auth: Auth = Depends(require_admin),
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    await check_csrf(request, auth[0])
+    values = await _form_dict(request)
+    try:
+        data = DepartmentForm(**values)
+    except ValidationError as exc:
+        return await _departments_page(request, session, auth, values, errors_by_field(exc), 422)
+    dept = Department(**data.model_dump())
+    session.add(dept)
+    await session.flush()
+    await audit(
+        session, request, settings, "department_created", auth[1].id, f"department:{dept.id}"
+    )
+    await session.commit()
+    return RedirectResponse(f"/admin/departments/{dept.id}", status_code=303)
+
+
+def _contact_state(contact: CustomerUser, pending: CustomerInvite | None) -> str:
+    if not contact.is_active:
+        return "Disabled"
+    if contact.totp_enabled and contact.password_hash:
+        return "Signed up"
+    if pending is not None:
+        return f"Invited, link works until {pending.expires_at.strftime('%Y-%m-%d %H:%M')} UTC"
+    return "No sign-in yet"
+
+
+async def _department_page(
+    request: Request,
+    session: AsyncSession,
+    auth: Auth,
+    dept: Department,
+    *,
+    dept_values: dict[str, str] | None = None,
+    dept_errors: dict[str, str] | None = None,
+    contact_values: dict[str, str] | None = None,
+    contact_errors: dict[str, str] | None = None,
+    status_code: int = 200,
+) -> Response:
+    contacts = list(
+        (
+            await session.execute(
+                select(CustomerUser)
+                .where(CustomerUser.department_id == dept.id)
+                .order_by(CustomerUser.is_primary.desc(), CustomerUser.name, CustomerUser.id)
+            )
+        ).scalars()
+    )
+    pending: dict[int, CustomerInvite] = {}
+    if contacts:
+        invites = (
+            await session.execute(
+                select(CustomerInvite)
+                .where(
+                    CustomerInvite.user_id.in_([c.id for c in contacts]),
+                    CustomerInvite.used_at.is_(None),
+                    CustomerInvite.expires_at > utcnow(),
+                )
+                .order_by(CustomerInvite.expires_at)
+            )
+        ).scalars()
+        for invite in invites:
+            pending[invite.user_id] = invite
+    tickets = list(
+        (
+            await session.execute(
+                select(Ticket)
+                .where(Ticket.department_id == dept.id)
+                .order_by(Ticket.last_activity_at.desc(), Ticket.id.desc())
+                .limit(20)
+            )
+        ).scalars()
+    )
+    values = dept_values or {
+        "name": dept.name,
+        "department_type": dept.department_type,
+        "location": dept.location,
+        "hosting": dept.hosting,
+        "admin_notes": dept.admin_notes,
+    }
+    return render(
+        request,
+        "admin/department.html",
+        {
+            **_base_context(auth),
+            "dept": dept,
+            "version": department_version(dept),
+            "values": values,
+            "errors": dept_errors or {},
+            "contacts": [{"c": c, "state": _contact_state(c, pending.get(c.id))} for c in contacts],
+            "contact_values": contact_values or {},
+            "contact_errors": contact_errors or {},
+            "tickets": tickets,
+        },
+        status_code=status_code,
+        headers=NO_STORE,
+    )
+
+
+async def _get_department(session: AsyncSession, dept_id: int, lock: bool = False) -> Department:
+    query = select(Department).where(Department.id == dept_id)
+    if lock:
+        query = query.with_for_update().execution_options(populate_existing=True)
+    dept = (await session.execute(query)).scalar_one_or_none()
+    if dept is None:
+        raise HTTPException(status_code=404)
+    return dept
+
+
+@router.get("/departments/{dept_id}", response_class=HTMLResponse)
+async def department_detail(
+    dept_id: int,
+    request: Request,
+    auth: Auth = Depends(require_admin),
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    dept = await _get_department(session, dept_id)
+    return await _department_page(request, session, auth, dept)
+
+
+@router.post("/departments/{dept_id}")
+async def update_department(
+    dept_id: int,
+    request: Request,
+    auth: Auth = Depends(require_admin),
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    await check_csrf(request, auth[0])
+    values = await _form_dict(request)
+    dept = await _get_department(session, dept_id, lock=True)
+    if not hmac.compare_digest(values.get("version", ""), department_version(dept)):
+        await session.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "This department changed after you opened it. "
+                "Reload it and make your change again."
+            ),
+        )
+    try:
+        data = DepartmentForm(**values)
+    except ValidationError as exc:
+        return await _department_page(
+            request,
+            session,
+            auth,
+            dept,
+            dept_values=values,
+            dept_errors=errors_by_field(exc),
+            status_code=422,
+        )
+    for key, value in data.model_dump().items():
+        setattr(dept, key, value)
+    await audit(
+        session, request, settings, "department_updated", auth[1].id, f"department:{dept.id}"
+    )
+    await session.commit()
+    return RedirectResponse(f"/admin/departments/{dept.id}", status_code=303)
+
+
+async def _clear_primary(session: AsyncSession, dept_id: int) -> None:
+    await session.execute(
+        update(CustomerUser).where(CustomerUser.department_id == dept_id).values(is_primary=False)
+    )
+
+
+@router.post("/departments/{dept_id}/contacts")
+async def add_contact(
+    dept_id: int,
+    request: Request,
+    auth: Auth = Depends(require_admin),
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    await check_csrf(request, auth[0])
+    values = await _form_dict(request)
+    dept = await _get_department(session, dept_id, lock=True)
+    try:
+        data = ContactPersonForm(**{**values, "is_primary": values.get("is_primary") == "on"})
+    except ValidationError as exc:
+        return await _department_page(
+            request,
+            session,
+            auth,
+            dept,
+            contact_values=values,
+            contact_errors=errors_by_field(exc),
+            status_code=422,
+        )
+    taken = (
+        await session.execute(select(CustomerUser.id).where(CustomerUser.email == data.email))
+    ).first()
+    has_contacts = (
+        await session.execute(select(CustomerUser.id).where(CustomerUser.department_id == dept.id))
+    ).first()
+    if taken is not None:
+        return await _department_page(
+            request,
+            session,
+            auth,
+            dept,
+            contact_values=values,
+            contact_errors={"email": "Another contact already uses this email"},
+            status_code=422,
+        )
+    # The first contact of a department is its primary contact.
+    is_primary = data.is_primary or has_contacts is None
+    if is_primary:
+        await _clear_primary(session, dept.id)
+    contact = CustomerUser(
+        department_id=dept.id,
+        name=data.name,
+        email=data.email,
+        role=data.role,
+        phone=data.phone,
+        is_primary=is_primary,
+        totp_enabled=False,
+        failed_logins=0,
+        is_active=True,
+    )
+    session.add(contact)
+    try:
+        await session.flush()
+    except IntegrityError:
+        await session.rollback()
+        dept = await _get_department(session, dept_id)
+        return await _department_page(
+            request,
+            session,
+            auth,
+            dept,
+            contact_values=values,
+            contact_errors={"email": "Another contact already uses this email"},
+            status_code=422,
+        )
+    await audit(session, request, settings, "contact_added", auth[1].id, f"customer:{contact.id}")
+    await session.commit()
+    return RedirectResponse(f"/admin/departments/{dept.id}", status_code=303)
+
+
+async def _get_contact(session: AsyncSession, contact_id: int) -> CustomerUser:
+    contact = (
+        await session.execute(
+            select(CustomerUser)
+            .where(CustomerUser.id == contact_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one_or_none()
+    if contact is None:
+        raise HTTPException(status_code=404)
+    return contact
+
+
+@router.post("/customers/{contact_id}/invite", response_class=HTMLResponse)
+async def invite_contact(
+    contact_id: int,
+    request: Request,
+    auth: Auth = Depends(require_admin),
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    """Make a one-time sign-up link. For a contact who already signed up this
+    resets their sign-in: the password and authenticator are cleared and they
+    are signed out everywhere until they use the new link."""
+    await check_csrf(request, auth[0])
+    contact = await _get_contact(session, contact_id)
+    if not contact.is_active:
+        await session.rollback()
+        raise HTTPException(status_code=409, detail="Enable this contact before inviting them.")
+    was_set_up = bool(contact.password_hash or contact.totp_enabled)
+    contact.password_hash = None
+    contact.totp_secret_enc = None
+    contact.totp_enabled = False
+    contact.totp_last_step = None
+    contact.failed_logins = 0
+    contact.locked_until = None
+    await end_all_sessions(session, contact.id)
+    # Only the newest link works.
+    await session.execute(
+        delete(CustomerInvite).where(
+            CustomerInvite.user_id == contact.id, CustomerInvite.used_at.is_(None)
+        )
+    )
+    token = new_token()
+    expires_at = utcnow() + timedelta(days=settings.portal_invite_days)
+    session.add(
+        CustomerInvite(
+            token_hash=token_hash(token),
+            user_id=contact.id,
+            created_by=auth[1].id,
+            expires_at=expires_at,
+        )
+    )
+    await audit(
+        session,
+        request,
+        settings,
+        "contact_signin_reset" if was_set_up else "contact_invited",
+        auth[1].id,
+        f"customer:{contact.id}",
+    )
+    await session.commit()
+    # The token goes in the fragment, which browsers never send to a server,
+    # so it stays out of access logs and Referer headers.
+    link = f"{settings.public_base_url}/portal/invite#{token}"
+    return render(
+        request,
+        "admin/invite_link.html",
+        {
+            **_base_context(auth),
+            "contact": contact,
+            "link": link,
+            "expires_at": expires_at,
+            "was_set_up": was_set_up,
+        },
+        headers=NO_STORE,
+    )
+
+
+@router.post("/customers/{contact_id}/active")
+async def set_contact_active(
+    contact_id: int,
+    request: Request,
+    auth: Auth = Depends(require_admin),
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    await check_csrf(request, auth[0])
+    form = await request.form()
+    active = form.get("active") == "1"
+    contact = await _get_contact(session, contact_id)
+    contact.is_active = active
+    if not active:
+        await end_all_sessions(session, contact.id)
+        await session.execute(
+            delete(CustomerInvite).where(
+                CustomerInvite.user_id == contact.id, CustomerInvite.used_at.is_(None)
+            )
+        )
+    await audit(
+        session,
+        request,
+        settings,
+        "contact_enabled" if active else "contact_disabled",
+        auth[1].id,
+        f"customer:{contact.id}",
+    )
+    await session.commit()
+    return RedirectResponse(f"/admin/departments/{contact.department_id}", status_code=303)
+
+
+@router.post("/customers/{contact_id}/primary")
+async def make_primary(
+    contact_id: int,
+    request: Request,
+    auth: Auth = Depends(require_admin),
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    await check_csrf(request, auth[0])
+    contact = await _get_contact(session, contact_id)
+    await _clear_primary(session, contact.department_id)
+    contact.is_primary = True
+    await audit(session, request, settings, "contact_primary", auth[1].id, f"customer:{contact.id}")
+    await session.commit()
+    return RedirectResponse(f"/admin/departments/{contact.department_id}", status_code=303)
+
+
+# Tickets ------------------------------------------------------------------
+
+
+@router.get("/tickets", response_class=HTMLResponse)
+async def tickets(
+    request: Request,
+    status: str | None = None,
+    page: int = Query(default=1, ge=1, le=100000),
+    auth: Auth = Depends(require_admin),
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    chosen = status if status in TICKET_STATUSES else None
+    query = (
+        select(Ticket, Department.name)
+        .join(Department, Department.id == Ticket.department_id)
+        .order_by(Ticket.last_activity_at.desc(), Ticket.id.desc())
+        .offset((page - 1) * PAGE_SIZE)
+        .limit(PAGE_SIZE + 1)
+    )
+    if status:
+        query = query.where(Ticket.status == (chosen or "__none__"))
+    rows = (await session.execute(query)).all()
+
+    def link(target: int) -> str:
+        params: dict[str, str | int] = {}
+        if status:
+            params["status"] = status
+        if target > 1:
+            params["page"] = target
+        query_string = urlencode(sorted(params.items()))
+        return f"/admin/tickets?{query_string}" if query_string else "/admin/tickets"
+
+    return render(
+        request,
+        "admin/tickets.html",
+        {
+            **_base_context(auth),
+            "rows": rows[:PAGE_SIZE],
+            "status": status or "",
+            "statuses": TICKET_STATUSES,
+            "prev": link(page - 1) if page > 1 else None,
+            "next": link(page + 1) if len(rows) > PAGE_SIZE else None,
+        },
+        headers=NO_STORE,
+    )
+
+
+async def _ticket_page(
+    request: Request,
+    session: AsyncSession,
+    auth: Auth,
+    ticket: Ticket,
+    problem: str = "",
+    body: str = "",
+    status_code: int = 200,
+) -> Response:
+    dept = await _get_department(session, ticket.department_id)
+    rows = (
+        await session.execute(
+            select(TicketMessage, CustomerUser.name, AdminUser.email)
+            .outerjoin(CustomerUser, CustomerUser.id == TicketMessage.customer_user_id)
+            .outerjoin(AdminUser, AdminUser.id == TicketMessage.admin_user_id)
+            .where(TicketMessage.ticket_id == ticket.id)
+            .order_by(TicketMessage.id)
+        )
+    ).all()
+    return render(
+        request,
+        "admin/ticket.html",
+        {
+            **_base_context(auth),
+            "ticket": ticket,
+            "dept": dept,
+            "messages": rows,
+            "statuses": TICKET_STATUSES,
+            "problem": problem,
+            "body": body,
+        },
+        status_code=status_code,
+        headers=NO_STORE,
+    )
+
+
+@router.get("/tickets/{ticket_id}", response_class=HTMLResponse)
+async def ticket_detail(
+    ticket_id: int,
+    request: Request,
+    auth: Auth = Depends(require_admin),
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    ticket = await session.get(Ticket, ticket_id)
+    if ticket is None:
+        raise HTTPException(status_code=404)
+    return await _ticket_page(request, session, auth, ticket)
+
+
+@router.post("/tickets/{ticket_id}", response_class=HTMLResponse)
+async def ticket_reply(
+    ticket_id: int,
+    request: Request,
+    auth: Auth = Depends(require_admin),
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    """Reply to the customer and/or change the status, in one step."""
+    await check_csrf(request, auth[0])
+    form = await request.form()
+    new_status = str(form.get("status") or "")
+    body = str(form.get("body") or "").strip()
+    ticket = (
+        await session.execute(
+            select(Ticket)
+            .where(Ticket.id == ticket_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one_or_none()
+    if ticket is None:
+        raise HTTPException(status_code=404)
+    if new_status not in TICKET_STATUSES:
+        await session.rollback()
+        raise HTTPException(status_code=422, detail="Unknown status")
+    if len(body) > 20000:
+        return await _ticket_page(
+            request, session, auth, ticket, "The reply is too long.", body[:20000], 422
+        )
+    now = utcnow()
+    if body:
+        session.add(
+            TicketMessage(
+                ticket_id=ticket.id,
+                author_type="admin",
+                admin_user_id=auth[1].id,
+                body=body,
+                created_at=now,
+            )
+        )
+        ticket.last_activity_at = now
+    changed = new_status != ticket.status
+    ticket.status = new_status
+    if body or changed:
+        await audit(
+            session,
+            request,
+            settings,
+            "ticket_reply" if body else "ticket_status",
+            auth[1].id,
+            f"ticket:{ticket.id}:{new_status}",
+        )
+    await session.commit()
+    return RedirectResponse(f"/admin/tickets/{ticket.id}", status_code=303)
+
+
+async def tickets_waiting(session: AsyncSession) -> int:
+    """Tickets that need an answer from support, shown on the dashboard."""
+    return (
+        await session.execute(
+            select(func.count())
+            .select_from(Ticket)
+            .where(Ticket.status.in_(("new", "waiting_on_us")))
+        )
+    ).scalar_one()

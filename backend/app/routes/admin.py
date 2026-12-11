@@ -38,6 +38,7 @@ from app.models import (
     SyncState,
 )
 from app.ratelimit import get_redis, hit
+from app.routes.admin_customers import tickets_waiting
 from app.security import (
     check_form_token,
     client_ip,
@@ -290,6 +291,7 @@ async def dashboard(
             )
         ).scalar_one(),
     }
+    new_counts["tickets"] = await tickets_waiting(session)
     jobs = list((await session.execute(select(SyncState).order_by(SyncState.job))).scalars())
     quotes = list((await session.execute(quotes_q)).scalars())
     contacts = list((await session.execute(contacts_q)).scalars())
