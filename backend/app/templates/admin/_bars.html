@@ -1,0 +1,6 @@
+{#- Bars drawn as SVG: the CSP allows no style attributes, and SVG geometry
+    attributes are not styles. Colours come from classes in site.css. -#}
+{% macro bar(part, whole, kind="", label="") -%}
+{%- set pct = ([100, (part * 100 / whole)|round|int]|min) if whole > 0 else 0 -%}
+<svg class="bar {{ kind }}" viewBox="0 0 100 10" preserveAspectRatio="none" focusable="false"{% if label %} role="img" aria-label="{{ label }}"{% else %} aria-hidden="true"{% endif %}><rect class="bar-track" width="100" height="10" rx="2"/>{% if pct > 0 %}<rect class="bar-fill" width="{{ pct }}" height="10" rx="2"/>{% endif %}</svg>
+{%- endmacro %}

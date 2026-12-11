@@ -20,6 +20,7 @@ from app.admin_auth import LOCKOUT_MINUTES, MAX_FAILED_LOGINS, utcnow, verify_to
 from app.config import Settings, get_settings
 from app.db import get_session
 from app.models import (
+    DEFAULT_PRIORITY,
     TICKET_REOPENABLE,
     CustomerInvite,
     CustomerUser,
@@ -51,6 +52,7 @@ from app.security import (
     token_hash,
     verify_password,
 )
+from app.support import hours_by_department, mark_waiting
 
 router = APIRouter(prefix="/api/portal", dependencies=[Depends(portal_request)])
 
@@ -432,12 +434,20 @@ async def department(
         )
     ).scalars()
     dept = customer.department
+    bought, used = (await hours_by_department(session, [dept.id])).get(dept.id, (0, 0))
     return {
         "department": {
             "name": dept.name,
             "department_type": dept.department_type,
             "location": dept.location,
             "hosting": dept.hosting,
+        },
+        # Totals only: the admin's time-entry notes are never sent here.
+        "plan": {
+            "name": dept.plan_name,
+            "renews_on": dept.plan_renews_on.isoformat() if dept.plan_renews_on else None,
+            "minutes_bought": bought,
+            "minutes_used": used,
         },
         "contacts": [
             {
@@ -511,6 +521,8 @@ async def create_ticket(
         opened_by=customer.user.id,
         subject=payload.subject,
         status="new",
+        priority=DEFAULT_PRIORITY,
+        waiting_since=now,
         created_at=now,
         last_activity_at=now,
     )
@@ -609,6 +621,7 @@ async def add_message(
     )
     session.add(message)
     ticket.status = "waiting_on_us"
+    mark_waiting(ticket, now)
     ticket.last_activity_at = now
     await audit(session, request, settings, "ticket_reply", customer.user.id, f"ticket:{ticket.id}")
     await session.commit()

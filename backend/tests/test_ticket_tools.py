@@ -1,0 +1,431 @@
+from __future__ import annotations
+
+from datetime import date, timedelta
+
+import pyotp
+import pytest
+from sqlalchemy import select
+
+from app.admin_auth import utcnow
+from app.db import get_sessionmaker
+from app.models import (
+    AdminAuditLog,
+    AdminUser,
+    CannedReply,
+    HourBlock,
+    ResponseTarget,
+    Ticket,
+    TicketNote,
+    TimeEntry,
+)
+from app.security import hash_password
+from app.support import hours_text
+from tests.test_admin import _make_admin, _sign_in, _token
+from tests.test_portal import PORTAL, _make_department, _signed_in_customer, _write
+
+pytestmark = pytest.mark.integration
+
+
+async def _admin(client) -> int:  # noqa: ANN001
+    secret = pyotp.random_base32()
+    admin_id = await _make_admin(secret)
+    await _sign_in(client, secret)
+    return admin_id
+
+
+async def _csrf(client, path: str = "/admin/tickets") -> str:  # noqa: ANN001
+    return _token((await client.get(path)).text, "csrf_token")
+
+
+async def _ticket(dept_id: int, **fields: object) -> int:
+    async with get_sessionmaker()() as session:
+        values: dict[str, object] = {"subject": "Backups fail", "status": "new", **fields}
+        ticket = Ticket(department_id=dept_id, **values)
+        session.add(ticket)
+        await session.commit()
+        return ticket.id
+
+
+async def _get(ticket_id: int) -> Ticket:
+    async with get_sessionmaker()() as session:
+        ticket = await session.get(Ticket, ticket_id)
+        assert ticket is not None
+        return ticket
+
+
+async def _actions() -> list[str]:
+    async with get_sessionmaker()() as session:
+        return list((await session.execute(select(AdminAuditLog.action))).scalars())
+
+
+def test_hours_text() -> None:
+    assert hours_text(60) == "1 h"
+    assert hours_text(90) == "1.5 h"
+    assert hours_text(20) == "0.33 h"
+    assert hours_text(0) == "0 h"
+
+
+# The response clock --------------------------------------------------------
+
+
+async def test_response_clock_follows_who_owes_a_reply(client) -> None:  # noqa: ANN001
+    me, _ = await _signed_in_customer(client)
+    created = await client.post(
+        "/api/portal/tickets", json={"subject": "Backups", "body": "How?"}, headers=_write(me)
+    )
+    ticket_id = created.json()["id"]
+    opened = await _get(ticket_id)
+    assert opened.priority == "P3" and opened.waiting_since is not None
+    customer_cookies = dict(client.cookies)
+
+    client.cookies.clear()
+    await _admin(client)
+    page = await client.get(f"/admin/tickets/{ticket_id}")
+    answered = await client.post(
+        f"/admin/tickets/{ticket_id}",
+        data={
+            "csrf_token": _token(page.text, "csrf_token"),
+            "version": _token(page.text, "version"),
+            "body": "Try this.",
+            "status": "waiting_on_customer",
+        },
+    )
+    assert answered.status_code == 303
+    assert (await _get(ticket_id)).waiting_since is None
+
+    client.cookies.clear()
+    for name, value in customer_cookies.items():
+        client.cookies.set(name, value)
+    replied = await client.post(
+        f"/api/portal/tickets/{ticket_id}/messages",
+        json={"body": "Still broken"},
+        headers=_write(me),
+    )
+    assert replied.status_code == 201
+    assert (await _get(ticket_id)).waiting_since is not None
+
+
+async def test_support_reply_that_stays_waiting_restarts_the_clock(client) -> None:  # noqa: ANN001
+    dept_id = await _make_department()
+    old = utcnow() - timedelta(hours=30)
+    ticket_id = await _ticket(dept_id, status="waiting_on_us", waiting_since=old)
+    await _admin(client)
+    page = await client.get(f"/admin/tickets/{ticket_id}")
+    saved = await client.post(
+        f"/admin/tickets/{ticket_id}",
+        data={
+            "csrf_token": _token(page.text, "csrf_token"),
+            "version": _token(page.text, "version"),
+            "body": "Looking into it now.",
+            "status": "waiting_on_us",
+        },
+    )
+    assert saved.status_code == 303
+    assert (await _get(ticket_id)).waiting_since > old
+
+
+# Ticket details, notes and time ---------------------------------------------
+
+
+async def test_ticket_details_are_validated_and_audited(client) -> None:  # noqa: ANN001
+    dept_id = await _make_department()
+    ticket_id = await _ticket(dept_id)
+    admin_id = await _admin(client)
+    csrf = await _csrf(client)
+    url = f"/admin/tickets/{ticket_id}/details"
+
+    for bad in (
+        {"priority": "P9"},
+        {"priority": "P1", "category": "made_up"},
+        {"priority": "P1", "assignee": "²"},
+        {"priority": "P1", "assignee": "999999"},
+    ):
+        response = await client.post(url, data={"csrf_token": csrf, **bad})
+        assert response.status_code == 422, bad
+    assert (await client.post(url, data={"priority": "P1"})).status_code == 403
+
+    saved = await client.post(
+        url,
+        data={"csrf_token": csrf, "priority": "P1", "category": "upgrade", "assignee": admin_id},
+    )
+    assert saved.status_code == 303
+    ticket = await _get(ticket_id)
+    assert (ticket.priority, ticket.category, ticket.assignee_id) == ("P1", "upgrade", admin_id)
+    assert "ticket_details" in await _actions()
+
+    page = await client.get(f"/admin/tickets/{ticket_id}")
+    assert "P1 · Urgent" in page.text
+
+    async with get_sessionmaker()() as session:
+        session.add(
+            AdminUser(
+                email="former@example.org",
+                password_hash=hash_password("another long password"),
+                totp_enabled=False,
+                failed_logins=0,
+                is_active=False,
+            )
+        )
+        await session.commit()
+        former = (
+            await session.execute(
+                select(AdminUser.id).where(AdminUser.email == "former@example.org")
+            )
+        ).scalar_one()
+    refused = await client.post(
+        url, data={"csrf_token": csrf, "priority": "P2", "assignee": former}
+    )
+    assert refused.status_code == 422
+
+
+async def test_internal_notes_never_reach_the_portal(client) -> None:  # noqa: ANN001
+    me, dept_id = await _signed_in_customer(client)
+    created = await client.post(
+        "/api/portal/tickets", json={"subject": "Login", "body": "Help"}, headers=_write(me)
+    )
+    ticket_id = created.json()["id"]
+    customer_cookies = dict(client.cookies)
+
+    client.cookies.clear()
+    await _admin(client)
+    csrf = await _csrf(client)
+    empty = await client.post(
+        f"/admin/tickets/{ticket_id}/notes", data={"csrf_token": csrf, "body": "   "}
+    )
+    assert empty.status_code == 422
+    added = await client.post(
+        f"/admin/tickets/{ticket_id}/notes",
+        data={"csrf_token": csrf, "body": "Chief prefers phone calls"},
+    )
+    assert added.status_code == 303
+    page = await client.get(f"/admin/tickets/{ticket_id}")
+    assert "Chief prefers phone calls" in page.text
+    async with get_sessionmaker()() as session:
+        assert len(list((await session.execute(select(TicketNote))).scalars())) == 1
+
+    client.cookies.clear()
+    for name, value in customer_cookies.items():
+        client.cookies.set(name, value)
+    detail = await client.get(f"/api/portal/tickets/{ticket_id}", headers=PORTAL)
+    assert detail.status_code == 200
+    assert "Chief prefers phone calls" not in detail.text
+
+
+async def test_time_is_logged_and_checked(client) -> None:  # noqa: ANN001
+    dept_id = await _make_department()
+    ticket_id = await _ticket(dept_id)
+    await _admin(client)
+    csrf = await _csrf(client)
+    url = f"/admin/tickets/{ticket_id}/time"
+    today = utcnow().date()
+
+    for bad in (
+        {"minutes": "0", "work_date": today.isoformat()},
+        {"minutes": "1441", "work_date": today.isoformat()},
+        {"minutes": "abc", "work_date": today.isoformat()},
+        {"minutes": "30", "work_date": "yesterday"},
+        {"minutes": "30", "work_date": (today + timedelta(days=5)).isoformat()},
+    ):
+        response = await client.post(url, data={"csrf_token": csrf, **bad})
+        assert response.status_code == 422, bad
+
+    billed = await client.post(
+        url,
+        data={
+            "csrf_token": csrf,
+            "minutes": "90",
+            "work_date": today.isoformat(),
+            "billable": "on",
+            "note": "Restored backup",
+        },
+    )
+    assert billed.status_code == 303
+    free = await client.post(
+        url, data={"csrf_token": csrf, "minutes": "30", "work_date": today.isoformat()}
+    )
+    assert free.status_code == 303
+    async with get_sessionmaker()() as session:
+        entries = list((await session.execute(select(TimeEntry).order_by(TimeEntry.id))).scalars())
+    assert [(e.minutes, e.billable) for e in entries] == [(90, True), (30, False)]
+    page = await client.get(f"/admin/tickets/{ticket_id}")
+    assert "2 h" in page.text and "1.5 h billable" in page.text
+
+
+# Plans and purchased hours ---------------------------------------------------
+
+
+async def test_plan_and_hours_show_totals_to_the_department(client) -> None:  # noqa: ANN001
+    me, dept_id = await _signed_in_customer(client)
+    customer_cookies = dict(client.cookies)
+    ticket_id = await _ticket(dept_id)
+
+    client.cookies.clear()
+    admin_id = await _admin(client)
+    csrf = await _csrf(client, f"/admin/departments/{dept_id}")
+    bad_plan = await client.post(
+        f"/admin/departments/{dept_id}/plan",
+        data={"csrf_token": csrf, "plan_renews_on": "next year", "logbook_version": "<b>"},
+    )
+    assert bad_plan.status_code == 422
+    assert "Enter a date as YYYY-MM-DD" in bad_plan.text
+    plan = await client.post(
+        f"/admin/departments/{dept_id}/plan",
+        data={
+            "csrf_token": csrf,
+            "plan_name": "Standard monthly",
+            "plan_renews_on": "2027-06-01",
+            "logbook_version": "3.4.1",
+        },
+    )
+    assert plan.status_code == 303
+
+    for hours in ("0", "0.1", "1001", "NaN", "Infinity", "ten"):
+        response = await client.post(
+            f"/admin/departments/{dept_id}/hours",
+            data={"csrf_token": csrf, "hours": hours, "purchased_on": "2026-12-01"},
+        )
+        assert response.status_code == 422, hours
+    added = await client.post(
+        f"/admin/departments/{dept_id}/hours",
+        data={
+            "csrf_token": csrf,
+            "hours": "2.5",
+            "purchased_on": "2026-12-01",
+            "hours_note": "INV-1001",
+        },
+    )
+    assert added.status_code == 303
+    async with get_sessionmaker()() as session:
+        block = (await session.execute(select(HourBlock))).scalar_one()
+        assert (block.minutes, block.note, block.created_by) == (150, "INV-1001", admin_id)
+        session.add_all(
+            [
+                TimeEntry(
+                    ticket_id=ticket_id,
+                    admin_user_id=admin_id,
+                    minutes=60,
+                    work_date=date(2026, 12, 2),
+                    billable=True,
+                    note="secret detail",
+                ),
+                TimeEntry(
+                    ticket_id=ticket_id,
+                    admin_user_id=admin_id,
+                    minutes=45,
+                    work_date=date(2026, 12, 2),
+                    billable=False,
+                    note="",
+                ),
+            ]
+        )
+        await session.commit()
+    page = await client.get(f"/admin/departments/{dept_id}")
+    assert "1.5 h left" in page.text and "Standard monthly" in page.text
+    assert "1 h used of 2.5 h bought" in page.text
+
+    client.cookies.clear()
+    for name, value in customer_cookies.items():
+        client.cookies.set(name, value)
+    data = (await client.get("/api/portal/department", headers=PORTAL)).json()
+    assert data["plan"] == {
+        "name": "Standard monthly",
+        "renews_on": "2027-06-01",
+        "minutes_bought": 150,
+        "minutes_used": 60,
+    }
+    assert "secret detail" not in str(data) and "INV-1001" not in str(data)
+    assert me["user"]["email"] == "chief@example.org"
+
+
+# Saved replies and response targets -----------------------------------------
+
+
+async def test_saved_replies(client) -> None:  # noqa: ANN001
+    dept_id = await _make_department()
+    ticket_id = await _ticket(dept_id)
+    await _admin(client)
+    csrf = await _csrf(client, "/admin/canned")
+    made = await client.post(
+        "/admin/canned",
+        data={"csrf_token": csrf, "title": "Ask for logs", "body": "Please send <the> log."},
+    )
+    assert made.status_code == 303
+    dup = await client.post(
+        "/admin/canned", data={"csrf_token": csrf, "title": "Ask for logs", "body": "Again"}
+    )
+    assert dup.status_code == 422 and "already has this title" in dup.text
+    async with get_sessionmaker()() as session:
+        reply = (await session.execute(select(CannedReply))).scalar_one()
+
+    used = await client.get(f"/admin/tickets/{ticket_id}?canned={reply.id}")
+    assert "Please send &lt;the&gt; log.</textarea>" in used.text
+    missing = await client.get(f"/admin/tickets/{ticket_id}?canned=999999")
+    assert missing.status_code == 200
+
+    edited = await client.post(
+        f"/admin/canned/{reply.id}",
+        data={"csrf_token": csrf, "title": "Ask for the log", "body": "Send it."},
+    )
+    assert edited.status_code == 303
+    deleted = await client.post(f"/admin/canned/{reply.id}/delete", data={"csrf_token": csrf})
+    assert deleted.status_code == 303
+    async with get_sessionmaker()() as session:
+        assert (await session.execute(select(CannedReply))).first() is None
+    assert {"canned_saved", "canned_deleted"} <= set(await _actions())
+
+
+async def test_targets_drive_overdue_lists_and_the_dashboard(client) -> None:  # noqa: ANN001
+    dept_id = await _make_department()
+    await _ticket(
+        dept_id,
+        subject="Server down",
+        priority="P1",
+        status="waiting_on_us",
+        waiting_since=utcnow() - timedelta(hours=5),
+    )
+    await _ticket(
+        dept_id,
+        subject="Question",
+        priority="P1",
+        status="new",
+        waiting_since=utcnow() - timedelta(minutes=10),
+    )
+    await _ticket(
+        dept_id,
+        subject="Someday",
+        priority="P4",
+        status="new",
+        waiting_since=utcnow() - timedelta(days=30),
+    )
+    await _admin(client)
+    csrf = await _csrf(client, "/admin/targets")
+    for bad in ("0", "721", "²", "1.5", "-3"):
+        response = await client.post(
+            "/admin/targets", data={"csrf_token": csrf, "P1": bad, "P2": "8"}
+        )
+        assert response.status_code == 422, bad
+    saved = await client.post(
+        "/admin/targets", data={"csrf_token": csrf, "P1": "4", "P2": "8", "P3": "", "P4": ""}
+    )
+    assert saved.status_code == 303
+    async with get_sessionmaker()() as session:
+        targets = {
+            t.priority: t.hours for t in (await session.execute(select(ResponseTarget))).scalars()
+        }
+    assert targets == {"P1": 4, "P2": 8}
+
+    overdue = await client.get("/admin/tickets?overdue=1")
+    assert "Server down" in overdue.text
+    assert "Question" not in overdue.text and "Someday" not in overdue.text
+    waiting = await client.get("/admin/tickets?status=waiting&priority=P1")
+    assert "Server down" in waiting.text and "Question" in waiting.text
+    assert "Someday" not in waiting.text
+    unassigned = await client.get("/admin/tickets?assignee=none")
+    assert "Someday" in unassigned.text
+    assert (await client.get("/admin/tickets?assignee=²")).status_code == 200
+
+    dashboard = await client.get("/admin")
+    assert "Support at a glance" in dashboard.text
+    assert "<strong>1</strong> overdue" in dashboard.text
+    assert "<strong>3</strong> open with nobody handling" in dashboard.text
+    assert "style=" not in dashboard.text.split("<main", 1)[-1]

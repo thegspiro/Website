@@ -46,6 +46,7 @@ from app.security import (
     make_form_token,
     verify_password,
 )
+from app.support import PRIORITY_LABELS, hours_text, support_overview
 from app.web import render
 from app.worker import celery_app
 
@@ -307,6 +308,9 @@ async def dashboard(
             "contact_pages": _pager(status, "cpage", cpage, len(contacts) > PAGE_SIZE, qpage=qpage),
             "new_counts": new_counts,
             "jobs": jobs,
+            "support": await support_overview(session, utcnow()),
+            "priority_labels": PRIORITY_LABELS,
+            "hours_text": hours_text,
             "status": status or "",
             "statuses": sorted(set(REQUEST_STATUSES) | set(CONTACT_STATUSES)),
         },

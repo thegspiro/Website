@@ -5,7 +5,7 @@ import os
 import pytest
 from sqlalchemy import create_engine, inspect
 
-from tests.conftest import TABLES, run_alembic
+from tests.conftest import PORTAL_TABLES, TABLES, TOOLS_TABLES, run_alembic
 
 pytestmark = pytest.mark.integration
 
@@ -42,9 +42,6 @@ def test_upgrade_tolerates_tables_that_already_exist(migrated: None) -> None:
     assert set(TABLES) <= _tables()
 
 
-PORTAL_TABLES = set(TABLES[:7])
-
-
 def test_portal_downgrade_keeps_phase_1_tables_and_rows(migrated: None) -> None:
     engine = create_engine(os.environ["DATABASE_URL_SYNC"])
     try:
@@ -58,14 +55,70 @@ def test_portal_downgrade_keeps_phase_1_tables_and_rows(migrated: None) -> None:
             )
         run_alembic("downgrade", "20261210_0001")
         remaining = _tables()
-        assert not (PORTAL_TABLES & remaining)
-        assert set(TABLES[7:]) <= remaining
+        assert not (set(PORTAL_TABLES + TOOLS_TABLES) & remaining)
+        assert set(TABLES) - set(PORTAL_TABLES + TOOLS_TABLES) <= remaining
         with engine.connect() as conn:
             count = conn.exec_driver_sql("SELECT COUNT(*) FROM contact_messages").scalar_one()
         assert count == 1
         run_alembic("upgrade", "head")
-        assert PORTAL_TABLES <= _tables()
+        assert set(PORTAL_TABLES) <= _tables()
     finally:
         with engine.begin() as conn:
             conn.exec_driver_sql("DELETE FROM contact_messages")
+        engine.dispose()
+
+
+def _columns(table: str) -> set[str]:
+    engine = create_engine(os.environ["DATABASE_URL_SYNC"])
+    try:
+        return {c["name"] for c in inspect(engine).get_columns(table)}
+    finally:
+        engine.dispose()
+
+
+def test_ticket_tools_migration_keeps_rows_and_backfills_the_clock(migrated: None) -> None:
+    engine = create_engine(os.environ["DATABASE_URL_SYNC"])
+    try:
+        run_alembic("downgrade", "20261211_0002")
+        assert not (set(TOOLS_TABLES) & _tables())
+        assert "priority" not in _columns("tickets")
+        with engine.begin() as conn:
+            conn.exec_driver_sql("DELETE FROM departments")
+            conn.exec_driver_sql(
+                "INSERT INTO departments (id, name, department_type, location, hosting,"
+                " admin_notes) VALUES (900, 'Old FD', 'volunteer', '', 'unknown', '')"
+            )
+            conn.exec_driver_sql(
+                "INSERT INTO tickets (id, department_id, subject, status, last_activity_at)"
+                " VALUES (901, 900, 'Waiting', 'waiting_on_us', '2026-12-01 10:00:00'),"
+                " (902, 900, 'Answered', 'waiting_on_customer', '2026-12-02 10:00:00')"
+            )
+        run_alembic("upgrade", "head")
+        run_alembic("upgrade", "head")
+        with engine.connect() as conn:
+            rows = conn.exec_driver_sql(
+                "SELECT id, priority, category, assignee_id, waiting_since FROM tickets"
+                " WHERE department_id = 900 ORDER BY id"
+            ).all()
+            dept = conn.exec_driver_sql(
+                "SELECT plan_name, logbook_version, plan_renews_on FROM departments"
+                " WHERE id = 900"
+            ).one()
+        assert [tuple(r[:4]) for r in rows] == [(901, "P3", "", None), (902, "P3", "", None)]
+        assert str(rows[0][4]) == "2026-12-01 10:00:00"
+        assert rows[1][4] is None
+        assert tuple(dept) == ("", "", None)
+        assert set(TOOLS_TABLES) <= _tables()
+
+        run_alembic("downgrade", "20261211_0002")
+        with engine.connect() as conn:
+            count = conn.exec_driver_sql(
+                "SELECT COUNT(*) FROM tickets WHERE department_id = 900"
+            ).scalar_one()
+        assert count == 2
+        run_alembic("upgrade", "head")
+    finally:
+        with engine.begin() as conn:
+            conn.exec_driver_sql("DELETE FROM tickets WHERE department_id = 900")
+            conn.exec_driver_sql("DELETE FROM departments WHERE id = 900")
         engine.dispose()

@@ -63,6 +63,23 @@ the status. Your replies show in the portal as "The Logbook support", never
 with your admin email. The department's private notes are never sent to the
 portal.
 
+### Ticket and customer tools
+
+- **Ticket page:** set priority (P1 Urgent to P4 Low, new tickets start at P3),
+  a category, and who handles it. Add internal notes, which only admins see and
+  the portal never receives. Log time in minutes, billable or not, and start a
+  reply from a saved reply with **Use**.
+- **Response targets** (admin menu): hours to respond within, per priority.
+  The clock runs while a ticket is new or waiting on you, and restarts when you
+  reply. Leave a priority blank for no target. Overdue tickets are flagged in
+  the list, on the ticket and on the dashboard.
+- **Department page:** record their plan, renewal date and Logbook version,
+  and add hours they bought. Billable time logged on their tickets counts
+  against those hours. The portal's department page shows the plan, the hours
+  left and a usage bar, but never your time notes or invoice notes.
+- **Dashboard:** "Support at a glance" shows tickets waiting by priority,
+  overdue and unassigned counts, and the departments with the fewest hours left.
+
 ### Our Story and "One place" pages
 
 These are Markdown files in [`backend/content/`](backend/content/). Edit them
@@ -160,6 +177,12 @@ docker compose exec -T mysql sh -c 'exec mysql -uroot -p"$MYSQL_ROOT_PASSWORD" "
 git pull
 docker compose up -d --build
 ```
+
+The ticket tools upgrade (migration `20261211_0003`) only adds columns and
+tables and keeps every existing ticket. Tickets already waiting on you start
+their response clock from their last activity. Rolling it back
+(`alembic downgrade 20261211_0002`) deletes notes, time, hours, saved replies
+and targets, so back up first.
 
 ### Server commands
 

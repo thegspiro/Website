@@ -2,24 +2,47 @@
 {% block title %}Tickets · Admin · The Logbook{% endblock %}
 {% block admin %}
 <h1>Tickets</h1>
-<form method="get" action="/admin/tickets" class="field">
-  <label for="status">Show status</label>
-  <select id="status" name="status">
-    <option value="">All</option>
-    {% for s in statuses %}<option value="{{ s }}"{% if s == status %} selected{% endif %}>{{ ticket_labels[s] }}</option>{% endfor %}
-  </select>
+<form method="get" action="/admin/tickets" class="filter-bar">
+  <div class="field">
+    <label for="status">Status</label>
+    <select id="status" name="status">
+      <option value="">All</option>
+      <option value="waiting"{% if filters.status == "waiting" %} selected{% endif %}>Needs an answer from us</option>
+      {% for s in statuses %}<option value="{{ s }}"{% if s == filters.status %} selected{% endif %}>{{ ticket_labels[s] }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="field">
+    <label for="priority">Priority</label>
+    <select id="priority" name="priority">
+      <option value="">All</option>
+      {% for p, label in priority_labels.items() %}<option value="{{ p }}"{% if p == filters.priority %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="field">
+    <label for="assignee">Handled by</label>
+    <select id="assignee" name="assignee">
+      <option value="">Anyone</option>
+      <option value="me"{% if filters.assignee == "me" %} selected{% endif %}>Me</option>
+      <option value="none"{% if filters.assignee == "none" %} selected{% endif %}>Nobody yet</option>
+      {% for a in admins %}<option value="{{ a.id }}"{% if filters.assignee == a.id|string %} selected{% endif %}>{{ a.email }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="field check-field"><label><input type="checkbox" name="overdue" value="1"{% if filters.overdue %} checked{% endif %}> Overdue only</label></div>
   <button class="button secondary" type="submit">Filter</button>
 </form>
 {% if rows %}
 <table class="admin-table">
-  <thead><tr><th scope="col">Last activity (UTC)</th><th scope="col">Department</th><th scope="col">Subject</th><th scope="col">Status</th></tr></thead>
+  <thead><tr><th scope="col">Priority</th><th scope="col">Subject</th><th scope="col">Department</th><th scope="col">Status</th><th scope="col">Respond by (UTC)</th><th scope="col">Handled by</th><th scope="col">Last activity (UTC)</th></tr></thead>
   <tbody>
-  {% for t, dept_name in rows %}
+  {% for r in rows %}{% set t = r.t %}
   <tr>
-    <td>{{ t.last_activity_at.strftime("%Y-%m-%d %H:%M") }}</td>
-    <td><a href="/admin/departments/{{ t.department_id }}">{{ dept_name }}</a></td>
-    <td><a href="/admin/tickets/{{ t.id }}">{{ t.subject }}</a></td>
+    <td><span class="badge prio prio-{{ t.priority }}">{{ t.priority }}</span></td>
+    <td><a href="/admin/tickets/{{ t.id }}">{{ t.subject }}</a>{% if t.category %} <span class="hint">· {{ category_labels[t.category] }}</span>{% endif %}</td>
+    <td><a href="/admin/departments/{{ t.department_id }}">{{ r.dept }}</a></td>
     <td class="status status-{{ t.status }}">{{ ticket_labels[t.status] }}</td>
+    <td>{% if r.due %}<span class="badge {% if r.due < now %}overdue{% else %}due{% endif %}">{{ r.due.strftime("%m-%d %H:%M") }}{% if r.due < now %} · overdue{% endif %}</span>{% endif %}</td>
+    <td>{{ r.assignee or "" }}</td>
+    <td>{{ t.last_activity_at.strftime("%Y-%m-%d %H:%M") }}</td>
   </tr>
   {% endfor %}
   </tbody>
@@ -32,4 +55,5 @@
   {% if next %}<a href="{{ next }}">Older tickets</a>{% endif %}
 </p></nav>
 {% endif %}
+<p class="hint">Response targets are set under <a href="/admin/targets">Response targets</a>; a priority without one never shows as overdue.</p>
 {% endblock %}

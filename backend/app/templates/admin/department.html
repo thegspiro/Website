@@ -1,9 +1,58 @@
 {% extends "admin/layout.html" %}
 {% from "_macros.html" import text_field %}
+{% from "admin/_bars.html" import bar %}
 {% block title %}{{ dept.name }} · Admin · The Logbook{% endblock %}
 {% block admin %}
 <p><a href="/admin/departments">All departments</a></p>
 <h1>{{ dept.name }}</h1>
+
+{% set left = minutes_bought - minutes_used %}
+<section class="plan-panel" aria-labelledby="plan-heading">
+  <div class="card stack" id="plan">
+    <h2 id="plan-heading">Support plan</h2>
+    <dl class="details">
+      <dt>Plan</dt><dd>{{ dept.plan_name or "None recorded" }}</dd>
+      <dt>Renews</dt><dd>{{ dept.plan_renews_on.isoformat() if dept.plan_renews_on else "Not set" }}</dd>
+      <dt>Logbook version</dt><dd>{{ dept.logbook_version or "Unknown" }}</dd>
+    </dl>
+    <details{% if plan_errors %} open{% endif %}>
+      <summary>Change plan</summary>
+      <form class="form" method="post" action="/admin/departments/{{ dept.id }}/plan" novalidate>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        {{ text_field("plan_name", "Plan name", plan_values, plan_errors, maxlength=100, hint="As written on their quote, for example Standard monthly") }}
+        {{ text_field("plan_renews_on", "Renews on", plan_values, plan_errors, maxlength=10, hint="YYYY-MM-DD") }}
+        {{ text_field("logbook_version", "Logbook version they run", plan_values, plan_errors, maxlength=40, hint="For example 3.4.1") }}
+        <button class="button secondary" type="submit">Save plan</button>
+      </form>
+    </details>
+  </div>
+  <div class="card stack" id="hours">
+    <h2>Support hours</h2>
+    {% if minutes_bought %}
+    <p class="big-number{% if left < 0 %} over{% endif %}">{{ hours_text(left if left > 0 else 0) }} left</p>
+    {{ bar(minutes_used, minutes_bought, "over" if left < 0 else ("low" if left * 5 < minutes_bought else "ok"), hours_text(minutes_used) ~ " used of " ~ hours_text(minutes_bought) ~ " bought") }}
+    <p class="hint">{{ hours_text(minutes_used) }} used of {{ hours_text(minutes_bought) }} bought{% if left < 0 %}; {{ hours_text(-left) }} over{% endif %}</p>
+    {% else %}
+    <p>No hours bought yet.{% if minutes_used %} {{ hours_text(minutes_used) }} of billable time logged.{% endif %}</p>
+    {% endif %}
+    {% if hour_blocks %}
+    <ul class="mini-list">
+      {% for b in hour_blocks %}<li><strong>{{ hours_text(b.minutes) }}</strong> bought {{ b.purchased_on.isoformat() }}{% if b.note %} · {{ b.note }}{% endif %}</li>{% endfor %}
+    </ul>
+    {% endif %}
+    <details{% if hours_errors %} open{% endif %}>
+      <summary>Add bought hours</summary>
+      <form class="form" method="post" action="/admin/departments/{{ dept.id }}/hours" novalidate>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        {{ text_field("hours", "Hours", hours_values, hours_errors, required=True, maxlength=10, hint="For example 10 or 2.5") }}
+        {% set hv = hours_values if hours_values else {"purchased_on": today} %}
+        {{ text_field("purchased_on", "Bought on", hv, hours_errors, required=True, maxlength=10, hint="YYYY-MM-DD") }}
+        {{ text_field("hours_note", "Note", hours_values, hours_errors, maxlength=255, hint="For example the invoice number") }}
+        <button class="button secondary" type="submit">Add hours</button>
+      </form>
+    </details>
+  </div>
+</section>
 
 <h2>Contacts</h2>
 {% if contacts %}
@@ -64,11 +113,12 @@
 <h2>Recent tickets</h2>
 {% if tickets %}
 <table class="admin-table">
-  <thead><tr><th scope="col">Last activity (UTC)</th><th scope="col">Subject</th><th scope="col">Status</th></tr></thead>
+  <thead><tr><th scope="col">Last activity (UTC)</th><th scope="col">Priority</th><th scope="col">Subject</th><th scope="col">Status</th></tr></thead>
   <tbody>
   {% for t in tickets %}
   <tr>
     <td>{{ t.last_activity_at.strftime("%Y-%m-%d %H:%M") }}</td>
+    <td><span class="badge prio prio-{{ t.priority }}">{{ t.priority }}</span></td>
     <td><a href="/admin/tickets/{{ t.id }}">{{ t.subject }}</a></td>
     <td class="status status-{{ t.status }}">{{ ticket_labels[t.status] }}</td>
   </tr>

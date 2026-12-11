@@ -1,6 +1,7 @@
 {% extends "admin/layout.html" %}
 {% block title %}Requests · Admin · The Logbook{% endblock %}
 {% block admin %}
+{% from "admin/_bars.html" import bar %}
 {% macro pages(p, label) -%}
 {% if p.prev or p.next %}
 <nav aria-label="Pages of {{ label }}"><p>
@@ -12,6 +13,41 @@
 {%- endmacro %}
 <h1>Requests</h1>
 <p>{{ new_counts.quotes }} new quote request{{ "s" if new_counts.quotes != 1 }} · {{ new_counts.contacts }} new message{{ "s" if new_counts.contacts != 1 }} · <a href="/admin/tickets">{{ new_counts.tickets }} ticket{{ "s" if new_counts.tickets != 1 }} waiting on you</a></p>
+<section class="glance" aria-labelledby="glance-heading">
+  <h2 id="glance-heading">Support at a glance</h2>
+  <div class="glance-grid">
+    <div class="card stack">
+      <h3>Waiting on you</h3>
+      <ul class="bars">
+        {% for p, count in support.waiting %}
+        <li><a href="/admin/tickets?status=waiting&amp;priority={{ p }}">{{ priority_labels[p] }}</a>
+          {{ bar(count, support.waiting_max, "prio-" ~ p) }}
+          <strong>{{ count }}</strong></li>
+        {% endfor %}
+      </ul>
+      <p class="hint">Counts new tickets and ones waiting on you.</p>
+    </div>
+    <div class="card stack tiles">
+      <a class="tile{% if support.overdue %} alert{% endif %}" href="/admin/tickets?overdue=1"><strong>{{ support.overdue }}</strong> overdue</a>
+      <a class="tile" href="/admin/tickets?assignee=none"><strong>{{ support.unassigned }}</strong> open with nobody handling</a>
+      <p class="hint"><a href="/admin/targets">Response targets</a> decide what counts as overdue.</p>
+    </div>
+    <div class="card stack">
+      <h3>Hours left</h3>
+      {% if support.hours %}
+      <ul class="bars">
+        {% for h in support.hours %}
+        <li><a href="/admin/departments/{{ h.id }}#hours">{{ h.name }}</a>
+          {{ bar(h.used, h.bought, "over" if h.left < 0 else ("low" if h.left * 5 < h.bought else "ok"), hours_text(h.used) ~ " used of " ~ hours_text(h.bought)) }}
+          <strong>{{ hours_text(h.left if h.left > 0 else 0) }}</strong></li>
+        {% endfor %}
+      </ul>
+      <p class="hint">Lowest first. Bars show hours used.</p>
+      {% else %}<p>No department has bought hours yet.</p>{% endif %}
+    </div>
+  </div>
+</section>
+
 <form method="get" action="/admin" class="field">
   <label for="status">Show status</label>
   <select id="status" name="status">

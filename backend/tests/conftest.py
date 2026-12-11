@@ -43,6 +43,11 @@ os.environ.update(
 )
 
 TABLES = (
+    "ticket_notes",
+    "time_entries",
+    "hour_blocks",
+    "canned_replies",
+    "response_targets",
     "ticket_messages",
     "tickets",
     "customer_audit_log",
@@ -59,6 +64,9 @@ TABLES = (
     "releases",
     "content_items",
 )
+# Tables each migration adds, in the order TABLES lists them.
+TOOLS_TABLES = TABLES[:5]
+PORTAL_TABLES = TABLES[5:12]
 
 
 def run_alembic(*args: str) -> None:

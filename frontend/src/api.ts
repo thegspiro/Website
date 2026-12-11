@@ -77,6 +77,7 @@ export interface TicketMessage {
 
 export interface DepartmentInfo {
   department: { name: string; department_type: string; location: string; hosting: string };
+  plan: { name: string; renews_on: string | null; minutes_bought: number; minutes_used: number };
   contacts: { id: number; name: string; role: string; email: string; phone: string; is_primary: boolean }[];
 }
 

@@ -1,0 +1,203 @@
+"""Shared rules for the ticket tools: response clocks and purchased hours.
+
+Kept apart from the route modules so the portal API, the admin ticket pages
+and the dashboard all apply the same rule.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+
+from sqlalchemy import ColumnElement, and_, func, select, text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models import (
+    TICKET_AWAITING_SUPPORT,
+    AdminUser,
+    CannedReply,
+    Department,
+    HourBlock,
+    ResponseTarget,
+    Ticket,
+    TicketNote,
+    TimeEntry,
+)
+
+PRIORITY_LABELS = {
+    "P1": "P1 · Urgent",
+    "P2": "P2 · High",
+    "P3": "P3 · Normal",
+    "P4": "P4 · Low",
+}
+CATEGORY_LABELS = {
+    "install": "Install",
+    "upgrade": "Upgrade",
+    "problem": "Something broken",
+    "how_to": "How do I…",
+    "data_import": "Moving records in",
+    "training": "Training",
+    "other": "Other",
+}
+
+
+def mark_waiting(ticket: Ticket, now: datetime, *, answered: bool = False) -> None:
+    """Keep waiting_since in step with the ticket's status.
+
+    Call after setting the status. While the department waits on support
+    the clock runs from the first unanswered moment; a support reply that
+    leaves the ticket waiting restarts it, and any other status stops it.
+    """
+    if ticket.status not in TICKET_AWAITING_SUPPORT:
+        ticket.waiting_since = None
+    elif answered or ticket.waiting_since is None:
+        ticket.waiting_since = now
+
+
+async def response_targets(session: AsyncSession) -> dict[str, int]:
+    rows = (await session.execute(select(ResponseTarget))).scalars()
+    return {row.priority: row.hours for row in rows}
+
+
+def due_at(ticket: Ticket, targets: dict[str, int]) -> datetime | None:
+    hours = targets.get(ticket.priority)
+    if ticket.waiting_since is None or hours is None:
+        return None
+    return ticket.waiting_since + timedelta(hours=hours)
+
+
+def overdue_clause(now: datetime) -> ColumnElement[bool]:
+    """SQL for "waiting on support past its target". Use with a join on
+    ResponseTarget.priority == Ticket.priority."""
+    deadline = func.timestampadd(text("HOUR"), ResponseTarget.hours, Ticket.waiting_since)
+    return and_(Ticket.waiting_since.is_not(None), deadline < now)
+
+
+async def hours_by_department(
+    session: AsyncSession, department_ids: list[int] | None = None
+) -> dict[int, tuple[int, int]]:
+    """Minutes bought and billable minutes used, per department."""
+    bought_q = select(HourBlock.department_id, func.sum(HourBlock.minutes)).group_by(
+        HourBlock.department_id
+    )
+    used_q = (
+        select(Ticket.department_id, func.sum(TimeEntry.minutes))
+        .join(Ticket, Ticket.id == TimeEntry.ticket_id)
+        .where(TimeEntry.billable.is_(True))
+        .group_by(Ticket.department_id)
+    )
+    if department_ids is not None:
+        bought_q = bought_q.where(HourBlock.department_id.in_(department_ids))
+        used_q = used_q.where(Ticket.department_id.in_(department_ids))
+    result: dict[int, list[int]] = {}
+    for dept_id, minutes in (await session.execute(bought_q)).all():
+        result.setdefault(dept_id, [0, 0])[0] = int(minutes or 0)
+    for dept_id, minutes in (await session.execute(used_q)).all():
+        result.setdefault(dept_id, [0, 0])[1] = int(minutes or 0)
+    return {k: (v[0], v[1]) for k, v in result.items()}
+
+
+def hours_text(minutes: int) -> str:
+    """Minutes as hours for people: 90 -> "1.5 h", 60 -> "1 h"."""
+    hours = minutes / 60
+    return f"{hours:.2f}".rstrip("0").rstrip(".") + " h"
+
+
+async def ticket_tools(session: AsyncSession, ticket: Ticket) -> dict[str, object]:
+    """What the admin ticket page shows beside the conversation."""
+    notes = (
+        await session.execute(
+            select(TicketNote, AdminUser.email)
+            .outerjoin(AdminUser, AdminUser.id == TicketNote.admin_user_id)
+            .where(TicketNote.ticket_id == ticket.id)
+            .order_by(TicketNote.id)
+        )
+    ).all()
+    entries = (
+        await session.execute(
+            select(TimeEntry, AdminUser.email)
+            .outerjoin(AdminUser, AdminUser.id == TimeEntry.admin_user_id)
+            .where(TimeEntry.ticket_id == ticket.id)
+            .order_by(TimeEntry.work_date, TimeEntry.id)
+        )
+    ).all()
+    admins = list(
+        (
+            await session.execute(
+                select(AdminUser).where(AdminUser.is_active.is_(True)).order_by(AdminUser.email)
+            )
+        ).scalars()
+    )
+    canned = list(
+        (await session.execute(select(CannedReply).order_by(CannedReply.title))).scalars()
+    )
+    targets = await response_targets(session)
+    return {
+        "notes": notes,
+        "time_entries": entries,
+        "minutes_total": sum(e.minutes for e, _ in entries),
+        "minutes_billable": sum(e.minutes for e, _ in entries if e.billable),
+        "admins": admins,
+        "canned": canned,
+        "due": due_at(ticket, targets),
+        "priorities": PRIORITY_LABELS,
+        "categories": CATEGORY_LABELS,
+    }
+
+
+async def support_overview(session: AsyncSession, now: datetime) -> dict[str, object]:
+    """Numbers for the admin dashboard's "Support at a glance" panel."""
+    waiting = dict(
+        (
+            await session.execute(
+                select(Ticket.priority, func.count())
+                .where(Ticket.status.in_(TICKET_AWAITING_SUPPORT))
+                .group_by(Ticket.priority)
+            )
+        ).all()
+    )
+    overdue = (
+        await session.execute(
+            select(func.count())
+            .select_from(Ticket)
+            .join(ResponseTarget, ResponseTarget.priority == Ticket.priority)
+            .where(overdue_clause(now))
+        )
+    ).scalar_one()
+    unassigned = (
+        await session.execute(
+            select(func.count())
+            .select_from(Ticket)
+            .where(
+                Ticket.assignee_id.is_(None),
+                Ticket.status.not_in(("resolved", "closed")),
+            )
+        )
+    ).scalar_one()
+    balances = await hours_by_department(session)
+    names = (
+        dict(
+            (
+                await session.execute(
+                    select(Department.id, Department.name).where(Department.id.in_(list(balances)))
+                )
+            ).all()
+        )
+        if balances
+        else {}
+    )
+    hours = sorted(
+        (
+            {"id": d, "name": names.get(d, ""), "bought": b, "used": u, "left": b - u}
+            for d, (b, u) in balances.items()
+            if b > 0
+        ),
+        key=lambda row: row["left"],
+    )
+    most = max((waiting.get(p, 0) for p in PRIORITY_LABELS), default=0)
+    return {
+        "waiting": [(p, waiting.get(p, 0)) for p in PRIORITY_LABELS],
+        "waiting_max": most,
+        "overdue": overdue,
+        "unassigned": unassigned,
+        "hours": hours[:8],
+    }

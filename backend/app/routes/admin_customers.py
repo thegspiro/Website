@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import re
 from datetime import timedelta
 from typing import Any
 from urllib.parse import urlencode
@@ -22,17 +23,33 @@ from app.forms import PHONE_RE, Text, _email, errors_by_field
 from app.models import (
     DEPARTMENT_TYPES,
     HOSTING_CHOICES,
+    TICKET_AWAITING_SUPPORT,
+    TICKET_PRIORITIES,
     TICKET_STATUSES,
     AdminSession,
     AdminUser,
+    CannedReply,
     CustomerInvite,
     CustomerUser,
     Department,
+    HourBlock,
+    ResponseTarget,
     Ticket,
     TicketMessage,
 )
 from app.portal_auth import end_all_sessions
 from app.security import new_token, token_hash
+from app.support import (
+    CATEGORY_LABELS,
+    PRIORITY_LABELS,
+    due_at,
+    hours_by_department,
+    hours_text,
+    mark_waiting,
+    overdue_clause,
+    response_targets,
+    ticket_tools,
+)
 from app.web import render
 
 router = APIRouter(prefix="/admin")
@@ -121,6 +138,9 @@ def _base_context(auth: Auth) -> dict[str, Any]:
         "department_types": DEPARTMENT_LABELS,
         "hosting_choices": HOSTING_LABELS,
         "ticket_labels": TICKET_LABELS,
+        "priority_labels": PRIORITY_LABELS,
+        "category_labels": CATEGORY_LABELS,
+        "hours_text": hours_text,
     }
 
 
@@ -227,6 +247,10 @@ async def _department_page(
     dept_errors: dict[str, str] | None = None,
     contact_values: dict[str, str] | None = None,
     contact_errors: dict[str, str] | None = None,
+    plan_values: dict[str, str] | None = None,
+    plan_errors: dict[str, str] | None = None,
+    hours_values: dict[str, str] | None = None,
+    hours_errors: dict[str, str] | None = None,
     status_code: int = 200,
 ) -> Response:
     contacts = list(
@@ -263,6 +287,16 @@ async def _department_page(
             )
         ).scalars()
     )
+    blocks = list(
+        (
+            await session.execute(
+                select(HourBlock)
+                .where(HourBlock.department_id == dept.id)
+                .order_by(HourBlock.purchased_on.desc(), HourBlock.id.desc())
+            )
+        ).scalars()
+    )
+    bought, used = (await hours_by_department(session, [dept.id])).get(dept.id, (0, 0))
     values = dept_values or {
         "name": dept.name,
         "department_type": dept.department_type,
@@ -283,6 +317,19 @@ async def _department_page(
             "contact_values": contact_values or {},
             "contact_errors": contact_errors or {},
             "tickets": tickets,
+            "hour_blocks": blocks,
+            "minutes_bought": bought,
+            "minutes_used": used,
+            "today": utcnow().date().isoformat(),
+            "plan_values": plan_values
+            or {
+                "plan_name": dept.plan_name,
+                "plan_renews_on": (dept.plan_renews_on.isoformat() if dept.plan_renews_on else ""),
+                "logbook_version": dept.logbook_version,
+            },
+            "plan_errors": plan_errors or {},
+            "hours_values": hours_values or {},
+            "hours_errors": hours_errors or {},
         },
         status_code=status_code,
         headers=NO_STORE,
@@ -583,39 +630,73 @@ async def make_primary(
 async def tickets(
     request: Request,
     status: str | None = None,
+    priority: str | None = None,
+    assignee: str | None = None,
+    overdue: str | None = None,
     page: int = Query(default=1, ge=1, le=100000),
     auth: Auth = Depends(require_admin),
     session: AsyncSession = Depends(get_session),
 ) -> Response:
-    chosen = status if status in TICKET_STATUSES else None
+    """The queue. Filters combine; an unknown filter value matches nothing."""
+    now = utcnow()
     query = (
-        select(Ticket, Department.name)
+        select(Ticket, Department.name, AdminUser.email)
         .join(Department, Department.id == Ticket.department_id)
+        .outerjoin(AdminUser, AdminUser.id == Ticket.assignee_id)
         .order_by(Ticket.last_activity_at.desc(), Ticket.id.desc())
         .offset((page - 1) * PAGE_SIZE)
         .limit(PAGE_SIZE + 1)
     )
-    if status:
-        query = query.where(Ticket.status == (chosen or "__none__"))
+    if status == "waiting":
+        query = query.where(Ticket.status.in_(TICKET_AWAITING_SUPPORT))
+    elif status:
+        query = query.where(Ticket.status == (status if status in TICKET_STATUSES else "__none__"))
+    if priority:
+        query = query.where(
+            Ticket.priority == (priority if priority in TICKET_PRIORITIES else "__")
+        )
+    if assignee == "me":
+        query = query.where(Ticket.assignee_id == auth[1].id)
+    elif assignee == "none":
+        query = query.where(Ticket.assignee_id.is_(None))
+    elif assignee:
+        valid = re.fullmatch(r"[0-9]{1,9}", assignee)
+        query = query.where(Ticket.assignee_id == (int(assignee) if valid else -1))
+    if overdue:
+        query = query.join(ResponseTarget, ResponseTarget.priority == Ticket.priority).where(
+            overdue_clause(now)
+        )
     rows = (await session.execute(query)).all()
+    targets = await response_targets(session)
+    filters = {"status": status, "priority": priority, "assignee": assignee, "overdue": overdue}
 
     def link(target: int) -> str:
-        params: dict[str, str | int] = {}
-        if status:
-            params["status"] = status
+        params: dict[str, str | int] = {k: v for k, v in filters.items() if v}
         if target > 1:
             params["page"] = target
         query_string = urlencode(sorted(params.items()))
         return f"/admin/tickets?{query_string}" if query_string else "/admin/tickets"
 
+    admins = list(
+        (
+            await session.execute(
+                select(AdminUser).where(AdminUser.is_active.is_(True)).order_by(AdminUser.email)
+            )
+        ).scalars()
+    )
     return render(
         request,
         "admin/tickets.html",
         {
             **_base_context(auth),
-            "rows": rows[:PAGE_SIZE],
-            "status": status or "",
+            "rows": [
+                {"t": t, "dept": d, "assignee": a, "due": due_at(t, targets)}
+                for t, d, a in rows[:PAGE_SIZE]
+            ],
+            "now": now,
+            "filters": {k: v or "" for k, v in filters.items()},
             "statuses": TICKET_STATUSES,
+            "admins": admins,
             "prev": link(page - 1) if page > 1 else None,
             "next": link(page + 1) if len(rows) > PAGE_SIZE else None,
         },
@@ -669,14 +750,18 @@ async def _ticket_page(
         # before the ticket lock, only a locking read shows the newest reply.
         query = query.with_for_update(of=TicketMessage)
     rows = (await session.execute(query)).all()
+    tools = await ticket_tools(session, ticket)
     return render(
         request,
         "admin/ticket.html",
         {
             **_base_context(auth),
+            **tools,
             "ticket": ticket,
             "dept": dept,
             "messages": rows,
+            "now_utc": utcnow(),
+            "today": utcnow().date().isoformat(),
             "statuses": TICKET_STATUSES,
             "problem": problem,
             "body": body,
@@ -691,13 +776,21 @@ async def _ticket_page(
 async def ticket_detail(
     ticket_id: int,
     request: Request,
+    canned: int | None = Query(default=None, ge=1),
     auth: Auth = Depends(require_admin),
     session: AsyncSession = Depends(get_session),
 ) -> Response:
     ticket = await session.get(Ticket, ticket_id)
     if ticket is None:
         raise HTTPException(status_code=404)
-    return await _ticket_page(request, session, auth, ticket)
+    body = ""
+    if canned is not None:
+        # "Use" on a saved reply reloads the page with it in the reply box;
+        # admin pages run no script, so this is how it gets there.
+        reply = await session.get(CannedReply, canned)
+        if reply is not None:
+            body = reply.body
+    return await _ticket_page(request, session, auth, ticket, body=body)
 
 
 @router.post("/tickets/{ticket_id}", response_class=HTMLResponse)
@@ -760,6 +853,7 @@ async def ticket_reply(
         ticket.last_activity_at = now
     changed = new_status != ticket.status
     ticket.status = new_status
+    mark_waiting(ticket, now, answered=bool(body))
     if body or changed:
         await audit(
             session,

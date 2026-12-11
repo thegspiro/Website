@@ -1,0 +1,556 @@
+"""Admin ticket and customer tools: ticket details, internal notes, time
+logging, canned replies, response targets, plans and purchased hours."""
+
+from __future__ import annotations
+
+import math
+import re
+from datetime import date, timedelta
+from decimal import Decimal, InvalidOperation
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from pydantic import BaseModel, Field, ValidationError, field_validator
+from sqlalchemy import delete, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.admin_auth import audit, check_csrf, require_admin, utcnow
+from app.config import Settings, get_settings
+from app.db import get_session
+from app.forms import Text, errors_by_field
+from app.models import (
+    TICKET_CATEGORIES,
+    TICKET_PRIORITIES,
+    AdminUser,
+    CannedReply,
+    HourBlock,
+    ResponseTarget,
+    Ticket,
+    TicketNote,
+    TimeEntry,
+)
+from app.routes.admin_customers import (
+    NO_STORE,
+    Auth,
+    _base_context,
+    _department_page,
+    _form_dict,
+    _get_department,
+    _ticket_page,
+)
+from app.web import render
+
+router = APIRouter(prefix="/admin")
+
+VERSION_RE = re.compile(r"^[0-9A-Za-z.\-+ ]{0,40}$")
+# ASCII digits only: str.isdigit() also accepts characters int() rejects.
+WHOLE_RE = re.compile(r"^[0-9]{1,9}$")
+
+
+def _date(value: str, *, allow_blank: bool = False) -> date | None:
+    if not value and allow_blank:
+        return None
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        raise ValueError("Enter a date as YYYY-MM-DD") from None
+
+
+class TicketDetailsForm(BaseModel):
+    priority: Text
+    category: Text = ""
+    assignee: Text = ""
+
+    @field_validator("priority")
+    @classmethod
+    def _priority(cls, value: str) -> str:
+        if value not in TICKET_PRIORITIES:
+            raise ValueError("Choose a priority")
+        return value
+
+    @field_validator("category")
+    @classmethod
+    def _category(cls, value: str) -> str:
+        if value and value not in TICKET_CATEGORIES:
+            raise ValueError("Choose a category")
+        return value
+
+    @field_validator("assignee")
+    @classmethod
+    def _assignee(cls, value: str) -> str:
+        if value and not WHOLE_RE.match(value):
+            raise ValueError("Choose who handles it")
+        return value
+
+
+class NoteForm(BaseModel):
+    body: Text = Field(min_length=1, max_length=10000)
+
+
+class TimeForm(BaseModel):
+    minutes: int = Field(ge=1, le=1440)
+    work_date: Text
+    billable: bool = False
+    note: Text = Field(default="", max_length=255)
+
+    @field_validator("work_date")
+    @classmethod
+    def _work_date(cls, value: str) -> str:
+        day = _date(value)
+        if day is not None and day > utcnow().date() + timedelta(days=1):
+            raise ValueError("That date is in the future")
+        return value
+
+
+class PlanForm(BaseModel):
+    plan_name: Text = Field(default="", max_length=100)
+    plan_renews_on: Text = ""
+    logbook_version: Text = Field(default="", max_length=40)
+
+    @field_validator("plan_renews_on")
+    @classmethod
+    def _renews(cls, value: str) -> str:
+        _date(value, allow_blank=True)
+        return value
+
+    @field_validator("logbook_version")
+    @classmethod
+    def _version(cls, value: str) -> str:
+        if not VERSION_RE.match(value):
+            raise ValueError("Use letters, digits, dots and dashes only")
+        return value
+
+
+class HoursForm(BaseModel):
+    hours: Text
+    purchased_on: Text
+    hours_note: Text = Field(default="", max_length=255)
+
+    @field_validator("hours")
+    @classmethod
+    def _hours(cls, value: str) -> str:
+        try:
+            amount = Decimal(value)
+        except InvalidOperation:
+            raise ValueError("Enter a number of hours, such as 10 or 2.5") from None
+        if not amount.is_finite() or amount < Decimal("0.25") or amount > 1000:
+            raise ValueError("Enter between 0.25 and 1000 hours")
+        return value
+
+    @field_validator("purchased_on")
+    @classmethod
+    def _purchased(cls, value: str) -> str:
+        _date(value)
+        return value
+
+
+class CannedForm(BaseModel):
+    title: Text = Field(min_length=2, max_length=120)
+    body: Text = Field(min_length=1, max_length=5000)
+
+
+async def _ticket(session: AsyncSession, ticket_id: int, lock: bool = False) -> Ticket:
+    query = select(Ticket).where(Ticket.id == ticket_id)
+    if lock:
+        query = query.with_for_update().execution_options(populate_existing=True)
+    ticket = (await session.execute(query)).scalar_one_or_none()
+    if ticket is None:
+        raise HTTPException(status_code=404)
+    return ticket
+
+
+def _problem(errors: dict[str, str]) -> str:
+    return " ".join(errors.values())
+
+
+def _back(ticket_id: int, anchor: str) -> RedirectResponse:
+    return RedirectResponse(f"/admin/tickets/{ticket_id}#{anchor}", status_code=303)
+
+
+# Ticket tools -------------------------------------------------------------
+
+
+@router.post("/tickets/{ticket_id}/details")
+async def ticket_details(
+    ticket_id: int,
+    request: Request,
+    auth: Auth = Depends(require_admin),
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    await check_csrf(request, auth[0])
+    ticket = await _ticket(session, ticket_id, lock=True)
+    try:
+        form = TicketDetailsForm(**await _form_dict(request))
+    except ValidationError as exc:
+        return await _ticket_page(
+            request, session, auth, ticket, _problem(errors_by_field(exc)), status_code=422
+        )
+    assignee_id = int(form.assignee) if form.assignee else None
+    if assignee_id is not None:
+        admin = await session.get(AdminUser, assignee_id)
+        if admin is None or not admin.is_active:
+            return await _ticket_page(
+                request, session, auth, ticket, "Choose who handles it.", status_code=422
+            )
+    ticket.priority = form.priority
+    ticket.category = form.category
+    ticket.assignee_id = assignee_id
+    await audit(
+        session,
+        request,
+        settings,
+        "ticket_details",
+        auth[1].id,
+        f"ticket:{ticket.id}:{form.priority}:{form.category}:{assignee_id or ''}",
+    )
+    await session.commit()
+    return _back(ticket.id, "details")
+
+
+@router.post("/tickets/{ticket_id}/notes")
+async def add_note(
+    ticket_id: int,
+    request: Request,
+    auth: Auth = Depends(require_admin),
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    await check_csrf(request, auth[0])
+    ticket = await _ticket(session, ticket_id)
+    try:
+        form = NoteForm(**await _form_dict(request))
+    except ValidationError as exc:
+        return await _ticket_page(
+            request, session, auth, ticket, _problem(errors_by_field(exc)), status_code=422
+        )
+    session.add(TicketNote(ticket_id=ticket.id, admin_user_id=auth[1].id, body=form.body))
+    await audit(session, request, settings, "ticket_note", auth[1].id, f"ticket:{ticket.id}")
+    await session.commit()
+    return _back(ticket.id, "notes")
+
+
+@router.post("/tickets/{ticket_id}/time")
+async def log_time(
+    ticket_id: int,
+    request: Request,
+    auth: Auth = Depends(require_admin),
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    await check_csrf(request, auth[0])
+    ticket = await _ticket(session, ticket_id)
+    values = await _form_dict(request)
+    values["billable"] = "billable" in values
+    try:
+        form = TimeForm(**values)
+    except ValidationError as exc:
+        return await _ticket_page(
+            request, session, auth, ticket, _problem(errors_by_field(exc)), status_code=422
+        )
+    session.add(
+        TimeEntry(
+            ticket_id=ticket.id,
+            admin_user_id=auth[1].id,
+            minutes=form.minutes,
+            work_date=date.fromisoformat(form.work_date),
+            billable=form.billable,
+            note=form.note,
+        )
+    )
+    await audit(
+        session,
+        request,
+        settings,
+        "time_logged",
+        auth[1].id,
+        f"ticket:{ticket.id}:{form.minutes}{'' if form.billable else ':unbilled'}",
+    )
+    await session.commit()
+    return _back(ticket.id, "time")
+
+
+# Departments: plan and purchased hours -------------------------------------
+
+
+@router.post("/departments/{dept_id}/plan")
+async def update_plan(
+    dept_id: int,
+    request: Request,
+    auth: Auth = Depends(require_admin),
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    await check_csrf(request, auth[0])
+    dept = await _get_department(session, dept_id, lock=True)
+    values = await _form_dict(request)
+    try:
+        form = PlanForm(**values)
+    except ValidationError as exc:
+        return await _department_page(
+            request,
+            session,
+            auth,
+            dept,
+            plan_values=values,
+            plan_errors=errors_by_field(exc),
+            status_code=422,
+        )
+    dept.plan_name = form.plan_name
+    dept.plan_renews_on = _date(form.plan_renews_on, allow_blank=True)
+    dept.logbook_version = form.logbook_version
+    await audit(session, request, settings, "department_plan", auth[1].id, f"department:{dept.id}")
+    await session.commit()
+    return RedirectResponse(f"/admin/departments/{dept.id}#plan", status_code=303)
+
+
+@router.post("/departments/{dept_id}/hours")
+async def add_hours(
+    dept_id: int,
+    request: Request,
+    auth: Auth = Depends(require_admin),
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    await check_csrf(request, auth[0])
+    dept = await _get_department(session, dept_id)
+    values = await _form_dict(request)
+    try:
+        form = HoursForm(**values)
+    except ValidationError as exc:
+        return await _department_page(
+            request,
+            session,
+            auth,
+            dept,
+            hours_values=values,
+            hours_errors=errors_by_field(exc),
+            status_code=422,
+        )
+    minutes = math.floor(Decimal(form.hours) * 60)
+    session.add(
+        HourBlock(
+            department_id=dept.id,
+            minutes=minutes,
+            purchased_on=date.fromisoformat(form.purchased_on),
+            note=form.hours_note,
+            created_by=auth[1].id,
+        )
+    )
+    await audit(
+        session, request, settings, "hours_added", auth[1].id, f"department:{dept.id}:{minutes}"
+    )
+    await session.commit()
+    return RedirectResponse(f"/admin/departments/{dept.id}#hours", status_code=303)
+
+
+# Canned replies -----------------------------------------------------------
+
+
+async def _canned_page(
+    request: Request,
+    session: AsyncSession,
+    auth: Auth,
+    *,
+    values: dict[str, str] | None = None,
+    errors: dict[str, str] | None = None,
+    editing: int | None = None,
+    status_code: int = 200,
+) -> Response:
+    replies = list(
+        (await session.execute(select(CannedReply).order_by(CannedReply.title))).scalars()
+    )
+    return render(
+        request,
+        "admin/canned.html",
+        {
+            **_base_context(auth),
+            "replies": replies,
+            "values": values or {},
+            "errors": errors or {},
+            "editing": editing,
+        },
+        status_code=status_code,
+        headers=NO_STORE,
+    )
+
+
+@router.get("/canned", response_class=HTMLResponse)
+async def canned(
+    request: Request,
+    auth: Auth = Depends(require_admin),
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    return await _canned_page(request, session, auth)
+
+
+async def _save_canned(
+    request: Request,
+    session: AsyncSession,
+    auth: Auth,
+    settings: Settings,
+    reply: CannedReply | None,
+) -> Response:
+    values = await _form_dict(request)
+    editing = reply.id if reply else None
+    try:
+        form = CannedForm(**values)
+    except ValidationError as exc:
+        return await _canned_page(
+            request,
+            session,
+            auth,
+            values=values,
+            errors=errors_by_field(exc),
+            editing=editing,
+            status_code=422,
+        )
+    taken = (
+        await session.execute(select(CannedReply.id).where(CannedReply.title == form.title))
+    ).scalar_one_or_none()
+    duplicate = {"title": "Another saved reply already has this title"}
+    if taken is not None and taken != editing:
+        return await _canned_page(
+            request,
+            session,
+            auth,
+            values=values,
+            errors=duplicate,
+            editing=editing,
+            status_code=422,
+        )
+    if reply is None:
+        reply = CannedReply(title=form.title, body=form.body)
+        session.add(reply)
+    else:
+        reply.title = form.title
+        reply.body = form.body
+    try:
+        await session.flush()
+    except IntegrityError:
+        await session.rollback()
+        return await _canned_page(
+            request,
+            session,
+            auth,
+            values=values,
+            errors=duplicate,
+            editing=editing,
+            status_code=422,
+        )
+    await audit(session, request, settings, "canned_saved", auth[1].id, f"canned:{reply.id}")
+    await session.commit()
+    return RedirectResponse("/admin/canned", status_code=303)
+
+
+@router.post("/canned")
+async def create_canned(
+    request: Request,
+    auth: Auth = Depends(require_admin),
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    await check_csrf(request, auth[0])
+    return await _save_canned(request, session, auth, settings, None)
+
+
+@router.post("/canned/{reply_id}")
+async def update_canned(
+    reply_id: int,
+    request: Request,
+    auth: Auth = Depends(require_admin),
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    await check_csrf(request, auth[0])
+    reply = await session.get(CannedReply, reply_id, with_for_update=True)
+    if reply is None:
+        raise HTTPException(status_code=404)
+    return await _save_canned(request, session, auth, settings, reply)
+
+
+@router.post("/canned/{reply_id}/delete")
+async def delete_canned(
+    reply_id: int,
+    request: Request,
+    auth: Auth = Depends(require_admin),
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    await check_csrf(request, auth[0])
+    await session.execute(delete(CannedReply).where(CannedReply.id == reply_id))
+    await audit(session, request, settings, "canned_deleted", auth[1].id, f"canned:{reply_id}")
+    await session.commit()
+    return RedirectResponse("/admin/canned", status_code=303)
+
+
+# Response targets ----------------------------------------------------------
+
+
+async def _targets_page(
+    request: Request,
+    session: AsyncSession,
+    auth: Auth,
+    *,
+    values: dict[str, str] | None = None,
+    errors: dict[str, str] | None = None,
+    status_code: int = 200,
+) -> Response:
+    if values is None:
+        current = {
+            t.priority: str(t.hours)
+            for t in (await session.execute(select(ResponseTarget))).scalars()
+        }
+        values = {p: current.get(p, "") for p in TICKET_PRIORITIES}
+    return render(
+        request,
+        "admin/targets.html",
+        {
+            **_base_context(auth),
+            "priorities": TICKET_PRIORITIES,
+            "values": values,
+            "errors": errors or {},
+        },
+        status_code=status_code,
+        headers=NO_STORE,
+    )
+
+
+@router.get("/targets", response_class=HTMLResponse)
+async def targets(
+    request: Request,
+    auth: Auth = Depends(require_admin),
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    return await _targets_page(request, session, auth)
+
+
+@router.post("/targets")
+async def save_targets(
+    request: Request,
+    auth: Auth = Depends(require_admin),
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    """Hours to respond within, per priority. A blank box means no target."""
+    await check_csrf(request, auth[0])
+    form = await _form_dict(request)
+    values = {p: form.get(p, "").strip() for p in TICKET_PRIORITIES}
+    errors = {
+        p: "Enter whole hours from 1 to 720, or leave it blank"
+        for p, v in values.items()
+        if v and not (WHOLE_RE.match(v) and 1 <= int(v) <= 720)
+    }
+    if errors:
+        return await _targets_page(
+            request, session, auth, values=values, errors=errors, status_code=422
+        )
+    await session.execute(delete(ResponseTarget))
+    for priority, hours in values.items():
+        if hours:
+            session.add(ResponseTarget(priority=priority, hours=int(hours)))
+    summary = ",".join(f"{p}={h or '-'}" for p, h in values.items())
+    await audit(session, request, settings, "targets_saved", auth[1].id, summary)
+    await session.commit()
+    return RedirectResponse("/admin/targets", status_code=303)
