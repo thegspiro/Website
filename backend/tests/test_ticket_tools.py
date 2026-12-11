@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from datetime import date, timedelta
 
 import pyotp
@@ -44,6 +45,15 @@ async def _ticket(dept_id: int, **fields: object) -> int:
         session.add(ticket)
         await session.commit()
         return ticket.id
+
+
+def _version(html: str, action: str) -> str:
+    """The version field of the form that posts to `action`."""
+    match = re.search(
+        rf'action="{re.escape(action)}"[^>]*>.*?name="version" value="([^"]*)"', html, re.S
+    )
+    assert match, action
+    return match.group(1)
 
 
 async def _get(ticket_id: int) -> Ticket:
@@ -131,8 +141,10 @@ async def test_ticket_details_are_validated_and_audited(client) -> None:  # noqa
     dept_id = await _make_department()
     ticket_id = await _ticket(dept_id)
     admin_id = await _admin(client)
-    csrf = await _csrf(client)
+    page = await client.get(f"/admin/tickets/{ticket_id}")
+    csrf = _token(page.text, "csrf_token")
     url = f"/admin/tickets/{ticket_id}/details"
+    version = _version(page.text, url)
 
     for bad in (
         {"priority": "P9"},
@@ -140,21 +152,31 @@ async def test_ticket_details_are_validated_and_audited(client) -> None:  # noqa
         {"priority": "P1", "assignee": "²"},
         {"priority": "P1", "assignee": "999999"},
     ):
-        response = await client.post(url, data={"csrf_token": csrf, **bad})
+        response = await client.post(url, data={"csrf_token": csrf, "version": version, **bad})
         assert response.status_code == 422, bad
     assert (await client.post(url, data={"priority": "P1"})).status_code == 403
 
     saved = await client.post(
         url,
-        data={"csrf_token": csrf, "priority": "P1", "category": "upgrade", "assignee": admin_id},
+        data={
+            "csrf_token": csrf,
+            "version": version,
+            "priority": "P1",
+            "category": "upgrade",
+            "assignee": admin_id,
+        },
     )
     assert saved.status_code == 303
+    # A page opened before that save must not quietly undo it.
+    stale = await client.post(url, data={"csrf_token": csrf, "version": version, "priority": "P4"})
+    assert stale.status_code == 409
     ticket = await _get(ticket_id)
     assert (ticket.priority, ticket.category, ticket.assignee_id) == ("P1", "upgrade", admin_id)
     assert "ticket_details" in await _actions()
 
     page = await client.get(f"/admin/tickets/{ticket_id}")
     assert "P1 · Urgent" in page.text
+    version = _version(page.text, url)
 
     async with get_sessionmaker()() as session:
         session.add(
@@ -173,7 +195,7 @@ async def test_ticket_details_are_validated_and_audited(client) -> None:  # noqa
             )
         ).scalar_one()
     refused = await client.post(
-        url, data={"csrf_token": csrf, "priority": "P2", "assignee": former}
+        url, data={"csrf_token": csrf, "version": version, "priority": "P2", "assignee": former}
     )
     assert refused.status_code == 422
 
@@ -224,7 +246,7 @@ async def test_time_is_logged_and_checked(client) -> None:  # noqa: ANN001
         {"minutes": "1441", "work_date": today.isoformat()},
         {"minutes": "abc", "work_date": today.isoformat()},
         {"minutes": "30", "work_date": "yesterday"},
-        {"minutes": "30", "work_date": (today + timedelta(days=5)).isoformat()},
+        {"minutes": "30", "work_date": (today + timedelta(days=1)).isoformat()},
     ):
         response = await client.post(url, data={"csrf_token": csrf, **bad})
         assert response.status_code == 422, bad
@@ -261,23 +283,36 @@ async def test_plan_and_hours_show_totals_to_the_department(client) -> None:  # 
 
     client.cookies.clear()
     admin_id = await _admin(client)
-    csrf = await _csrf(client, f"/admin/departments/{dept_id}")
+    page = await client.get(f"/admin/departments/{dept_id}")
+    csrf = _token(page.text, "csrf_token")
+    plan_url = f"/admin/departments/{dept_id}/plan"
+    version = _version(page.text, plan_url)
     bad_plan = await client.post(
-        f"/admin/departments/{dept_id}/plan",
-        data={"csrf_token": csrf, "plan_renews_on": "next year", "logbook_version": "<b>"},
+        plan_url,
+        data={
+            "csrf_token": csrf,
+            "version": version,
+            "plan_renews_on": "next year",
+            "logbook_version": "<b>",
+        },
     )
     assert bad_plan.status_code == 422
     assert "Enter a date as YYYY-MM-DD" in bad_plan.text
     plan = await client.post(
-        f"/admin/departments/{dept_id}/plan",
+        plan_url,
         data={
             "csrf_token": csrf,
+            "version": version,
             "plan_name": "Standard monthly",
             "plan_renews_on": "2027-06-01",
             "logbook_version": "3.4.1",
         },
     )
     assert plan.status_code == 303
+    stale = await client.post(
+        plan_url, data={"csrf_token": csrf, "version": version, "plan_name": "Basic"}
+    )
+    assert stale.status_code == 409
 
     for hours in ("0", "0.1", "1001", "NaN", "Infinity", "ten"):
         response = await client.post(
@@ -289,7 +324,7 @@ async def test_plan_and_hours_show_totals_to_the_department(client) -> None:  # 
         f"/admin/departments/{dept_id}/hours",
         data={
             "csrf_token": csrf,
-            "hours": "2.5",
+            "hours": "2.49",
             "purchased_on": "2026-12-01",
             "hours_note": "INV-1001",
         },
@@ -297,7 +332,9 @@ async def test_plan_and_hours_show_totals_to_the_department(client) -> None:  # 
     assert added.status_code == 303
     async with get_sessionmaker()() as session:
         block = (await session.execute(select(HourBlock))).scalar_one()
-        assert (block.minutes, block.note, block.created_by) == (150, "INV-1001", admin_id)
+        # 2.49 h is 149.4 minutes: the nearest minute, so 149.
+        assert (block.minutes, block.note, block.created_by) == (149, "INV-1001", admin_id)
+        block.minutes = 150
         session.add_all(
             [
                 TimeEntry(
@@ -362,11 +399,18 @@ async def test_saved_replies(client) -> None:  # noqa: ANN001
     missing = await client.get(f"/admin/tickets/{ticket_id}?canned=999999")
     assert missing.status_code == 200
 
+    listing = await client.get("/admin/canned")
+    version = _version(listing.text, f"/admin/canned/{reply.id}")
     edited = await client.post(
         f"/admin/canned/{reply.id}",
-        data={"csrf_token": csrf, "title": "Ask for the log", "body": "Send it."},
+        data={"csrf_token": csrf, "version": version, "title": "Ask for the log", "body": "Hi"},
     )
     assert edited.status_code == 303
+    stale = await client.post(
+        f"/admin/canned/{reply.id}",
+        data={"csrf_token": csrf, "version": version, "title": "Old title", "body": "Old"},
+    )
+    assert stale.status_code == 409
     deleted = await client.post(f"/admin/canned/{reply.id}/delete", data={"csrf_token": csrf})
     assert deleted.status_code == 303
     async with get_sessionmaker()() as session:
@@ -398,16 +442,24 @@ async def test_targets_drive_overdue_lists_and_the_dashboard(client) -> None:  #
         waiting_since=utcnow() - timedelta(days=30),
     )
     await _admin(client)
-    csrf = await _csrf(client, "/admin/targets")
+    page = await client.get("/admin/targets")
+    csrf = _token(page.text, "csrf_token")
+    version = _version(page.text, "/admin/targets")
     for bad in ("0", "721", "²", "1.5", "-3"):
         response = await client.post(
-            "/admin/targets", data={"csrf_token": csrf, "P1": bad, "P2": "8"}
+            "/admin/targets", data={"csrf_token": csrf, "version": version, "P1": bad, "P2": "8"}
         )
         assert response.status_code == 422, bad
     saved = await client.post(
-        "/admin/targets", data={"csrf_token": csrf, "P1": "4", "P2": "8", "P3": "", "P4": ""}
+        "/admin/targets",
+        data={"csrf_token": csrf, "version": version, "P1": "4", "P2": "8", "P3": "", "P4": ""},
     )
     assert saved.status_code == 303
+    # A page opened before that save would blank P1 and P2, so it is refused.
+    stale = await client.post(
+        "/admin/targets", data={"csrf_token": csrf, "version": version, "P3": "24"}
+    )
+    assert stale.status_code == 409
     async with get_sessionmaker()() as session:
         targets = {
             t.priority: t.hours for t in (await session.execute(select(ResponseTarget))).scalars()
@@ -428,4 +480,30 @@ async def test_targets_drive_overdue_lists_and_the_dashboard(client) -> None:  #
     assert "Support at a glance" in dashboard.text
     assert "<strong>1</strong> overdue" in dashboard.text
     assert "<strong>3</strong> open with nobody handling" in dashboard.text
+    assert "/admin/tickets?status=open&amp;assignee=none" in dashboard.text
     assert "style=" not in dashboard.text.split("<main", 1)[-1]
+
+
+async def test_tickets_of_a_disabled_admin_count_as_unassigned(client) -> None:  # noqa: ANN001
+    dept_id = await _make_department()
+    async with get_sessionmaker()() as session:
+        gone = AdminUser(
+            email="gone@example.org",
+            password_hash=hash_password("another long password"),
+            totp_enabled=False,
+            failed_logins=0,
+            is_active=False,
+        )
+        session.add(gone)
+        await session.commit()
+        gone_id = gone.id
+    await _ticket(dept_id, subject="Orphaned ticket", assignee_id=gone_id)
+    await _ticket(dept_id, subject="Finished ticket", status="closed")
+    admin_id = await _admin(client)
+    await _ticket(dept_id, subject="Mine to do", assignee_id=admin_id)
+
+    nobody = await client.get("/admin/tickets?status=open&assignee=none")
+    assert "Orphaned ticket" in nobody.text
+    assert "Finished ticket" not in nobody.text and "Mine to do" not in nobody.text
+    dashboard = await client.get("/admin")
+    assert "<strong>1</strong> open with nobody handling" in dashboard.text

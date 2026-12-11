@@ -9,6 +9,7 @@
   <summary><strong>{{ r.title }}</strong></summary>
   <form class="form" method="post" action="/admin/canned/{{ r.id }}" novalidate>
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="version" value="{{ canned_version(r) }}">
     {% set v = values if editing == r.id else {"title": r.title, "body": r.body} %}
     {% set e = errors if editing == r.id else {} %}
     <div class="field{% if e.get('title') %} has-error{% endif %}">

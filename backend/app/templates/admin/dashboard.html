@@ -29,7 +29,7 @@
     </div>
     <div class="card stack tiles">
       <a class="tile{% if support.overdue %} alert{% endif %}" href="/admin/tickets?overdue=1"><strong>{{ support.overdue }}</strong> overdue</a>
-      <a class="tile" href="/admin/tickets?assignee=none"><strong>{{ support.unassigned }}</strong> open with nobody handling</a>
+      <a class="tile" href="/admin/tickets?status=open&amp;assignee=none"><strong>{{ support.unassigned }}</strong> open with nobody handling</a>
       <p class="hint"><a href="/admin/targets">Response targets</a> decide what counts as overdue.</p>
     </div>
     <div class="card stack">

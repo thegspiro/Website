@@ -6,10 +6,12 @@ and the dashboard all apply the same rule.
 
 from __future__ import annotations
 
+import hashlib
 from datetime import datetime, timedelta
 
-from sqlalchemy import ColumnElement, and_, func, select, text
+from sqlalchemy import ColumnElement, and_, exists, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.models import (
     TICKET_AWAITING_SUPPORT,
@@ -38,6 +40,43 @@ CATEGORY_LABELS = {
     "training": "Training",
     "other": "Other",
 }
+
+
+TICKET_CLOSED = ("resolved", "closed")
+
+
+def form_version(*parts: object) -> str:
+    """A token for "the values this form was opened with". Saving compares it
+    with the record as it is now, so a page opened before someone else's save
+    is refused instead of quietly undoing that save."""
+    raw = "\0".join("" if p is None else str(p) for p in parts)
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def details_version(ticket: Ticket) -> str:
+    return form_version(ticket.priority, ticket.category, ticket.assignee_id)
+
+
+def plan_version(dept: Department) -> str:
+    return form_version(dept.plan_name, dept.plan_renews_on, dept.logbook_version)
+
+
+def canned_version(reply: CannedReply) -> str:
+    return form_version(reply.title, reply.body)
+
+
+def targets_version(targets: dict[str, int]) -> str:
+    return form_version(*(f"{p}={targets.get(p, '')}" for p in PRIORITY_LABELS))
+
+
+def unassigned_clause() -> ColumnElement[bool]:
+    """Nobody can act on it: no assignee, or one whose account is disabled."""
+    # An alias, so this also works in queries that already join AdminUser.
+    owner = aliased(AdminUser)
+    active_owner = (
+        exists().where(owner.id == Ticket.assignee_id, owner.is_active.is_(True)).correlate(Ticket)
+    )
+    return or_(Ticket.assignee_id.is_(None), ~active_owner)
 
 
 def mark_waiting(ticket: Ticket, now: datetime, *, answered: bool = False) -> None:
@@ -139,6 +178,7 @@ async def ticket_tools(session: AsyncSession, ticket: Ticket) -> dict[str, objec
         "admins": admins,
         "canned": canned,
         "due": due_at(ticket, targets),
+        "details_version": details_version(ticket),
         "priorities": PRIORITY_LABELS,
         "categories": CATEGORY_LABELS,
     }
@@ -167,10 +207,7 @@ async def support_overview(session: AsyncSession, now: datetime) -> dict[str, ob
         await session.execute(
             select(func.count())
             .select_from(Ticket)
-            .where(
-                Ticket.assignee_id.is_(None),
-                Ticket.status.not_in(("resolved", "closed")),
-            )
+            .where(unassigned_clause(), Ticket.status.not_in(TICKET_CLOSED))
         )
     ).scalar_one()
     balances = await hours_by_department(session)

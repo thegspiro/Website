@@ -19,6 +19,7 @@
       <summary>Change plan</summary>
       <form class="form" method="post" action="/admin/departments/{{ dept.id }}/plan" novalidate>
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="version" value="{{ plan_version }}">
         {{ text_field("plan_name", "Plan name", plan_values, plan_errors, maxlength=100, hint="As written on their quote, for example Standard monthly") }}
         {{ text_field("plan_renews_on", "Renews on", plan_values, plan_errors, maxlength=10, hint="YYYY-MM-DD") }}
         {{ text_field("logbook_version", "Logbook version they run", plan_values, plan_errors, maxlength=40, hint="For example 3.4.1") }}

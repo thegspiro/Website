@@ -56,6 +56,7 @@
     <h2>Details</h2>
     <form method="post" action="/admin/tickets/{{ ticket.id }}/details">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="version" value="{{ details_version }}">
       <div class="field">
         <label for="priority">Priority</label>
         <select id="priority" name="priority">

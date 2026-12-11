@@ -42,13 +42,16 @@ from app.security import new_token, token_hash
 from app.support import (
     CATEGORY_LABELS,
     PRIORITY_LABELS,
+    TICKET_CLOSED,
     due_at,
     hours_by_department,
     hours_text,
     mark_waiting,
     overdue_clause,
+    plan_version,
     response_targets,
     ticket_tools,
+    unassigned_clause,
 )
 from app.web import render
 
@@ -328,6 +331,7 @@ async def _department_page(
                 "logbook_version": dept.logbook_version,
             },
             "plan_errors": plan_errors or {},
+            "plan_version": plan_version(dept),
             "hours_values": hours_values or {},
             "hours_errors": hours_errors or {},
         },
@@ -649,6 +653,8 @@ async def tickets(
     )
     if status == "waiting":
         query = query.where(Ticket.status.in_(TICKET_AWAITING_SUPPORT))
+    elif status == "open":
+        query = query.where(Ticket.status.not_in(TICKET_CLOSED))
     elif status:
         query = query.where(Ticket.status == (status if status in TICKET_STATUSES else "__none__"))
     if priority:
@@ -658,7 +664,7 @@ async def tickets(
     if assignee == "me":
         query = query.where(Ticket.assignee_id == auth[1].id)
     elif assignee == "none":
-        query = query.where(Ticket.assignee_id.is_(None))
+        query = query.where(unassigned_clause())
     elif assignee:
         valid = re.fullmatch(r"[0-9]{1,9}", assignee)
         query = query.where(Ticket.assignee_id == (int(assignee) if valid else -1))

@@ -3,10 +3,10 @@ logging, canned replies, response targets, plans and purchased hours."""
 
 from __future__ import annotations
 
-import math
+import hmac
 import re
-from datetime import date, timedelta
-from decimal import Decimal, InvalidOperation
+from datetime import date
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
@@ -38,6 +38,13 @@ from app.routes.admin_customers import (
     _form_dict,
     _get_department,
     _ticket_page,
+)
+from app.support import (
+    canned_version,
+    details_version,
+    plan_version,
+    response_targets,
+    targets_version,
 )
 from app.web import render
 
@@ -98,7 +105,8 @@ class TimeForm(BaseModel):
     @classmethod
     def _work_date(cls, value: str) -> str:
         day = _date(value)
-        if day is not None and day > utcnow().date() + timedelta(days=1):
+        # Same calendar as the form's default date (UTC).
+        if day is not None and day > utcnow().date():
             raise ValueError("That date is in the future")
         return value
 
@@ -160,6 +168,15 @@ async def _ticket(session: AsyncSession, ticket_id: int, lock: bool = False) -> 
     return ticket
 
 
+async def _refuse_if_stale(session: AsyncSession, supplied: str, current: str, what: str) -> None:
+    if not hmac.compare_digest(supplied, current):
+        await session.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail=f"{what} changed after you opened it. Reload it and make your change again.",
+        )
+
+
 def _problem(errors: dict[str, str]) -> str:
     return " ".join(errors.values())
 
@@ -181,8 +198,12 @@ async def ticket_details(
 ) -> Response:
     await check_csrf(request, auth[0])
     ticket = await _ticket(session, ticket_id, lock=True)
+    values = await _form_dict(request)
+    await _refuse_if_stale(
+        session, values.pop("version", ""), details_version(ticket), "This ticket's details"
+    )
     try:
-        form = TicketDetailsForm(**await _form_dict(request))
+        form = TicketDetailsForm(**values)
     except ValidationError as exc:
         return await _ticket_page(
             request, session, auth, ticket, _problem(errors_by_field(exc)), status_code=422
@@ -285,6 +306,7 @@ async def update_plan(
     await check_csrf(request, auth[0])
     dept = await _get_department(session, dept_id, lock=True)
     values = await _form_dict(request)
+    await _refuse_if_stale(session, values.pop("version", ""), plan_version(dept), "This plan")
     try:
         form = PlanForm(**values)
     except ValidationError as exc:
@@ -328,7 +350,8 @@ async def add_hours(
             hours_errors=errors_by_field(exc),
             status_code=422,
         )
-    minutes = math.floor(Decimal(form.hours) * 60)
+    # Nearest whole minute, halves up: 1.33 h is 80 minutes, shown as 1.33 h.
+    minutes = int((Decimal(form.hours) * 60).quantize(Decimal(1), rounding=ROUND_HALF_UP))
     session.add(
         HourBlock(
             department_id=dept.id,
@@ -367,6 +390,7 @@ async def _canned_page(
         {
             **_base_context(auth),
             "replies": replies,
+            "canned_version": canned_version,
             "values": values or {},
             "errors": errors or {},
             "editing": editing,
@@ -394,6 +418,9 @@ async def _save_canned(
 ) -> Response:
     values = await _form_dict(request)
     editing = reply.id if reply else None
+    supplied = values.pop("version", "")
+    if reply is not None:
+        await _refuse_if_stale(session, supplied, canned_version(reply), "This saved reply")
     try:
         form = CannedForm(**values)
     except ValidationError as exc:
@@ -497,18 +524,16 @@ async def _targets_page(
     errors: dict[str, str] | None = None,
     status_code: int = 200,
 ) -> Response:
+    current = await response_targets(session)
     if values is None:
-        current = {
-            t.priority: str(t.hours)
-            for t in (await session.execute(select(ResponseTarget))).scalars()
-        }
-        values = {p: current.get(p, "") for p in TICKET_PRIORITIES}
+        values = {p: str(current[p]) if p in current else "" for p in TICKET_PRIORITIES}
     return render(
         request,
         "admin/targets.html",
         {
             **_base_context(auth),
             "priorities": TICKET_PRIORITIES,
+            "version": targets_version(current),
             "values": values,
             "errors": errors or {},
         },
@@ -536,6 +561,13 @@ async def save_targets(
     """Hours to respond within, per priority. A blank box means no target."""
     await check_csrf(request, auth[0])
     form = await _form_dict(request)
+    # Lock the rows (and, when there are none, the empty range) so two saves
+    # cannot both pass the check below.
+    locked = (await session.execute(select(ResponseTarget).with_for_update())).scalars()
+    current = {t.priority: t.hours for t in locked}
+    await _refuse_if_stale(
+        session, form.get("version", ""), targets_version(current), "Response targets"
+    )
     values = {p: form.get(p, "").strip() for p in TICKET_PRIORITIES}
     errors = {
         p: "Enter whole hours from 1 to 720, or leave it blank"

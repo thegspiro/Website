@@ -7,6 +7,7 @@
     <label for="status">Status</label>
     <select id="status" name="status">
       <option value="">All</option>
+      <option value="open"{% if filters.status == "open" %} selected{% endif %}>Open (not resolved or closed)</option>
       <option value="waiting"{% if filters.status == "waiting" %} selected{% endif %}>Needs an answer from us</option>
       {% for s in statuses %}<option value="{{ s }}"{% if s == filters.status %} selected{% endif %}>{{ ticket_labels[s] }}</option>{% endfor %}
     </select>
