@@ -57,8 +57,7 @@ export function Layout() {
             {signOutError}
           </div>
         )}
-        {/* Remount the page when the account changes so it reloads that account's data. */}
-        <Outlet key={me?.user.id ?? 0} />
+        <Outlet />
       </main>
       <footer className="border-t border-slate-200 py-6 text-sm text-slate-600 dark:border-slate-800 dark:text-slate-300">
         <div className="mx-auto max-w-5xl px-4">

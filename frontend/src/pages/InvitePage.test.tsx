@@ -73,4 +73,26 @@ describe('invite', () => {
     renderApp('/invite');
     expect(await screen.findByRole('alert')).toHaveTextContent('expired or was already used');
   });
+
+  it('keeps the invite when the browser is already signed in to another account', async () => {
+    const OTHER = { ...ME, user: { ...ME.user, id: 2, name: 'Sam Lee' } };
+    let resolveMe: (() => void) | undefined;
+    const meAnswered = new Promise<void>((resolve) => {
+      resolveMe = resolve;
+    });
+    mockApi((url) => {
+      if (url === '/api/portal/me') {
+        resolveMe?.();
+        return { status: 200, body: OTHER };
+      }
+      if (url === '/api/portal/invite/start') return { status: 200, body: DETAILS };
+      return undefined;
+    });
+    renderApp('/invite');
+    await meAnswered;
+    // The session check has finished and shows the other account in the header.
+    expect(await screen.findByRole('link', { name: ME.department.name })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Welcome, Dana Ruiz' })).toBeInTheDocument();
+    expect(screen.queryByText(/invite link is incomplete/)).not.toBeInTheDocument();
+  });
 });
