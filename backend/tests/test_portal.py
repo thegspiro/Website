@@ -20,6 +20,7 @@ from app.models import (
     Ticket,
     TicketMessage,
 )
+from app.ratelimit import get_redis
 from app.security import encrypt_secret, hash_password, token_hash
 from tests.test_admin import _make_admin, _sign_in, _token
 
@@ -359,6 +360,48 @@ async def test_wrong_codes_lock_the_account_from_that_address(client) -> None:  
     assert right.status_code == 401
     again = await client.post("/api/portal/login", json=login, headers=PORTAL)
     assert again.status_code == 401
+
+
+async def test_new_credentials_start_a_fresh_failure_count(client) -> None:  # noqa: ANN001
+    dept_id = await _make_department()
+    user_id = await _make_customer(dept_id, secret=pyotp.random_base32())
+    for _ in range(5):
+        await client.post(
+            "/api/portal/login",
+            json={"email": "chief@example.org", "password": "wrong password here"},
+            headers=PORTAL,
+        )
+    # A reset invite stores a new password hash (completing one is covered by
+    # the invite tests); the lock earned against the old one no longer applies.
+    async with get_sessionmaker()() as session:
+        user = await session.get(CustomerUser, user_id)
+        user.password_hash = hash_password("a brand new password")
+        await session.commit()
+    fresh = await client.post(
+        "/api/portal/login",
+        json={"email": "chief@example.org", "password": "a brand new password"},
+        headers=PORTAL,
+    )
+    assert fresh.status_code == 200
+
+
+async def test_retries_while_locked_do_not_extend_the_lock(client) -> None:  # noqa: ANN001
+    dept_id = await _make_department()
+    secret = pyotp.random_base32()
+    await _make_customer(dept_id, secret=secret)
+    login = {"email": "chief@example.org", "password": CUSTOMER_PASSWORD}
+    assert (await client.post("/api/portal/login", json=login, headers=PORTAL)).status_code == 200
+    for _ in range(5):
+        await client.post("/api/portal/mfa", json={"code": "000000"}, headers=PORTAL)
+    redis = get_redis()
+    [key] = await redis.keys("portal-fail:*")
+    # Pretend most of the lock has passed, then retry with the right code.
+    await redis.expire(key, 60)
+    retry = await client.post(
+        "/api/portal/mfa", json={"code": pyotp.TOTP(secret).now()}, headers=PORTAL
+    )
+    assert retry.status_code == 401
+    assert 0 < await redis.ttl(key) <= 60
 
 
 async def test_replayed_code_is_refused(client) -> None:  # noqa: ANN001

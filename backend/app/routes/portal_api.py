@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import io
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
@@ -107,27 +109,34 @@ async def _limit(request: Request, settings: Settings, bucket: str) -> None:
 # passwords lock that account only from the address sending them. A stranger
 # who knows a contact's email cannot lock the contact out from elsewhere; the
 # per-address limits above and the authenticator code cover slow guessing
-# spread across many addresses.
-def _failure_key(request: Request, settings: Settings, user_id: int) -> str:
-    return f"portal-fail:{user_id}:{ip_hash(client_ip(request, settings), settings)}"
+# spread across many addresses. The key also carries a fingerprint of the
+# stored password hash, so a reset that sets new credentials starts a fresh
+# count instead of inheriting a lock earned against the old password.
+def _failure_key(request: Request, settings: Settings, user: CustomerUser) -> str:
+    generation = hmac.new(
+        settings.secret_key_bytes, (user.password_hash or "").encode("utf-8"), hashlib.sha256
+    ).hexdigest()[:16]
+    address = ip_hash(client_ip(request, settings), settings)
+    return f"portal-fail:{user.id}:{generation}:{address}"
 
 
-async def _is_locked(request: Request, settings: Settings, user_id: int) -> bool:
-    count = await get_redis().get(_failure_key(request, settings, user_id))
+async def _is_locked(request: Request, settings: Settings, user: CustomerUser) -> bool:
+    count = await get_redis().get(_failure_key(request, settings, user))
     return int(count or 0) >= MAX_FAILED_LOGINS
 
 
-async def _register_failure(request: Request, settings: Settings, user_id: int) -> None:
+async def _register_failure(request: Request, settings: Settings, user: CustomerUser) -> None:
     # Each failure restarts the window, so a lock lasts LOCKOUT_MINUTES from
     # the last failed attempt. INCR and EXPIRE run in one transaction.
+    key = _failure_key(request, settings, user)
     async with get_redis().pipeline(transaction=True) as pipe:
-        pipe.incr(_failure_key(request, settings, user_id))
-        pipe.expire(_failure_key(request, settings, user_id), LOCKOUT_MINUTES * 60)
+        pipe.incr(key)
+        pipe.expire(key, LOCKOUT_MINUTES * 60)
         await pipe.execute()
 
 
-async def _clear_failures(request: Request, settings: Settings, user_id: int) -> None:
-    await get_redis().delete(_failure_key(request, settings, user_id))
+async def _clear_failures(request: Request, settings: Settings, user: CustomerUser) -> None:
+    await get_redis().delete(_failure_key(request, settings, user))
 
 
 def _me(customer: Customer) -> dict[str, Any]:
@@ -274,12 +283,12 @@ async def login(
         await audit(session, request, settings, "login_failed", user.id if user else None)
         await session.commit()
         raise generic
-    if await _is_locked(request, settings, user.id):
+    if await _is_locked(request, settings, user):
         await audit(session, request, settings, "login_locked", user.id)
         await session.commit()
         raise generic
     if not verify_password(user.password_hash, payload.password):
-        await _register_failure(request, settings, user.id)
+        await _register_failure(request, settings, user)
         await audit(session, request, settings, "login_failed", user.id)
         await session.commit()
         raise generic
@@ -321,10 +330,12 @@ async def mfa(
     if await load_session(session, request, settings, "password") is None:
         await session.rollback()
         raise HTTPException(status_code=401, detail="Your sign-in timed out. Start again.")
-    if await _is_locked(request, settings, user.id) or not verify_totp(
-        settings, user, payload.code
-    ):
-        await _register_failure(request, settings, user.id)
+    # While locked, refuse without checking the code, and do not count the
+    # attempt: counting it would push the unlock time back on every retry.
+    locked = await _is_locked(request, settings, user)
+    if locked or not verify_totp(settings, user, payload.code):
+        if not locked:
+            await _register_failure(request, settings, user)
         await audit(session, request, settings, "mfa_failed", user.id)
         await session.commit()
         raise HTTPException(status_code=401, detail="That code did not work.")
@@ -340,7 +351,7 @@ async def mfa(
         await session.rollback()
         raise HTTPException(status_code=401, detail="Sign in to continue")
     await session.commit()
-    await _clear_failures(request, settings, user.id)
+    await _clear_failures(request, settings, user)
     set_session_cookie(response, settings, token, settings.portal_session_hours * 3600)
     return _me(Customer(customer_session, user, department))
 
