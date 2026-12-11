@@ -90,10 +90,22 @@ the commands over SSH.
 
    Running it again for the same email resets the password and authenticator
    and signs that admin out everywhere.
-5. Optional: add a Cloudflare Turnstile site and put its keys in `.env`
+5. Put Cloudflare Access in front of the admin pages, so only you can reach
+   the sign-in form. The app's own account lockout (5 wrong passwords locks
+   the admin for 15 minutes) could otherwise be triggered by anyone who
+   learns the admin email. In Cloudflare Zero Trust:
+   - Access controls > Applications > Create new application > Self-hosted
+     and private.
+   - Add two public hostnames on your domain: path `admin` and path
+     `admin/*`. A wildcard path does not cover its parent, so both are
+     needed.
+   - Add a policy with action Allow that includes only your email address,
+     and enable a login method such as One-time PIN.
+   - Create, then check in a private browser window that `/admin` and
+     `/admin/login` both show the Cloudflare login first.
+6. Optional: add a Cloudflare Turnstile site and put its keys in `.env`
    (`TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`), then
-   `docker compose up -d`. Optionally protect `/admin*` with a Cloudflare
-   Access application as a second sign-in.
+   `docker compose up -d`.
 
 ### Moving thelogbook.us from the old docs tunnel
 
