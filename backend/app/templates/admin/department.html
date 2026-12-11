@@ -20,6 +20,7 @@
       {% if c.is_active %}
       <form class="inline-form" method="post" action="/admin/customers/{{ c.id }}/invite">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="intent" value="{% if c.totp_enabled %}reset{% else %}invite{% endif %}">
         <button class="button secondary" type="submit">{% if c.totp_enabled %}Reset sign-in{% else %}Create invite link{% endif %}</button>
       </form>
       {% if not c.is_primary %}

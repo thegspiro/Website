@@ -18,6 +18,7 @@ from app.models import (
     CustomerUser,
     Department,
     Ticket,
+    TicketMessage,
 )
 from app.security import encrypt_secret, hash_password, token_hash
 from tests.test_admin import _make_admin, _sign_in, _token
@@ -148,7 +149,9 @@ async def _admin_invite_link(client, dept_id: int, email: str) -> str:  # noqa: 
         contact = (
             await session.execute(select(CustomerUser).where(CustomerUser.email == email))
         ).scalar_one()
-    invited = await client.post(f"/admin/customers/{contact.id}/invite", data={"csrf_token": csrf})
+    invited = await client.post(
+        f"/admin/customers/{contact.id}/invite", data={"csrf_token": csrf, "intent": "invite"}
+    )
     assert invited.status_code == 200
     assert invited.headers["cache-control"] == "no-store"
     match = re.search(r'value="http://testserver/portal/invite#([A-Za-z0-9_-]+)"', invited.text)
@@ -257,7 +260,7 @@ async def test_new_invite_cancels_the_old_one_and_resets_sign_in(  # noqa: ANN00
     assert "Reset sign-in" in page.text
     reset = await client.post(
         f"/admin/customers/{contact_id}/invite",
-        data={"csrf_token": _token(page.text, "csrf_token")},
+        data={"csrf_token": _token(page.text, "csrf_token"), "intent": _token(page.text, "intent")},
     )
     assert "were cleared and they were signed out" in reset.text
 
@@ -453,6 +456,7 @@ async def test_admin_reply_reaches_the_customer(client) -> None:  # noqa: ANN001
         f"/admin/tickets/{ticket_id}",
         data={
             "csrf_token": _token(page.text, "csrf_token"),
+            "version": _token(page.text, "version"),
             "body": "Use mysqldump nightly.",
             "status": "waiting_on_customer",
         },
@@ -460,7 +464,11 @@ async def test_admin_reply_reaches_the_customer(client) -> None:  # noqa: ANN001
     assert saved.status_code == 303
     bad = await client.post(
         f"/admin/tickets/{ticket_id}",
-        data={"csrf_token": _token(page.text, "csrf_token"), "status": "made_up"},
+        data={
+            "csrf_token": _token(page.text, "csrf_token"),
+            "version": _token(page.text, "version"),
+            "status": "made_up",
+        },
     )
     assert bad.status_code == 422
 
@@ -590,3 +598,93 @@ async def test_portal_without_a_build_says_so(
     monkeypatch.setattr(get_settings(), "portal_dir", str(tmp_path / "none"))
     response = await client.get("/portal/")
     assert response.status_code == 503
+
+
+async def test_stale_close_does_not_hide_a_new_customer_reply(client) -> None:  # noqa: ANN001
+    me, _ = await _signed_in_customer(client)
+    created = await client.post(
+        "/api/portal/tickets", json={"subject": "Printer", "body": "It jams."}, headers=_write(me)
+    )
+    ticket_id = created.json()["id"]
+    customer_cookies = dict(client.cookies)
+
+    client.cookies.clear()
+    admin_secret = pyotp.random_base32()
+    await _make_admin(admin_secret)
+    await _sign_in(client, admin_secret)
+    page = await client.get(f"/admin/tickets/{ticket_id}")
+    admin_cookies = dict(client.cookies)
+
+    # The customer replies while the admin's page is open.
+    client.cookies.clear()
+    for name, value in customer_cookies.items():
+        client.cookies.set(name, value)
+    await client.post(
+        f"/api/portal/tickets/{ticket_id}/messages",
+        json={"body": "It still jams."},
+        headers=_write(me),
+    )
+
+    client.cookies.clear()
+    for name, value in admin_cookies.items():
+        client.cookies.set(name, value)
+    stale = await client.post(
+        f"/admin/tickets/{ticket_id}",
+        data={
+            "csrf_token": _token(page.text, "csrf_token"),
+            "version": _token(page.text, "version"),
+            "body": "Closing this.",
+            "status": "closed",
+        },
+    )
+    assert stale.status_code == 409
+    async with get_sessionmaker()() as session:
+        ticket = await session.get(Ticket, ticket_id)
+        assert ticket.status == "waiting_on_us"
+        bodies = [m.body for m in (await session.execute(select(TicketMessage))).scalars()]
+    assert "Closing this." not in bodies
+
+
+async def test_stale_invite_button_does_not_reset_a_new_sign_in(client) -> None:  # noqa: ANN001
+    dept_id = await _make_department()
+    contact_id = await _make_customer(dept_id)
+    admin_secret = pyotp.random_base32()
+    await _make_admin(admin_secret)
+    await _sign_in(client, admin_secret)
+    page = await client.get(f"/admin/departments/{dept_id}")
+    assert _token(page.text, "intent") == "invite"
+
+    # The contact finishes signing up while the page is open.
+    async with get_sessionmaker()() as session:
+        contact = await session.get(CustomerUser, contact_id)
+        contact.password_hash = hash_password(CUSTOMER_PASSWORD)
+        contact.totp_secret_enc = encrypt_secret(get_settings(), pyotp.random_base32())
+        contact.totp_enabled = True
+        await session.commit()
+
+    stale = await client.post(
+        f"/admin/customers/{contact_id}/invite",
+        data={"csrf_token": _token(page.text, "csrf_token"), "intent": "invite"},
+    )
+    assert stale.status_code == 409
+    async with get_sessionmaker()() as session:
+        contact = await session.get(CustomerUser, contact_id)
+        assert contact.totp_enabled and contact.password_hash
+        assert (await session.execute(select(CustomerInvite))).first() is None
+
+
+async def test_origin_with_an_explicit_default_port_matches(  # noqa: ANN001
+    client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(get_settings(), "public_base_url", "https://thelogbook.us:443")
+    body = {"email": "nobody@example.org", "password": "x" * 20}
+    same = await client.post(
+        "/api/portal/login", json=body, headers={**PORTAL, "Origin": "https://TheLogbook.us"}
+    )
+    assert same.status_code == 401
+    other_port = await client.post(
+        "/api/portal/login", json=body, headers={**PORTAL, "Origin": "https://thelogbook.us:8443"}
+    )
+    assert other_port.status_code == 403
+    opaque = await client.post("/api/portal/login", json=body, headers={**PORTAL, "Origin": "null"})
+    assert opaque.status_code == 403

@@ -76,16 +76,35 @@ async def audit(
     )
 
 
+DEFAULT_PORTS = {"http": 80, "https": 443}
+
+
+def _origin(url: str) -> tuple[str, str, int] | None:
+    """Scheme, host and effective port, the way browsers compare origins.
+
+    Browsers leave a default port out of the Origin header, so
+    https://example.org:443 and https://example.org are the same origin.
+    """
+    try:
+        parts = urlsplit(url)
+        port = parts.port
+    except ValueError:
+        return None
+    scheme = parts.scheme.lower()
+    if scheme not in DEFAULT_PORTS or not parts.hostname:
+        return None
+    return scheme, parts.hostname.lower(), port or DEFAULT_PORTS[scheme]
+
+
 async def portal_request(request: Request, settings: Settings = Depends(get_settings)) -> None:
     """Refuse API calls that did not come from the portal app on this site."""
     if request.headers.get("x-requested-with") != PORTAL_HEADER:
         raise HTTPException(status_code=403, detail="Request not allowed")
     origin = request.headers.get("origin")
-    if origin is not None:
-        expected = urlsplit(settings.public_base_url)
-        got = urlsplit(origin)
-        if (got.scheme, got.netloc) != (expected.scheme, expected.netloc):
-            raise HTTPException(status_code=403, detail="Request not allowed")
+    if origin is not None and (
+        _origin(origin) is None or _origin(origin) != _origin(settings.public_base_url)
+    ):
+        raise HTTPException(status_code=403, detail="Request not allowed")
     if request.method not in ("GET", "HEAD"):
         content_type = request.headers.get("content-type", "")
         if content_type.split(";")[0].strip().lower() != "application/json":

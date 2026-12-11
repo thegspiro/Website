@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router';
 import { useAuth } from './auth';
 
@@ -10,9 +11,16 @@ function navClass({ isActive }: { isActive: boolean }): string {
 export function Layout() {
   const { me, signOut } = useAuth();
   const navigate = useNavigate();
+  const [signOutError, setSignOutError] = useState('');
 
   async function handleSignOut() {
-    await signOut();
+    setSignOutError('');
+    try {
+      await signOut();
+    } catch {
+      setSignOutError('We could not sign you out. Check your connection and try again.');
+      return;
+    }
     navigate('/sign-in', { replace: true });
   }
 
@@ -40,6 +48,11 @@ export function Layout() {
         </div>
       </header>
       <main id="main" className="mx-auto w-full max-w-5xl flex-1 px-4 py-8">
+        {signOutError && (
+          <div className="alert" role="alert">
+            {signOutError}
+          </div>
+        )}
         <Outlet />
       </main>
       <footer className="border-t border-slate-200 py-6 text-sm text-slate-600 dark:border-slate-800 dark:text-slate-300">

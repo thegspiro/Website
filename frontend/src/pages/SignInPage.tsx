@@ -72,7 +72,10 @@ export function SignInPage() {
             <input
               id="email"
               className="input"
-              type="email"
+              type="text"
+              inputMode="email"
+              spellCheck={false}
+              autoCapitalize="none"
               autoComplete="username"
               required
               maxLength={254}

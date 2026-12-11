@@ -457,11 +457,27 @@ async def invite_contact(
     resets their sign-in: the password and authenticator are cleared and they
     are signed out everywhere until they use the new link."""
     await check_csrf(request, auth[0])
+    form = await request.form()
+    intent = str(form.get("intent") or "")
+    if intent not in ("invite", "reset"):
+        raise HTTPException(status_code=422, detail="Unknown action")
     contact = await _get_contact(session, contact_id)
     if not contact.is_active:
         await session.rollback()
         raise HTTPException(status_code=409, detail="Enable this contact before inviting them.")
     was_set_up = bool(contact.password_hash or contact.totp_enabled)
+    # The page's button says "Create invite link" or "Reset sign-in" from the
+    # state it saw. If the contact finished signing up since then, a stale
+    # "Create invite link" must not wipe the sign-in they just set up.
+    if (intent == "reset") != was_set_up:
+        await session.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "This contact's sign-in changed after you opened the page. "
+                "Reload it and choose again."
+            ),
+        )
     contact.password_hash = None
     contact.totp_secret_enc = None
     contact.totp_enabled = False
@@ -607,6 +623,24 @@ async def tickets(
     )
 
 
+def ticket_version(ticket: Ticket, last_message_id: int | None) -> str:
+    """What the admin saw: the status and the newest message.
+
+    Saving compares it with the ticket as it is now, so a status chosen from
+    a page opened before the customer replied is refused rather than closing
+    over a reply nobody read.
+    """
+    return f"{ticket.status}:{last_message_id or 0}"
+
+
+async def _last_message_id(session: AsyncSession, ticket_id: int) -> int | None:
+    return (
+        await session.execute(
+            select(func.max(TicketMessage.id)).where(TicketMessage.ticket_id == ticket_id)
+        )
+    ).scalar_one()
+
+
 async def _ticket_page(
     request: Request,
     session: AsyncSession,
@@ -637,6 +671,7 @@ async def _ticket_page(
             "statuses": TICKET_STATUSES,
             "problem": problem,
             "body": body,
+            "version": ticket_version(ticket, rows[-1][0].id if rows else None),
         },
         status_code=status_code,
         headers=NO_STORE,
@@ -682,6 +717,16 @@ async def ticket_reply(
     if new_status not in TICKET_STATUSES:
         await session.rollback()
         raise HTTPException(status_code=422, detail="Unknown status")
+    current = ticket_version(ticket, await _last_message_id(session, ticket.id))
+    if not hmac.compare_digest(str(form.get("version") or ""), current):
+        await session.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "This ticket changed after you opened it, perhaps with a new reply. "
+                "Reload it before saving. Your reply was not sent; copy it first if you need it."
+            ),
+        )
     if len(body) > 20000:
         return await _ticket_page(
             request, session, auth, ticket, "The reply is too long.", body[:20000], 422

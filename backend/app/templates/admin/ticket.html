@@ -22,6 +22,7 @@
 {% if problem %}<div class="notice" role="alert">{{ problem }}</div>{% endif %}
 <form class="form" method="post" action="/admin/tickets/{{ ticket.id }}">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="version" value="{{ version }}">
   <div class="field">
     <label for="body">Reply to the department <span class="hint">(optional; leave empty to change the status only)</span></label>
     <textarea id="body" name="body" maxlength="20000">{{ body }}</textarea>
