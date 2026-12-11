@@ -633,12 +633,17 @@ def ticket_version(ticket: Ticket, last_message_id: int | None) -> str:
     return f"{ticket.status}:{last_message_id or 0}"
 
 
-async def _last_message_id(session: AsyncSession, ticket_id: int) -> int | None:
-    return (
-        await session.execute(
-            select(func.max(TicketMessage.id)).where(TicketMessage.ticket_id == ticket_id)
-        )
-    ).scalar_one()
+async def _last_message_id(
+    session: AsyncSession, ticket_id: int, locking: bool = False
+) -> int | None:
+    query = select(func.max(TicketMessage.id)).where(TicketMessage.ticket_id == ticket_id)
+    if locking:
+        # Under REPEATABLE READ a plain SELECT answers from the snapshot taken
+        # at the transaction's first read (the session check), which can
+        # predate a reply committed just before the ticket lock. A locking
+        # read sees the latest committed rows.
+        query = query.with_for_update()
+    return (await session.execute(query)).scalar_one()
 
 
 async def _ticket_page(
@@ -717,7 +722,7 @@ async def ticket_reply(
     if new_status not in TICKET_STATUSES:
         await session.rollback()
         raise HTTPException(status_code=422, detail="Unknown status")
-    current = ticket_version(ticket, await _last_message_id(session, ticket.id))
+    current = ticket_version(ticket, await _last_message_id(session, ticket.id, locking=True))
     if not hmac.compare_digest(str(form.get("version") or ""), current):
         await session.rollback()
         raise HTTPException(

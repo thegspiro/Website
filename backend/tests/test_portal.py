@@ -688,3 +688,28 @@ async def test_origin_with_an_explicit_default_port_matches(  # noqa: ANN001
     assert other_port.status_code == 403
     opaque = await client.post("/api/portal/login", json=body, headers={**PORTAL, "Origin": "null"})
     assert opaque.status_code == 403
+
+
+async def test_ticket_version_sees_a_reply_committed_after_the_snapshot(db) -> None:  # noqa: ANN001
+    from app.routes.admin_customers import _last_message_id
+
+    dept_id = await _make_department()
+    async with get_sessionmaker()() as setup:
+        ticket = Ticket(department_id=dept_id, subject="Printer", status="waiting_on_us")
+        setup.add(ticket)
+        await setup.flush()
+        setup.add(TicketMessage(ticket_id=ticket.id, author_type="customer", body="first"))
+        await setup.commit()
+        ticket_id = ticket.id
+
+    async with get_sessionmaker()() as admin:
+        # The admin request's first read (its session check) fixes the snapshot.
+        assert await _last_message_id(admin, ticket_id) is not None
+        async with get_sessionmaker()() as customer:
+            reply = TicketMessage(ticket_id=ticket_id, author_type="customer", body="second")
+            customer.add(reply)
+            await customer.commit()
+            reply_id = reply.id
+        await admin.execute(select(Ticket).where(Ticket.id == ticket_id).with_for_update())
+        assert await _last_message_id(admin, ticket_id, locking=True) == reply_id
+        await admin.rollback()
