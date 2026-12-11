@@ -50,6 +50,11 @@ then on sign in at `/portal/` with both. **Reset sign-in** on the same row
 clears a contact's password and authenticator, signs them out and gives you a
 new link; **Disable** signs them out and stops them signing in.
 
+Five wrong passwords or codes in a row lock that contact's account for 15
+minutes, but only from the address that sent them, so someone who knows a
+contact's email cannot lock them out from elsewhere. Each address is also
+limited to `LOGIN_RATE_LIMIT_PER_15MIN` sign-in attempts.
+
 Tickets they open appear under **Tickets** in admin, where you reply and set
 the status. Your replies show in the portal as "The Logbook support", never
 with your admin email. The department's private notes are never sent to the

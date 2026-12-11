@@ -312,19 +312,53 @@ async def test_unknown_email_and_unfinished_account_look_like_wrong_password(  #
 
 async def test_customer_account_locks_after_failures(client) -> None:  # noqa: ANN001
     dept_id = await _make_department()
-    await _make_customer(dept_id, secret=pyotp.random_base32())
+    secret = pyotp.random_base32()
+    await _make_customer(dept_id, secret=secret)
+    attacker = {**PORTAL, "CF-Connecting-IP": "203.0.113.7"}
+    chief = {**PORTAL, "CF-Connecting-IP": "198.51.100.20"}
     for _ in range(5):
         await client.post(
             "/api/portal/login",
             json={"email": "chief@example.org", "password": "wrong password here"},
-            headers=PORTAL,
+            headers=attacker,
         )
     right = await client.post(
         "/api/portal/login",
         json={"email": "chief@example.org", "password": CUSTOMER_PASSWORD},
-        headers=PORTAL,
+        headers=attacker,
     )
     assert right.status_code == 401
+    # The lock is per account and address: the chief can still sign in from
+    # their own address, so a stranger cannot lock them out.
+    client.cookies.clear()
+    elsewhere = await client.post(
+        "/api/portal/login",
+        json={"email": "chief@example.org", "password": CUSTOMER_PASSWORD},
+        headers=chief,
+    )
+    assert elsewhere.status_code == 200
+    code = await client.post(
+        "/api/portal/mfa", json={"code": pyotp.TOTP(secret).now()}, headers=chief
+    )
+    assert code.status_code == 200
+
+
+async def test_wrong_codes_lock_the_account_from_that_address(client) -> None:  # noqa: ANN001
+    dept_id = await _make_department()
+    secret = pyotp.random_base32()
+    await _make_customer(dept_id, secret=secret)
+    login = {"email": "chief@example.org", "password": CUSTOMER_PASSWORD}
+    first = await client.post("/api/portal/login", json=login, headers=PORTAL)
+    assert first.status_code == 200
+    for _ in range(5):
+        await client.post("/api/portal/mfa", json={"code": "000000"}, headers=PORTAL)
+    # Even the right code is refused from this address now.
+    right = await client.post(
+        "/api/portal/mfa", json={"code": pyotp.TOTP(secret).now()}, headers=PORTAL
+    )
+    assert right.status_code == 401
+    again = await client.post("/api/portal/login", json=login, headers=PORTAL)
+    assert again.status_code == 401
 
 
 async def test_replayed_code_is_refused(client) -> None:  # noqa: ANN001
