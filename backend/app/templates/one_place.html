@@ -1,8 +1,27 @@
 {% extends "base.html" %}
+{% from "_visuals.html" import icon %}
 {% block title %}One place for your data · The Logbook{% endblock %}
 {% block main %}
 <div class="page"><div class="wrap">
   <h1>One place for your department's data</h1>
+  <div class="before-after">
+    <div class="card scattered">
+      <h2>Today</h2>
+      <ul class="source-list">
+        <li>{{ icon("sheet") }} Spreadsheets</li>
+        <li>{{ icon("notebook-pen") }} Binders and paper</li>
+        <li>{{ icon("message-square") }} Group texts</li>
+        <li>{{ icon("credit-card") }} A paid service or two</li>
+      </ul>
+      <p class="caption">The same member typed in four places, and the numbers never agree.</p>
+    </div>
+    <span class="ba-arrow" aria-hidden="true">&rarr;</span>
+    <div class="card together">
+      <h2>With The Logbook</h2>
+      <p class="together-logo"><img src="/static/img/logo-128.png" alt="" width="64" height="64"></p>
+      <p class="caption">Entered once, then used by training, scheduling, events and reports.</p>
+    </div>
+  </div>
   <svg class="diagram" viewBox="0 0 760 330" role="img" aria-labelledby="diagram-title diagram-desc">
     <title id="diagram-title">One record, used by every module that needs it</title>
     <desc id="diagram-desc">A training session entered once updates member training hours, compliance status and reports. A location entered once is used by events, training and meetings.</desc>

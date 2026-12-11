@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -18,7 +19,16 @@ def _help(help_dir: Path):  # noqa: ANN202
     clear_help(help_dir)
 
 
-PAGES = ["/", "/features", "/our-story", "/one-place", "/install", "/faq", "/changelog", "/pricing"]
+PAGES = [
+    "/",
+    "/features",
+    "/our-story",
+    "/one-place",
+    "/install",
+    "/faq",
+    "/changelog",
+    "/pricing",
+]
 
 
 @pytest.mark.parametrize("path", PAGES)
@@ -52,14 +62,45 @@ async def test_home_shows_synced_content(client) -> None:  # noqa: ANN001
             )
         )
         session.add(
-            Release(tag_name="v1", name="Release One", prerelease=False, html_url="", body_html="")
+            Release(
+                tag_name="v1",
+                name="Release One",
+                prerelease=False,
+                html_url="",
+                body_html="",
+            )
         )
         await session.commit()
     home = await client.get("/")
-    assert "Modular Architecture" in home.text
     assert "Event Management" in home.text
     features = await client.get("/features")
+    assert "Modular Architecture" in features.text
     assert "<p>Events</p>" in features.text
+
+
+STATIC = Path(__file__).resolve().parent.parent / "app" / "static"
+
+
+@pytest.mark.parametrize("path", ["/", "/features", "/one-place"])
+async def test_page_pictures_exist_and_are_described(client, path: str) -> None:  # noqa: ANN001
+    """Every screenshot and icon a page names is in the image folder.
+
+    Guards against a renamed file in scripts/refresh_screenshots.py leaving a
+    broken picture, and against a screenshot shipped without alt text.
+    """
+    html = (await client.get(path)).text
+    images = re.findall(r"<img\b[^>]*>", html)
+    assert images
+    for tag in images:
+        alt = re.search(r'\balt="([^"]*)"', tag)
+        assert alt is not None, tag
+        for url in re.findall(r"(/static/[^\s\"]+)", tag):
+            assert (STATIC / url.removeprefix("/static/")).is_file(), url
+        if "/img/screens/" in tag:
+            assert len(alt.group(1)) > 20, tag
+    icons = (STATIC / "img" / "icons.svg").read_text("utf-8")
+    for name in set(re.findall(r"icons\.svg#([a-z0-9-]+)", html)):
+        assert f'<symbol id="{name}"' in icons, name
 
 
 async def test_our_story_renders_local_markdown(client) -> None:  # noqa: ANN001
@@ -117,7 +158,11 @@ async def test_help_served_with_its_own_csp(client, help_dir: Path) -> None:  # 
 
 
 async def test_old_docs_addresses_redirect_to_help(client, help_dir: Path) -> None:  # noqa: ANN001
-    make_release(help_dir, SHA_A, {"index.html": "x", "docs/training/02-training/index.html": "t"})
+    make_release(
+        help_dir,
+        SHA_A,
+        {"index.html": "x", "docs/training/02-training/index.html": "t"},
+    )
     response = await client.get("/docs/training/02-training/")
     assert response.status_code == 301
     assert response.headers["location"] == "/help/docs/training/02-training/"

@@ -255,3 +255,104 @@ dl.details { display: grid; grid-template-columns: minmax(8rem, 14rem) 1fr; gap:
 dl.details dt { font-weight: 600; }
 dl.details dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .stack { margin-bottom: 1.25rem; }
+
+/* Pictures: icons, screenshots and the module tour */
+.icon { width: 1.25em; height: 1.25em; vertical-align: -0.25em; flex: none; }
+.screen { display: block; width: 100%; height: auto; }
+.frame {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--surface);
+  box-shadow: 0 12px 32px rgb(15 23 42 / 0.12);
+}
+.hero-grid { display: grid; gap: 2.5rem; align-items: center; }
+.hero-shot { position: relative; margin: 0; padding: 0 0 2.5rem; }
+.hero-shot .phone {
+  position: absolute;
+  right: -0.5rem;
+  bottom: 0;
+  width: 26%;
+  max-width: 9.5rem;
+  border: 6px solid #0f172a;
+  border-radius: 1.4rem;
+  box-shadow: 0 12px 32px rgb(15 23 42 / 0.25);
+  background: #0f172a;
+}
+@media (min-width: 60rem) {
+  .hero-grid { grid-template-columns: 5fr 6fr; }
+}
+
+.flow { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin-bottom: 0.9rem; }
+.chip, .card-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.6rem;
+  height: 2.6rem;
+  border-radius: 0.75rem;
+  background: var(--danger-bg);
+  color: var(--brand);
+  border: 1px solid var(--danger-border);
+}
+.chip .icon, .card-icon .icon { width: 1.35rem; height: 1.35rem; vertical-align: 0; }
+.brand-chip { background: var(--brand); color: #ffffff; border-color: var(--brand-dark); }
+.brand-chip img { width: 1.75rem; height: 1.75rem; }
+.flow .arrow { font-size: 1.5rem; color: var(--text-muted); padding: 0 0.2rem; }
+.card-icon { margin-bottom: 0.6rem; }
+h2 .card-icon { width: 2.2rem; height: 2.2rem; margin: 0 0.35rem 0 0; vertical-align: middle; }
+@media (prefers-color-scheme: dark) {
+  .chip, .card-icon { color: #ffffff; }
+}
+
+.tour-grid {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 1.5rem;
+  display: grid;
+  gap: 1.25rem;
+  grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
+}
+.tour-card {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.tour-card .screen { border-bottom: 1px solid var(--border); }
+.tour-card h3 { display: flex; align-items: center; gap: 0.45rem; margin: 0.9rem 1.1rem 0.3rem; font-size: 1.1rem; }
+.tour-card h3 .icon { color: var(--link); }
+.tour-card p { margin: 0 1.1rem 1.1rem; color: var(--text-2); }
+.pill-intro { color: var(--text-muted); margin-bottom: 0.25rem; }
+
+.tour-rows { display: grid; gap: 2.5rem; margin: 2rem 0 3rem; }
+.tour-row { display: grid; gap: 1.25rem; align-items: center; }
+.tour-row h2 { margin: 0 0 0.5rem; font-size: 1.5rem; }
+.tour-row p { font-size: 1.1rem; color: var(--text-2); margin: 0; max-width: 32rem; }
+@media (min-width: 52rem) {
+  .tour-row { grid-template-columns: 3fr 2fr; gap: 2.5rem; }
+  .tour-row:nth-child(even) { grid-template-columns: 2fr 3fr; }
+  .tour-row:nth-child(even) > .frame { order: 2; }
+}
+
+.split { display: grid; gap: 2rem; align-items: center; }
+@media (min-width: 52rem) { .split { grid-template-columns: 1fr 1fr; } }
+.own-server { max-width: 30rem; margin: 0 auto; }
+.diagram .glyph { color: var(--link); }
+.diagram .hub-glyph { color: #ffffff; }
+.checks-list { list-style: none; padding: 0; margin: 0 0 1rem; display: grid; gap: 0.6rem; font-size: 1.05rem; }
+.checks-list li { display: flex; gap: 0.6rem; align-items: flex-start; }
+.checks-list .icon { color: var(--success-text); margin-top: 0.2em; vertical-align: 0; }
+
+.before-after { display: grid; gap: 1rem; align-items: center; margin: 1.5rem 0; max-width: 48rem; }
+.before-after h2 { margin: 0 0 0.75rem; font-size: 1.2rem; }
+.source-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.5rem; }
+.source-list li { display: flex; gap: 0.55rem; align-items: center; }
+.source-list .icon { color: var(--text-muted); vertical-align: 0; }
+.scattered { border-style: dashed; }
+.together { border-top: 4px solid var(--brand); text-align: center; }
+.together-logo { margin: 0.5rem 0; }
+.before-after .caption { color: var(--text-muted); font-size: 0.95rem; margin: 0.75rem 0 0; }
+.ba-arrow { font-size: 2rem; color: var(--text-muted); text-align: center; }
+@media (max-width: 39.99rem) { .ba-arrow { transform: rotate(90deg); } }
+@media (min-width: 40rem) { .before-after { grid-template-columns: 1fr auto 1fr; } }
