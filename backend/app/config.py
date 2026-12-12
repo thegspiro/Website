@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import ipaddress
 import re
 from functools import lru_cache
 from urllib.parse import urlsplit
@@ -17,6 +18,16 @@ from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 MAX_URL_LENGTH = 2048
+
+
+def _is_ipv6(host: str) -> bool:
+    try:
+        ipaddress.IPv6Address(host)
+    except ValueError:
+        return False
+    return True
+
+
 # An address that is also a valid mailto: URI as written: no characters that
 # mailto: gives a meaning to (#, ?, %) or that need quoting, and a domain
 # with at least one dot.
@@ -129,7 +140,7 @@ class Settings(BaseSettings):
                 parts.port  # noqa: B018 - raises ValueError on a bad port
             except ValueError as exc:
                 raise ValueError("must be a valid https:// address") from exc
-            if not parts.hostname or "." not in parts.hostname:
+            if not parts.hostname or not ("." in parts.hostname or _is_ipv6(parts.hostname)):
                 raise ValueError("must be an https:// address with a host name")
             return value
         if not SECURITY_EMAIL_RE.fullmatch(value) or len(value) > 254:

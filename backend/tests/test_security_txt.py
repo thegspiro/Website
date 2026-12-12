@@ -16,6 +16,7 @@ URL = "/.well-known/security.txt"
         "security@example.org",
         "first.o'neil+sec@mail.example.co.uk",
         "https://example.org/security",
+        "https://[2001:db8::10]/report",
         "https://docs.google.com/forms/d/e/" + "x" * 300 + "/viewform",
         "  a@b.co  ",
         "",
