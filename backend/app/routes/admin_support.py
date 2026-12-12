@@ -213,7 +213,8 @@ async def ticket_details(
             request, session, auth, ticket, _problem(errors_by_field(exc)), status_code=422
         )
     assignee_id = int(form.assignee) if form.assignee else None
-    if assignee_id is not None:
+    if assignee_id is not None and assignee_id != ticket.assignee_id:
+        # A disabled owner can be kept, never newly chosen.
         admin = await session.get(AdminUser, assignee_id)
         if admin is None or not admin.is_active:
             return await _ticket_page(
@@ -277,8 +278,15 @@ async def log_time(
     try:
         form = TimeForm(**values)
     except ValidationError as exc:
+        # Redraw the form as sent, including an unticked Billable box.
         return await _ticket_page(
-            request, session, auth, ticket, _problem(errors_by_field(exc)), status_code=422
+            request,
+            session,
+            auth,
+            ticket,
+            _problem(errors_by_field(exc)),
+            status_code=422,
+            extra={"time_form": values},
         )
     session.add(
         TimeEntry(
@@ -516,7 +524,19 @@ async def delete_canned(
     settings: Settings = Depends(get_settings),
 ) -> Response:
     await check_csrf(request, auth[0])
-    await session.execute(delete(CannedReply).where(CannedReply.id == reply_id))
+    reply = (
+        await session.execute(
+            select(CannedReply).where(CannedReply.id == reply_id).with_for_update()
+        )
+    ).scalar_one_or_none()
+    if reply is None:
+        return RedirectResponse("/admin/canned", status_code=303)
+    values = await _form_dict(request)
+    # Only delete the reply this page showed, not one edited since.
+    await _refuse_if_stale(
+        session, values.get("version", ""), canned_version(reply), "This saved reply"
+    )
+    await session.delete(reply)
     await audit(session, request, settings, "canned_deleted", auth[1].id, f"canned:{reply_id}")
     await session.commit()
     return RedirectResponse("/admin/canned", status_code=303)
