@@ -407,3 +407,29 @@ class ResponseTarget(Base):
 
     priority: Mapped[str] = mapped_column(String(2), primary_key=True)
     hours: Mapped[int] = mapped_column(Integer)
+
+
+class EmailOutbox(Base):
+    """Emails waiting to go out, and a short record of those that went.
+
+    Rows are added in the same transaction as the change they report and
+    sent by the worker. Only notices are stored here, never ticket text."""
+
+    __tablename__ = "email_outbox"
+    __table_args__ = (Index("ix_email_outbox_due", "sent_at", "gave_up_at", "next_attempt_at"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # Set for email to a department contact; checked again before sending.
+    customer_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("customer_users.id", ondelete="CASCADE"), nullable=True
+    )
+    to_addr: Mapped[str] = mapped_column(String(254))
+    subject: Mapped[str] = mapped_column(String(200))
+    body_text: Mapped[str] = mapped_column(Text)
+    kind: Mapped[str] = mapped_column(String(32))
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    last_error: Mapped[str] = mapped_column(String(255), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    next_attempt_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    gave_up_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

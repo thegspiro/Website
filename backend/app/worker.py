@@ -1,4 +1,4 @@
-"""Background jobs: content refresh from GitHub and the /help build.
+"""Background jobs: content refresh from GitHub, the /help build and email.
 
 Run with `celery -A app.worker worker --beat --concurrency 1`. One process is
 enough for this site; --beat in the same process keeps it to one container.
@@ -16,9 +16,11 @@ from celery.signals import worker_ready
 from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+from app.admin_auth import utcnow
 from app.config import get_settings
 from app.github_sync import SyncError, record_job, sync_content
 from app.help_site import HelpBuildError, build_help, current_release
+from app.mail import mail_enabled, send_pending
 
 T = TypeVar("T")
 
@@ -35,6 +37,10 @@ celery_app.conf.update(
         "sync-content": {
             "task": "app.worker.sync_content_task",
             "schedule": _settings.content_sync_minutes * 60,
+        },
+        "send-email": {
+            "task": "app.worker.send_email_task",
+            "schedule": 60,
         },
         "build-help": {
             "task": "app.worker.build_help_task",
@@ -99,6 +105,19 @@ def build_help_task() -> None:
         asyncio.run(run_help_build())
     except (HelpBuildError, OSError):
         return
+
+
+async def run_send_email() -> tuple[int, int]:
+    async def job(session: AsyncSession) -> tuple[int, int]:
+        return await send_pending(session, _settings, utcnow())
+
+    return await _with_session(job)
+
+
+@celery_app.task(name="app.worker.send_email_task")
+def send_email_task() -> None:
+    if mail_enabled(_settings):
+        asyncio.run(run_send_email())
 
 
 @worker_ready.connect

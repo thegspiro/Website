@@ -28,6 +28,7 @@ from app.admin_auth import (
 )
 from app.config import Settings, get_settings
 from app.db import get_session
+from app.mail import outbox_status
 from app.models import (
     CONTACT_STATUSES,
     REQUEST_STATUSES,
@@ -255,6 +256,7 @@ async def dashboard(
     cpage: int = Query(default=1, ge=1, le=100000),
     auth: tuple[AdminSession, AdminUser] = Depends(require_admin),
     session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
 ) -> Response:
     admin_session, user = auth
     quote_status = _status_filter(status, REQUEST_STATUSES)
@@ -308,6 +310,7 @@ async def dashboard(
             "contact_pages": _pager(status, "cpage", cpage, len(contacts) > PAGE_SIZE, qpage=qpage),
             "new_counts": new_counts,
             "jobs": jobs,
+            "mail": await outbox_status(session, settings),
             "support": await support_overview(session, utcnow()),
             "priority_labels": PRIORITY_LABELS,
             "hours_text": hours_text,
