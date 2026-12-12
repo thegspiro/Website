@@ -55,6 +55,26 @@
   </div>
 </section>
 
+<section aria-labelledby="quotes-heading" id="quotes">
+  <h2 id="quotes-heading">Quotes</h2>
+  {% if quotes %}
+  <table class="admin-table">
+    <thead><tr><th scope="col">Quote</th><th scope="col">Status</th><th scope="col">Total</th><th scope="col">Updated (UTC)</th></tr></thead>
+    <tbody>
+    {% for q in quotes %}
+    <tr>
+      <td><a href="/admin/quotations/{{ q.id }}">#{{ q.id }} {{ q.title }}</a></td>
+      <td><span class="badge quote-{{ q.status }}">{{ quote_labels[q.status] }}</span></td>
+      <td>{{ money(q.total_cents) }}</td>
+      <td>{{ q.updated_at.strftime("%Y-%m-%d %H:%M") }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p>No quotes yet.</p>{% endif %}
+  <p><a class="button secondary" href="/admin/departments/{{ dept.id }}/quotes/new">Write a quote</a></p>
+</section>
+
 <h2>Contacts</h2>
 {% if contacts %}
 <table class="admin-table">

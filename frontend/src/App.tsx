@@ -5,6 +5,8 @@ import { DepartmentPage } from './pages/DepartmentPage';
 import { InvitePage } from './pages/InvitePage';
 import { NewTicketPage } from './pages/NewTicketPage';
 import { NotFoundPage } from './pages/NotFoundPage';
+import { QuotePage } from './pages/QuotePage';
+import { QuotesPage } from './pages/QuotesPage';
 import { SignInPage } from './pages/SignInPage';
 import { TicketPage } from './pages/TicketPage';
 import { TicketsPage } from './pages/TicketsPage';
@@ -37,6 +39,22 @@ export function App() {
           element={
             <RequireAuth>
               <TicketPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="quotes"
+          element={
+            <RequireAuth>
+              <QuotesPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="quotes/:quoteId"
+          element={
+            <RequireAuth>
+              <QuotePage />
             </RequireAuth>
           }
         />

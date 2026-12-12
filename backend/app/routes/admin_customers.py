@@ -34,11 +34,13 @@ from app.models import (
     CustomerUser,
     Department,
     HourBlock,
+    Quote,
     ResponseTarget,
     Ticket,
     TicketMessage,
 )
 from app.portal_auth import end_all_sessions
+from app.quotes import QUOTE_STATUS_LABELS, money
 from app.security import new_token, token_hash
 from app.support import (
     PRIORITY_LABELS,
@@ -300,6 +302,13 @@ async def _department_page(
         ).scalars()
     )
     bought, used = (await hours_by_department(session, [dept.id])).get(dept.id, (0, 0))
+    quotes = list(
+        (
+            await session.execute(
+                select(Quote).where(Quote.department_id == dept.id).order_by(Quote.id.desc())
+            )
+        ).scalars()
+    )
     values = dept_values or {
         "name": dept.name,
         "department_type": dept.department_type,
@@ -321,6 +330,9 @@ async def _department_page(
             "contact_errors": contact_errors or {},
             "tickets": tickets,
             "hour_blocks": blocks,
+            "quotes": quotes,
+            "quote_labels": QUOTE_STATUS_LABELS,
+            "money": money,
             "minutes_bought": bought,
             "minutes_used": used,
             "today": utcnow().date().isoformat(),
