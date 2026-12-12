@@ -377,3 +377,40 @@ async def test_reply_alerts_for_a_disabled_owner_go_to_the_inbox(  # noqa: ANN00
     async with get_sessionmaker()() as session:
         await mail.send_pending(session, mail_on, now, lambda s, row: sent.append(row.to_addr))
     assert sent == ["alerts@example.org"]
+
+
+# Website leads --------------------------------------------------------------
+
+
+@pytest.mark.integration
+async def test_new_quote_and_contact_requests_alert_the_inbox(
+    client, mail_on
+) -> None:  # noqa: ANN001
+    from tests.test_forms import VALID_CONTACT, VALID_QUOTE
+    from tests.test_forms import _token as form_token
+
+    for path, data in (("/quote", VALID_QUOTE), ("/contact", VALID_CONTACT)):
+        token = await form_token(client, path)
+        sent = await client.post(path, data={**data, "form_token": token})
+        assert sent.status_code == 303
+    quote, contact = await _outbox()
+    assert quote.to_addr == contact.to_addr == "alerts@example.org"
+    assert quote.kind == "quote_request_received"
+    assert quote.subject == f"New quote request from {VALID_QUOTE['department_name']}"
+    assert "https://site.example/admin/quotes/" in quote.body_text
+    assert contact.kind == "contact_message_received"
+    assert "https://site.example/admin/contacts/" in contact.body_text
+    # Like ticket notices, no message text is copied into the email.
+    assert VALID_QUOTE["message"] not in quote.body_text
+    assert VALID_CONTACT["message"] not in contact.body_text
+
+
+@pytest.mark.integration
+async def test_requests_are_stored_without_email_set_up(client) -> None:  # noqa: ANN001
+    from tests.test_forms import VALID_CONTACT
+    from tests.test_forms import _token as form_token
+
+    token = await form_token(client, "/contact")
+    sent = await client.post("/contact", data={**VALID_CONTACT, "form_token": token})
+    assert sent.status_code == 303
+    assert await _outbox() == []
