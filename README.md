@@ -272,8 +272,9 @@ The site is started again only when the restore worked or refused before
 changing anything; if it fails or is interrupted part-way, the site stays
 stopped so a half-restored copy is never served. Only one restore runs at a
 time, backups and restores never overlap, and backup files are readable by
-their owner only. A lock left by a backup that was stopped part-way is
-cleared by the next restore once no backup is running.
+their owner only. A lock left by a backup that was stopped part-way names
+the container that took it, and the next restore clears it once that
+container has stopped.
 
 ### Upgrading
 

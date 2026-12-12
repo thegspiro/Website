@@ -10,22 +10,25 @@
 #                                backup is older than HOURS (checked hourly)
 #   sh backup.sh --check NAME    check that backup NAME is complete and can
 #                                be restored, changing nothing
-#   sh backup.sh --restore NAME [--stale-lock]
+#   sh backup.sh --restore NAME [--stale-lock OWNER]
 #                                restore backup NAME into the database and
 #                                /attachments-rw (use scripts/restore.sh)
+#   sh backup.sh --lock-owner    print the container holding the lock, if any
 #
 # --restore exits 0 when restored, 4 when it refused before changing
 # anything (lock held, backup unusable), and anything else (3 on a failed
-# step, 1 on a signal) when data may have changed. --stale-lock says the
-# caller has stopped every backup, so a lock found is one a killed backup
-# left behind and is removed.
+# step, 1 on a signal) when data may have changed. --stale-lock OWNER says
+# the caller has seen that container OWNER, which holds the lock, is no
+# longer running; the lock is removed only if OWNER still holds it.
 #
 # Each backup is a folder named by its UTC time, e.g. 20261212T040000Z,
 # holding db.sql.gz, attachments.tgz and SHA256SUMS. Folders older than
 # BACKUP_KEEP_DAYS (default 14) are removed after a good backup.
 #
 # Backups and restores take the lock folder /backups/.lock, so they never
-# overlap; a lock older than six hours is treated as left by a crash.
+# overlap. It holds a file naming the container that took it, so a lock left
+# by a stopped container can be told from a live one; a lock older than six
+# hours is treated as left by a crash.
 set -eu
 # Backups hold every ticket and account: readable by their owner only.
 umask 077
@@ -53,26 +56,33 @@ is_name() {
     esac
 }
 
+# The container's hostname is its short id unless compose sets one.
+me=$(cat /etc/hostname 2>/dev/null || echo unknown)
+
+take_lock() {
+    mkdir "$backups/.lock" 2>/dev/null || return 1
+    trap 'rm -rf "$backups/.lock"' EXIT
+    trap 'exit 1' INT TERM
+    printf '%s\n' "$me" >"$backups/.lock/owner" || true
+}
+
 lock() {
-    if mkdir "$backups/.lock" 2>/dev/null; then
-        trap 'rmdir "$backups/.lock" 2>/dev/null || true' EXIT
-        trap 'exit 1' INT TERM
-        return 0
-    fi
+    take_lock && return 0
     if [ -n "$(find "$backups" -maxdepth 1 -name .lock -mmin +360 2>/dev/null)" ]; then
         log "removing a lock left by a run that stopped more than six hours ago"
-        rmdir "$backups/.lock" 2>/dev/null || rm -rf "$backups/.lock"
-        mkdir "$backups/.lock" 2>/dev/null || return 1
-        trap 'rmdir "$backups/.lock" 2>/dev/null || true' EXIT
-        trap 'exit 1' INT TERM
-        return 0
+        rm -rf "$backups/.lock"
+        take_lock && return 0
     fi
     return 1
 }
 
 unlock() {
-    rmdir "$backups/.lock" 2>/dev/null || true
+    rm -rf "$backups/.lock"
     trap - EXIT INT TERM
+}
+
+lock_owner() {
+    cat "$backups/.lock/owner" 2>/dev/null || true
 }
 
 writable() {
@@ -230,16 +240,18 @@ end_sign_ins() {
 
 restore() {
     name=$1
-    stale=${2:-}
+    stale=${3:-}
     if ! lock; then
-        if [ "$stale" != --stale-lock ]; then
+        # Removed only if the stopped container the caller named still holds
+        # it; if anything else took the lock since, the restore refuses.
+        if [ "${2:-}" != --stale-lock ] || [ -z "$stale" ] || [ "$(lock_owner)" != "$stale" ]; then
             log "a backup or another restore is running; try again when it finishes"
             exit 4
         fi
-        log "removing the lock left by a backup that was stopped"
+        log "removing the lock left by container $stale, which has stopped"
         rm -rf "$backups/.lock"
-        lock || {
-            log "could not take the backup lock"
+        take_lock || {
+            log "a backup took the lock; try again when it finishes"
             exit 4
         }
     fi
@@ -298,7 +310,10 @@ case ${1:-} in
         check "${2:-}"
         ;;
     --restore)
-        restore "${2:-}" "${3:-}"
+        restore "${2:-}" "${3:-}" "${4:-}"
+        ;;
+    --lock-owner)
+        lock_owner
         ;;
     *)
         log "unknown option $1"
