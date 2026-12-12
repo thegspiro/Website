@@ -144,6 +144,16 @@ within a minute. A failed send is retried with a growing delay, up to 8
 tries. The admin dashboard shows how many are waiting, any that could not be
 sent, and the last error.
 
+### Legal pages
+
+The Terms of Service and Privacy Policy are Markdown in
+`backend/content/legal/`. They are drafts for attorney review and stay
+hidden (404, no footer link) until two things are true:
+`LEGAL_PAGES_ENABLED=true`, and every fill-in field such as
+`[BUSINESS NAME]` has been replaced. **Admin > Legal pages** shows each
+page, whether it is live, and the fields still to fill in. The Support
+Services Agreement is signed per customer, so it isn't a web page.
+
 ### Our Story and "One place" pages
 
 These are Markdown files in [`backend/content/`](backend/content/). Edit them
