@@ -267,9 +267,12 @@ Restoring replaces all tables and attachments with the backup's copy, so
 anything newer is lost, and everyone signs in again. It checks the backup
 first while the site is still up, then stops the API, worker and backup
 service, restores, and starts the stack again, which re-runs migrations.
-If the restore fails after it has started changing data, the site stays
-stopped so a half-restored copy is never served. Backups and restores never
-overlap, and backup files are readable by their owner only.
+The site is started again only when the restore worked or refused before
+changing anything; if it fails or is interrupted part-way, the site stays
+stopped so a half-restored copy is never served. Only one restore runs at a
+time, backups and restores never overlap, and backup files are readable by
+their owner only. A lock left by a backup that was stopped part-way is
+cleared by the next restore once no backup is running.
 
 ### Upgrading
 
