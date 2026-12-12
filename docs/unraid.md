@@ -102,10 +102,11 @@ server.
 Backup files are readable by their owner only, since they hold every ticket
 and account. By default that owner is root, so copy them with a tool that
 runs as root, such as a User Scripts `rsync` job. To read them over an SMB
-share instead, own them as Unraid's share user:
+share instead, own the folder and every backup already in it as Unraid's
+share user:
 
 ```sh
-chown 99:100 /mnt/user/appdata/logbook-website/backups
+chown -R 99:100 /mnt/user/appdata/logbook-website/backups
 ```
 
 and set `BACKUP_UID=99` and `BACKUP_GID=100` in `.env`. Keep that share

@@ -10,8 +10,15 @@
 #                                backup is older than HOURS (checked hourly)
 #   sh backup.sh --check NAME    check that backup NAME is complete and can
 #                                be restored, changing nothing
-#   sh backup.sh --restore NAME  restore backup NAME into the database and
+#   sh backup.sh --restore NAME [--stale-lock]
+#                                restore backup NAME into the database and
 #                                /attachments-rw (use scripts/restore.sh)
+#
+# --restore exits 0 when restored, 4 when it refused before changing
+# anything (lock held, backup unusable), and anything else (3 on a failed
+# step, 1 on a signal) when data may have changed. --stale-lock says the
+# caller has stopped every backup, so a lock found is one a killed backup
+# left behind and is removed.
 #
 # Each backup is a folder named by its UTC time, e.g. 20261212T040000Z,
 # holding db.sql.gz, attachments.tgz and SHA256SUMS. Folders older than
@@ -127,10 +134,14 @@ backup_steps() {
     (cd "$work" && sha256sum -c --status SHA256SUMS) ||
         discard "the backup does not match its checksums" || return 1
     mv "$work" "$backups/$name" || discard "publishing $name failed" || return 1
-    touch "$backups/last-success" || {
+    # Replaced rather than touched, so a marker left by another owner (after
+    # BACKUP_UID changed) does not stop it being updated.
+    if ! { : >"$backups/.last-success.new" &&
+        mv -f "$backups/.last-success.new" "$backups/last-success"; }; then
+        rm -f "$backups/.last-success.new"
         log "could not record $name as the last good backup"
         return 1
-    }
+    fi
     log "finished $name ($(du -sk "$backups/$name" | cut -f1) KB)"
     prune
 }
@@ -219,20 +230,36 @@ end_sign_ins() {
 
 restore() {
     name=$1
-    check "$name" || exit 1
-    lock || {
-        log "a backup is running; try again when it finishes"
-        exit 1
-    }
+    stale=${2:-}
+    if ! lock; then
+        if [ "$stale" != --stale-lock ]; then
+            log "a backup or another restore is running; try again when it finishes"
+            exit 4
+        fi
+        log "removing the lock left by a backup that was stopped"
+        rm -rf "$backups/.lock"
+        lock || {
+            log "could not take the backup lock"
+            exit 4
+        }
+    fi
+    # Checked again under the lock: nothing can change the backup now.
+    check "$name" || exit 4
     log "restoring database from $name"
     drop_all_tables || {
         log "emptying the database failed; nothing was imported"
         exit 3
     }
-    gzip -dc "$backups/$name/db.sql.gz" | sql || {
+    # A pipe reports only mysql's status, so a corrupt dump is flagged apart.
+    gzfail=$(mktemp) || exit 3
+    rm -f "$gzfail"
+    imported=0
+    { gzip -dc "$backups/$name/db.sql.gz" || : >"$gzfail"; } | sql || imported=$?
+    if [ -e "$gzfail" ] || [ "$imported" -ne 0 ]; then
+        rm -f "$gzfail"
         log "importing the database failed; the database may be partly restored"
         exit 3
-    }
+    fi
     end_sign_ins || {
         log "ending old sign-ins failed"
         exit 3
@@ -271,7 +298,7 @@ case ${1:-} in
         check "${2:-}"
         ;;
     --restore)
-        restore "${2:-}"
+        restore "${2:-}" "${3:-}"
         ;;
     *)
         log "unknown option $1"
