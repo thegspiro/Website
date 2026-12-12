@@ -85,6 +85,21 @@ portal.
 - **Dashboard:** "Support at a glance" shows tickets waiting by priority,
   overdue and unassigned counts, and the departments with the fewest hours left.
 
+### Quotes
+
+On a department's page, choose **Write a quote**. Add up to 8 lines, each a
+service or prepaid support hours, with a quantity and a price each. Save it
+as a draft, check what the department will see, then press **Send**.
+
+- The department sees the quote under **Quotes** in the portal and accepts or
+  declines it. When email is on, their primary contact gets a link.
+- Accepting adds the hours lines to the department's support hours, and you
+  get an email.
+- A sent quote can't be changed. Withdraw it and use **Copy to a new draft**.
+- A quote past its valid-until date can no longer be accepted.
+
+Amounts are in US dollars and stored as whole cents.
+
 ### Email (Google Workspace)
 
 Email is off until `SMTP_HOST` and `MAIL_FROM` are set in `.env`. With

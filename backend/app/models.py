@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime
+from decimal import Decimal
 
 from sqlalchemy import (
     JSON,
@@ -10,6 +11,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    Numeric,
     String,
     Text,
     func,
@@ -433,3 +435,53 @@ class EmailOutbox(Base):
     next_attempt_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     sent_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     gave_up_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+QUOTE_STATUSES = ("draft", "sent", "accepted", "declined", "withdrawn")
+QUOTE_ITEM_KINDS = ("service", "hours")
+
+
+class Quote(Base):
+    """A priced quote for one department. Drafts are only seen by admins;
+    once sent it is fixed, and the department accepts or declines it in the
+    portal. Money is whole cents."""
+
+    __tablename__ = "quotes"
+    __table_args__ = (Index("ix_quotes_department", "department_id", "id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    department_id: Mapped[int] = mapped_column(ForeignKey("departments.id", ondelete="CASCADE"))
+    title: Mapped[str] = mapped_column(String(200))
+    status: Mapped[str] = mapped_column(String(16), default="draft")
+    valid_until: Mapped[date | None] = mapped_column(Date, nullable=True)
+    note: Mapped[str] = mapped_column(Text, default="")
+    total_cents: Mapped[int] = mapped_column(Integer, default=0)
+    created_by: Mapped[int | None] = mapped_column(
+        ForeignKey("admin_users.id", ondelete="SET NULL"), nullable=True
+    )
+    decided_by: Mapped[int | None] = mapped_column(
+        ForeignKey("customer_users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, server_default=func.now(), onupdate=func.now()
+    )
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class QuoteItem(Base):
+    """One line of a quote. A line of kind "hours" is prepaid support time:
+    accepting the quote adds those hours to the department's balance."""
+
+    __tablename__ = "quote_items"
+    __table_args__ = (Index("ix_quote_items_quote", "quote_id", "position"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    quote_id: Mapped[int] = mapped_column(ForeignKey("quotes.id", ondelete="CASCADE"))
+    position: Mapped[int] = mapped_column(Integer)
+    kind: Mapped[str] = mapped_column(String(16), default="service")
+    description: Mapped[str] = mapped_column(String(255))
+    quantity: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    unit_cents: Mapped[int] = mapped_column(Integer)
+    line_cents: Mapped[int] = mapped_column(Integer)

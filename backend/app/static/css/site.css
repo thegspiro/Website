@@ -330,3 +330,12 @@ dl.details dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .inline-edit { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
 .inline-edit input[type="text"] { font: inherit; padding: 0.4rem 0.6rem; border: 1px solid var(--input-border); border-radius: 6px; background: var(--input-bg); color: var(--text); min-width: 12rem; }
 .inline-edit .field-error { flex-basis: 100%; }
+.quote-items { border: 0; padding: 0; margin: 0 0 1rem; }
+.quote-items legend { font-weight: 600; margin-bottom: 0.25rem; }
+.quote-items input, .quote-items select { font: inherit; width: 100%; padding: 0.4rem 0.5rem; border: 1px solid var(--input-border); border-radius: 6px; background: var(--input-bg); color: var(--text); }
+.quote-items td:first-child { width: 50%; }
+.quote-total { font-weight: 800; font-size: 1.1rem; }
+.badge.quote-draft { background: #f1f5f9; color: #0f172a; border-color: #94a3b8; }
+.badge.quote-sent { background: #fef3c7; color: #78350f; border-color: #fcd34d; }
+.badge.quote-accepted { background: #dcfce7; color: #14532d; border-color: #86efac; }
+.badge.quote-declined, .badge.quote-withdrawn { background: #e2e8f0; color: #1e293b; border-color: #cbd5e1; }

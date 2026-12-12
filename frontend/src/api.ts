@@ -107,3 +107,33 @@ export function formatWhen(iso: string): string {
   if (Number.isNaN(when.getTime())) return '';
   return when.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 }
+
+export type QuoteStatus = 'sent' | 'accepted' | 'declined' | 'withdrawn';
+
+export interface QuoteSummary {
+  id: number;
+  title: string;
+  status: QuoteStatus;
+  total_cents: number;
+  valid_until: string | null;
+  expired: boolean;
+  sent_at: string | null;
+  decided_at: string | null;
+}
+
+export interface QuoteDetail {
+  quote: QuoteSummary & { note: string; version: string };
+  items: { description: string; kind: 'service' | 'hours'; quantity: string; unit_cents: number; line_cents: number }[];
+}
+
+export const QUOTE_STATUS_LABELS: Record<QuoteStatus, string> = {
+  sent: 'Waiting for your answer',
+  accepted: 'Accepted',
+  declined: 'Declined',
+  withdrawn: 'Withdrawn',
+};
+
+/** Whole cents as dollars: 123450 -> "$1,234.50". */
+export function money(cents: number): string {
+  return (cents / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+}

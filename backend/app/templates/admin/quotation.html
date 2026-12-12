@@ -1,0 +1,102 @@
+{% extends "admin/layout.html" %}
+{% block title %}{% if quote %}Quote #{{ quote.id }}{% else %}New quote{% endif %} · Admin · The Logbook{% endblock %}
+{% macro err(name) -%}{% if errors.get(name) %}<p class="field-error" id="{{ name }}-error">{{ errors[name] }}</p>{% endif %}{%- endmacro %}
+{% macro aria(name) -%}{% if errors.get(name) %} aria-invalid="true" aria-describedby="{{ name }}-error"{% endif %}{%- endmacro %}
+{% block admin %}
+<p><a href="/admin/departments/{{ dept.id }}#quotes">{{ dept.name }}</a></p>
+<h1>{% if quote %}Quote #{{ quote.id }}: {{ quote.title }}{% else %}New quote for {{ dept.name }}{% endif %}</h1>
+{% if quote %}
+<p class="badge-row">
+  <span class="badge quote-{{ quote.status }}">{{ status_labels[quote.status] }}</span>
+  {% if expired and quote.status == "sent" %}<span class="badge overdue">Expired {{ quote.valid_until.isoformat() }}</span>{% elif quote.valid_until %}<span class="hint">Valid until {{ quote.valid_until.isoformat() }}</span>{% endif %}
+  {% if quote.sent_at %}<span class="hint">Sent {{ quote.sent_at.strftime("%Y-%m-%d %H:%M") }} UTC</span>{% endif %}
+  {% if quote.decided_at %}<span class="hint">{{ status_labels[quote.status] }} {{ quote.decided_at.strftime("%Y-%m-%d %H:%M") }} UTC</span>{% endif %}
+</p>
+{% endif %}
+{% if problem %}<div class="notice" role="alert">{{ problem }}</div>{% endif %}
+{% if errors %}<div class="notice" role="alert">Check the boxes marked below.{% if errors.get("items") %} {{ errors["items"] }}.{% endif %}</div>{% endif %}
+
+{% if quote is none or quote.status == "draft" %}
+<form class="form quote-form" method="post" action="{% if quote %}/admin/quotations/{{ quote.id }}{% else %}/admin/departments/{{ dept.id }}/quotes{% endif %}" novalidate>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  {% if quote %}<input type="hidden" name="version" value="{{ version }}">{% endif %}
+  <div class="field{% if errors.get('title') %} has-error{% endif %}">
+    <label for="title">Title</label>
+    <input id="title" name="title" type="text" maxlength="200" required value="{{ values.get('title', '') }}"{{ aria('title') }}>
+    {{ err('title') }}
+  </div>
+  <div class="field{% if errors.get('valid_until') %} has-error{% endif %}">
+    <label for="valid_until">Valid until <span class="hint">(optional, YYYY-MM-DD)</span></label>
+    <input id="valid_until" name="valid_until" type="text" inputmode="numeric" maxlength="10" value="{{ values.get('valid_until', '') }}"{{ aria('valid_until') }}>
+    {{ err('valid_until') }}
+  </div>
+  <fieldset class="quote-items">
+    <legend>Items <span class="hint">(empty rows are skipped; "Prepaid support hours" are added to the department's hours when they accept)</span></legend>
+    <table class="admin-table">
+      <thead><tr><th scope="col">Description</th><th scope="col">Kind</th><th scope="col">Quantity</th><th scope="col">Price each ($)</th></tr></thead>
+      <tbody>
+      {% for n in rows %}{% set p = "item-" ~ n ~ "-" %}
+      <tr>
+        <td><label class="visually-hidden" for="{{ p }}description">Item {{ n + 1 }} description</label><input id="{{ p }}description" name="{{ p }}description" type="text" maxlength="255" value="{{ values.get(p ~ 'description', '') }}"{{ aria(p ~ 'description') }}>{{ err(p ~ 'description') }}</td>
+        <td><label class="visually-hidden" for="{{ p }}kind">Item {{ n + 1 }} kind</label><select id="{{ p }}kind" name="{{ p }}kind">{% for k, label in kinds.items() %}<option value="{{ k }}"{% if values.get(p ~ 'kind', 'service') == k %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>{{ err(p ~ 'kind') }}</td>
+        <td><label class="visually-hidden" for="{{ p }}quantity">Item {{ n + 1 }} quantity</label><input id="{{ p }}quantity" name="{{ p }}quantity" type="text" inputmode="decimal" maxlength="9" value="{{ values.get(p ~ 'quantity', '') }}"{{ aria(p ~ 'quantity') }}>{{ err(p ~ 'quantity') }}</td>
+        <td><label class="visually-hidden" for="{{ p }}price">Item {{ n + 1 }} price each</label><input id="{{ p }}price" name="{{ p }}price" type="text" inputmode="decimal" maxlength="14" value="{{ values.get(p ~ 'price', '') }}"{{ aria(p ~ 'price') }}>{{ err(p ~ 'price') }}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </fieldset>
+  <div class="field{% if errors.get('note') %} has-error{% endif %}">
+    <label for="note">Note to the department <span class="hint">(optional; they see this)</span></label>
+    <textarea id="note" name="note" maxlength="5000"{{ aria('note') }}>{{ values.get('note', '') }}</textarea>
+    {{ err('note') }}
+  </div>
+  <button class="button" type="submit">{% if quote %}Save draft{% else %}Create draft{% endif %}</button>
+</form>
+{% endif %}
+
+{% if quote %}
+<section class="card stack quote-summary" aria-labelledby="summary-heading">
+  <h2 id="summary-heading">{% if quote.status == "draft" %}What the department will see{% else %}What the department sees{% endif %}</h2>
+  {% if items %}
+  <table class="admin-table">
+    <thead><tr><th scope="col">Item</th><th scope="col">Quantity</th><th scope="col">Price each</th><th scope="col">Amount</th></tr></thead>
+    <tbody>
+    {% for i in items %}
+    <tr><td>{{ i.description }}{% if i.kind == "hours" %} <span class="badge due">Support hours</span>{% endif %}</td><td>{{ i.quantity.normalize() }}</td><td>{{ money(i.unit_cents) }}</td><td>{{ money(i.line_cents) }}</td></tr>
+    {% endfor %}
+    </tbody>
+    <tfoot><tr><th scope="row" colspan="3">Total</th><td class="quote-total">{{ money(quote.total_cents) }}</td></tr></tfoot>
+  </table>
+  {% if hours_minutes %}<p class="hint">Accepting adds {{ hours_text(hours_minutes) }} to {{ dept.name }}'s support hours.</p>{% endif %}
+  {% else %}<p>No items yet.</p>{% endif %}
+  {% if quote.note %}<p class="message-body">{{ quote.note }}</p>{% endif %}
+
+  <div class="badge-row">
+    {% if quote.status == "draft" %}
+    <form class="inline-form" method="post" action="/admin/quotations/{{ quote.id }}/send">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="version" value="{{ version }}">
+      <button class="button" type="submit">Send to {{ dept.name }}</button>
+    </form>
+    <form class="inline-form" method="post" action="/admin/quotations/{{ quote.id }}/delete">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button class="button secondary" type="submit">Delete draft</button>
+    </form>
+    {% endif %}
+    {% if quote.status == "sent" %}
+    <form class="inline-form" method="post" action="/admin/quotations/{{ quote.id }}/withdraw">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="version" value="{{ version }}">
+      <button class="button secondary" type="submit">Withdraw</button>
+    </form>
+    {% endif %}
+    <form class="inline-form" method="post" action="/admin/quotations/{{ quote.id }}/copy">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button class="button secondary" type="submit">Copy to a new draft</button>
+    </form>
+  </div>
+  {% if quote.status == "draft" %}<p class="hint">Once sent, a quote can't be changed. To revise one, withdraw it and copy it to a new draft.</p>{% endif %}
+</section>
+{% endif %}
+{% endblock %}
