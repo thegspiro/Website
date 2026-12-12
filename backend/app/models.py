@@ -24,6 +24,11 @@ CONTACT_STATUSES = ("new", "replied", "closed")
 DEPARTMENT_TYPES = ("volunteer", "combination", "career", "other")
 HOSTING_CHOICES = ("not_installed", "unraid", "docker", "cloud", "other", "unsure")
 SERVICE_CHOICES = ("install", "hourly", "block", "retainer", "annual", "other")
+# Ticket statuses, in the order a ticket usually moves through them.
+TICKET_STATUSES = ("new", "waiting_on_us", "waiting_on_customer", "resolved", "closed")
+# Statuses a customer reply moves back to "waiting_on_us"; a closed ticket
+# takes no more replies.
+TICKET_REOPENABLE = ("new", "waiting_on_us", "waiting_on_customer", "resolved")
 
 
 class Base(DeclarativeBase):
@@ -158,4 +163,132 @@ class AdminAuditLog(Base):
     action: Mapped[str] = mapped_column(String(64))
     target: Mapped[str] = mapped_column(String(128), default="")
     ip_hash: Mapped[str] = mapped_column(String(64), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class Department(Base):
+    """A customer: one fire or EMS department."""
+
+    __tablename__ = "departments"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+    department_type: Mapped[str] = mapped_column(String(32))
+    location: Mapped[str] = mapped_column(String(200), default="")
+    hosting: Mapped[str] = mapped_column(String(32))
+    # Seen by admins only, never returned by the portal API.
+    admin_notes: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, server_default=func.now(), onupdate=func.now()
+    )
+
+
+class CustomerUser(Base):
+    """A department contact who can sign in to the portal.
+
+    Accounts are made by an admin and finished by the contact through a
+    one-time invite link, where they choose a password and enrol an
+    authenticator. Until then password_hash is NULL and sign-in is refused.
+    """
+
+    __tablename__ = "customer_users"
+    __table_args__ = (Index("ix_customer_users_department", "department_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    department_id: Mapped[int] = mapped_column(ForeignKey("departments.id", ondelete="CASCADE"))
+    name: Mapped[str] = mapped_column(String(200))
+    email: Mapped[str] = mapped_column(String(254), unique=True)
+    role: Mapped[str] = mapped_column(String(200), default="")
+    phone: Mapped[str] = mapped_column(String(40), default="")
+    is_primary: Mapped[bool] = mapped_column(Boolean, default=False)
+    password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    totp_secret_enc: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    totp_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    totp_last_step: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    failed_logins: Mapped[int] = mapped_column(Integer, default=0)
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class CustomerInvite(Base):
+    __tablename__ = "customer_invites"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # SHA-256 of the link's token; the token itself is shown once and not kept.
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("customer_users.id", ondelete="CASCADE"))
+    created_by: Mapped[int | None] = mapped_column(
+        ForeignKey("admin_users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # The authenticator secret offered while the invite is being finished
+    # (AES-GCM, like admin secrets). It moves to the contact's account only
+    # when they confirm a code from it.
+    totp_secret_enc: Mapped[str | None] = mapped_column(String(255), nullable=True)
+
+
+class CustomerSession(Base):
+    __tablename__ = "customer_sessions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("customer_users.id", ondelete="CASCADE"))
+    # "password" = password accepted, waiting for TOTP; "full" = signed in.
+    stage: Mapped[str] = mapped_column(String(16))
+    csrf_token: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class CustomerAuditLog(Base):
+    __tablename__ = "customer_audit_log"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("customer_users.id", ondelete="SET NULL"), nullable=True
+    )
+    action: Mapped[str] = mapped_column(String(64))
+    target: Mapped[str] = mapped_column(String(128), default="")
+    ip_hash: Mapped[str] = mapped_column(String(64), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class Ticket(Base):
+    __tablename__ = "tickets"
+    __table_args__ = (
+        Index("ix_tickets_department_activity", "department_id", "last_activity_at"),
+        Index("ix_tickets_status_activity", "status", "last_activity_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    department_id: Mapped[int] = mapped_column(ForeignKey("departments.id", ondelete="CASCADE"))
+    opened_by: Mapped[int | None] = mapped_column(
+        ForeignKey("customer_users.id", ondelete="SET NULL"), nullable=True
+    )
+    subject: Mapped[str] = mapped_column(String(200))
+    status: Mapped[str] = mapped_column(String(24), default="new")
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    last_activity_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class TicketMessage(Base):
+    __tablename__ = "ticket_messages"
+    __table_args__ = (Index("ix_ticket_messages_ticket", "ticket_id", "id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    ticket_id: Mapped[int] = mapped_column(ForeignKey("tickets.id", ondelete="CASCADE"))
+    # "customer" or "admin"; the matching id column says who.
+    author_type: Mapped[str] = mapped_column(String(16))
+    customer_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("customer_users.id", ondelete="SET NULL"), nullable=True
+    )
+    admin_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("admin_users.id", ondelete="SET NULL"), nullable=True
+    )
+    body: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())

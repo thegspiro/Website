@@ -1,0 +1,13 @@
+# The build context is the repository root (see backend/Dockerfile).
+.git
+.github
+.env
+**/.venv
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+backend/tests
+frontend/node_modules
+frontend/dist
+frontend/*.tsbuildinfo
+scripts

@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings, get_settings
 from app.db import get_session
-from app.models import AdminAuditLog, AdminSession, AdminUser
+from app.models import AdminAuditLog, AdminSession, AdminUser, CustomerUser
 from app.security import client_ip, decrypt_secret, ip_hash, new_token, token_hash
 
 MAX_FAILED_LOGINS = 5
@@ -102,20 +102,23 @@ async def end_sessions(session: AsyncSession, request: Request, settings: Settin
     await session.execute(delete(AdminSession).where(AdminSession.expires_at <= utcnow()))
 
 
-def is_locked(user: AdminUser) -> bool:
+# Shared by admin and customer accounts, which carry the same lockout and
+# TOTP columns.
+Account = AdminUser | CustomerUser
+
+
+def is_locked(user: Account) -> bool:
     return bool(user.locked_until and user.locked_until > utcnow())
 
 
-def register_failure(user: AdminUser) -> None:
+def register_failure(user: Account) -> None:
     user.failed_logins = (user.failed_logins or 0) + 1
     if user.failed_logins >= MAX_FAILED_LOGINS:
         user.locked_until = utcnow() + timedelta(minutes=LOCKOUT_MINUTES)
         user.failed_logins = 0
 
 
-def verify_totp(
-    settings: Settings, user: AdminUser, code: str, now: datetime | None = None
-) -> bool:
+def verify_totp(settings: Settings, user: Account, code: str, now: datetime | None = None) -> bool:
     """Accept the current code or one step either side, never the same step twice."""
     if not user.totp_enabled or not user.totp_secret_enc:
         return False

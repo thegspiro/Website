@@ -1,0 +1,35 @@
+{% extends "admin/layout.html" %}
+{% block title %}Tickets · Admin · The Logbook{% endblock %}
+{% block admin %}
+<h1>Tickets</h1>
+<form method="get" action="/admin/tickets" class="field">
+  <label for="status">Show status</label>
+  <select id="status" name="status">
+    <option value="">All</option>
+    {% for s in statuses %}<option value="{{ s }}"{% if s == status %} selected{% endif %}>{{ ticket_labels[s] }}</option>{% endfor %}
+  </select>
+  <button class="button secondary" type="submit">Filter</button>
+</form>
+{% if rows %}
+<table class="admin-table">
+  <thead><tr><th scope="col">Last activity (UTC)</th><th scope="col">Department</th><th scope="col">Subject</th><th scope="col">Status</th></tr></thead>
+  <tbody>
+  {% for t, dept_name in rows %}
+  <tr>
+    <td>{{ t.last_activity_at.strftime("%Y-%m-%d %H:%M") }}</td>
+    <td><a href="/admin/departments/{{ t.department_id }}">{{ dept_name }}</a></td>
+    <td><a href="/admin/tickets/{{ t.id }}">{{ t.subject }}</a></td>
+    <td class="status status-{{ t.status }}">{{ ticket_labels[t.status] }}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}<p>None.</p>{% endif %}
+{% if prev or next %}
+<nav aria-label="Pages of tickets"><p>
+  {% if prev %}<a href="{{ prev }}">Newer tickets</a>{% endif %}
+  {% if prev and next %} · {% endif %}
+  {% if next %}<a href="{{ next }}">Older tickets</a>{% endif %}
+</p></nav>
+{% endif %}
+{% endblock %}

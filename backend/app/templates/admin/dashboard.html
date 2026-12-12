@@ -11,7 +11,7 @@
 {% endif %}
 {%- endmacro %}
 <h1>Requests</h1>
-<p>{{ new_counts.quotes }} new quote request{{ "s" if new_counts.quotes != 1 }} · {{ new_counts.contacts }} new message{{ "s" if new_counts.contacts != 1 }}</p>
+<p>{{ new_counts.quotes }} new quote request{{ "s" if new_counts.quotes != 1 }} · {{ new_counts.contacts }} new message{{ "s" if new_counts.contacts != 1 }} · <a href="/admin/tickets">{{ new_counts.tickets }} ticket{{ "s" if new_counts.tickets != 1 }} waiting on you</a></p>
 <form method="get" action="/admin" class="field">
   <label for="status">Show status</label>
   <select id="status" name="status">

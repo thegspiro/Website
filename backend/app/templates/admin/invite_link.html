@@ -1,0 +1,12 @@
+{% extends "admin/layout.html" %}
+{% block title %}Invite link · Admin · The Logbook{% endblock %}
+{% block admin %}
+<h1>Invite link for {{ contact.name }}</h1>
+{% if was_set_up %}<div class="notice" role="status">{{ contact.name }}'s password and authenticator were cleared and they were signed out. They need this link to sign in again.</div>{% endif %}
+<p>Send this link to <a href="mailto:{{ contact.email }}">{{ contact.email }}</a>. It works once, until {{ expires_at.strftime("%Y-%m-%d %H:%M") }} UTC. This page is the only time it is shown; making another link cancels this one.</p>
+<div class="field">
+  <label for="invite-link">Invite link</label>
+  <input id="invite-link" type="text" readonly value="{{ link }}" class="copy-field">
+</div>
+<p><a href="/admin/departments/{{ contact.department_id }}">Back to the department</a></p>
+{% endblock %}

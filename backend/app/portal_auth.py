@@ -1,0 +1,196 @@
+"""Customer portal sign-in: sessions, CSRF and request checks for the JSON API.
+
+Accounts are created by an admin. The contact finishes theirs through a
+one-time invite link, choosing a password and enrolling an authenticator, so
+every portal sign-in needs both. The flow mirrors the admin one: a short
+"password" stage session, then a new "full" session after the TOTP code.
+
+The portal is a same-origin single-page app. Every API call must carry
+`X-Requested-With: logbook-portal`, a header a cross-site form cannot send
+and a cross-site script cannot send without a CORS preflight this app never
+approves. Calls that change anything once signed in must also echo the
+session's CSRF token in `X-CSRF-Token`.
+"""
+
+from __future__ import annotations
+
+import hmac
+from datetime import timedelta
+from urllib.parse import urlsplit
+
+from fastapi import Depends, HTTPException, Request, Response
+from sqlalchemy import delete, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.admin_auth import utcnow
+from app.config import Settings, get_settings
+from app.db import get_session
+from app.models import CustomerAuditLog, CustomerSession, CustomerUser, Department
+from app.security import client_ip, ip_hash, new_token, token_hash
+
+PORTAL_HEADER = "logbook-portal"
+PASSWORD_STAGE_MINUTES = 10
+
+
+def cookie_name(settings: Settings) -> str:
+    return "__Host-lb_portal" if settings.cookie_secure else "lb_portal"
+
+
+def set_session_cookie(response: Response, settings: Settings, token: str, max_age: int) -> None:
+    response.set_cookie(
+        cookie_name(settings),
+        token,
+        max_age=max_age,
+        httponly=True,
+        secure=settings.cookie_secure,
+        samesite="strict",
+        path="/",
+    )
+
+
+def clear_session_cookie(response: Response, settings: Settings) -> None:
+    response.delete_cookie(
+        cookie_name(settings),
+        path="/",
+        secure=settings.cookie_secure,
+        httponly=True,
+        samesite="strict",
+    )
+
+
+async def audit(
+    session: AsyncSession,
+    request: Request,
+    settings: Settings,
+    action: str,
+    user_id: int | None,
+    target: str = "",
+) -> None:
+    session.add(
+        CustomerAuditLog(
+            user_id=user_id,
+            action=action,
+            target=target[:128],
+            ip_hash=ip_hash(client_ip(request, settings), settings),
+        )
+    )
+
+
+DEFAULT_PORTS = {"http": 80, "https": 443}
+
+
+def _origin(url: str) -> tuple[str, str, int] | None:
+    """Scheme, host and effective port, the way browsers compare origins.
+
+    Browsers leave a default port out of the Origin header, so
+    https://example.org:443 and https://example.org are the same origin.
+    """
+    try:
+        parts = urlsplit(url)
+        port = parts.port
+    except ValueError:
+        return None
+    scheme = parts.scheme.lower()
+    if scheme not in DEFAULT_PORTS or not parts.hostname:
+        return None
+    return scheme, parts.hostname.lower(), port or DEFAULT_PORTS[scheme]
+
+
+async def portal_request(request: Request, settings: Settings = Depends(get_settings)) -> None:
+    """Refuse API calls that did not come from the portal app on this site."""
+    if request.headers.get("x-requested-with") != PORTAL_HEADER:
+        raise HTTPException(status_code=403, detail="Request not allowed")
+    origin = request.headers.get("origin")
+    if origin is not None and (
+        _origin(origin) is None or _origin(origin) != _origin(settings.public_base_url)
+    ):
+        raise HTTPException(status_code=403, detail="Request not allowed")
+    if request.method not in ("GET", "HEAD"):
+        content_type = request.headers.get("content-type", "")
+        if content_type.split(";")[0].strip().lower() != "application/json":
+            raise HTTPException(status_code=415, detail="Send JSON")
+
+
+async def start_session(
+    session: AsyncSession, user: CustomerUser, stage: str, lifetime: timedelta
+) -> tuple[str, CustomerSession]:
+    token = new_token()
+    record = CustomerSession(
+        token_hash=token_hash(token),
+        user_id=user.id,
+        stage=stage,
+        csrf_token=new_token(),
+        expires_at=utcnow() + lifetime,
+    )
+    session.add(record)
+    return token, record
+
+
+async def load_session(
+    session: AsyncSession, request: Request, settings: Settings, stage: str
+) -> tuple[CustomerSession, CustomerUser] | None:
+    token = request.cookies.get(cookie_name(settings))
+    if not token or len(token) > 128:
+        return None
+    row = (
+        await session.execute(
+            select(CustomerSession, CustomerUser)
+            .join(CustomerUser, CustomerUser.id == CustomerSession.user_id)
+            .where(CustomerSession.token_hash == token_hash(token))
+        )
+    ).first()
+    if row is None:
+        return None
+    customer_session, user = row
+    if (
+        customer_session.stage != stage
+        or customer_session.expires_at <= utcnow()
+        or not user.is_active
+        or not user.totp_enabled
+    ):
+        return None
+    return customer_session, user
+
+
+async def end_current_session(session: AsyncSession, request: Request, settings: Settings) -> None:
+    token = request.cookies.get(cookie_name(settings))
+    if token:
+        await session.execute(
+            delete(CustomerSession).where(CustomerSession.token_hash == token_hash(token))
+        )
+    await session.execute(delete(CustomerSession).where(CustomerSession.expires_at <= utcnow()))
+
+
+async def end_all_sessions(session: AsyncSession, user_id: int) -> None:
+    await session.execute(delete(CustomerSession).where(CustomerSession.user_id == user_id))
+
+
+class Customer:
+    """The signed-in contact, their session and their department."""
+
+    def __init__(
+        self, customer_session: CustomerSession, user: CustomerUser, department: Department
+    ) -> None:
+        self.session = customer_session
+        self.user = user
+        self.department = department
+
+
+async def require_customer(
+    request: Request,
+    _: None = Depends(portal_request),
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> Customer:
+    loaded = await load_session(session, request, settings, "full")
+    if loaded is None:
+        raise HTTPException(status_code=401, detail="Sign in to continue")
+    customer_session, user = loaded
+    department = await session.get(Department, user.department_id)
+    if department is None:
+        raise HTTPException(status_code=401, detail="Sign in to continue")
+    if request.method not in ("GET", "HEAD"):
+        supplied = request.headers.get("x-csrf-token", "")
+        if not supplied or not hmac.compare_digest(supplied, customer_session.csrf_token):
+            raise HTTPException(status_code=403, detail="Reload the page and try again")
+    return Customer(customer_session, user, department)

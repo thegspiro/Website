@@ -4,7 +4,9 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
-from fastapi.responses import PlainTextResponse, RedirectResponse, Response
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from loguru import logger
 from sqlalchemy import text
@@ -15,7 +17,7 @@ from app.config import get_settings
 from app.db import dispose_engine, get_sessionmaker
 from app.help_site import current_release, resolve_file
 from app.ratelimit import close_redis, get_redis
-from app.routes import admin, help, public
+from app.routes import admin, admin_customers, help, portal_api, portal_app, public
 from app.web import APP_DIR, render
 
 # Turnstile's widget is the only third-party script, and only the two form
@@ -43,7 +45,13 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 def _site_paths() -> set[str]:
     """Fixed (parameter-free) page addresses served by this app's routers."""
     paths: set[str] = set()
-    for router in (public.router, help.router, admin.router):
+    for router in (
+        public.router,
+        help.router,
+        admin.router,
+        admin_customers.router,
+        portal_app.router,
+    ):
         for route in router.routes:
             path = getattr(route, "path", "")
             if path and "{" not in path:
@@ -83,6 +91,9 @@ def create_app() -> FastAPI:
     app.include_router(public.router)
     app.include_router(help.router)
     app.include_router(admin.router)
+    app.include_router(admin_customers.router)
+    app.include_router(portal_api.router)
+    app.include_router(portal_app.router)
 
     @app.get("/healthz", include_in_schema=False)
     async def healthz() -> PlainTextResponse:
@@ -103,8 +114,28 @@ def create_app() -> FastAPI:
     async def not_signed_in(request: Request, _: NotSignedIn) -> Response:
         return RedirectResponse("/admin/login", status_code=303)
 
+    def is_api(request: Request) -> bool:
+        return request.url.path.startswith("/api/")
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(request: Request, exc: RequestValidationError) -> Response:
+        if not is_api(request):
+            return await request_validation_exception_handler(request, exc)
+        # Field names and messages only: the default handler echoes the
+        # submitted values back, which would include passwords.
+        problems = [
+            {"field": ".".join(str(p) for p in err.get("loc", ())[1:]), "message": err.get("msg")}
+            for err in exc.errors()
+        ]
+        return JSONResponse({"detail": "Check the highlighted fields", "problems": problems}, 422)
+
     @app.exception_handler(StarletteHTTPException)
     async def http_error(request: Request, exc: StarletteHTTPException) -> Response:
+        if is_api(request):
+            detail = exc.detail if isinstance(exc.detail, str) else "Request failed"
+            return JSONResponse(
+                {"detail": detail}, exc.status_code, headers=getattr(exc, "headers", None)
+            )
         if exc.status_code == 404 and request.method in ("GET", "HEAD"):
             redirect = old_address_redirect(request.url.path)
             if redirect:
@@ -122,6 +153,8 @@ def create_app() -> FastAPI:
     @app.exception_handler(Exception)
     async def server_error(request: Request, exc: Exception) -> Response:
         logger.exception("unhandled error on {}", request.url.path)
+        if is_api(request):
+            return JSONResponse({"detail": "Something went wrong on our side."}, 500)
         return render(
             request,
             "error.html",
@@ -139,7 +172,7 @@ def create_app() -> FastAPI:
         """
         if len(path) > 1 and path.endswith("/") and path.rstrip("/") in _site_paths():
             return path.rstrip("/")
-        if path.startswith(("/help", "/admin", "/static")):
+        if path.startswith(("/help", "/admin", "/static", "/portal", "/api")):
             return None
         release = current_release(settings)
         if release is None:
