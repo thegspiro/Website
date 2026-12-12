@@ -20,15 +20,21 @@ CONTENT_DIR = APP_DIR.parent / "content"
 
 templates = Jinja2Templates(directory=str(APP_DIR / "templates"))
 
-NAV = (
+# The main menu. Product pages sit under one "Product" menu so the header
+# stays short; the rest are top-level links. NAV lists both, in menu order.
+NAV_PRODUCT = (
     ("/features", "Features"),
     ("/one-place", "One place for your data"),
     ("/compare", "Compare"),
     ("/our-story", "Our story"),
+)
+NAV_MAIN = (
+    ("/install", "Install"),
     ("/pricing", "Support & pricing"),
     ("/help/", "Help"),
     ("/contact", "Contact"),
 )
+NAV = NAV_PRODUCT + NAV_MAIN
 
 
 def trusted_html(html: str) -> Markup:
@@ -49,6 +55,8 @@ def render(
     settings = get_settings()
     ctx: dict[str, Any] = {
         "nav": NAV,
+        "nav_product": NAV_PRODUCT,
+        "nav_main": NAV_MAIN,
         "path": request.url.path,
         "year": datetime.now(UTC).year,
         "public_base_url": settings.public_base_url,

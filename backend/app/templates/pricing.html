@@ -1,54 +1,83 @@
 {% extends "base.html" %}
+{% from "_visuals.html" import icon %}
 {% block title %}Support and pricing · The Logbook{% endblock %}
 {% block main %}
-<div class="page"><div class="wrap">
-  <h1>Support and pricing</h1>
-  <p class="lead">The Logbook is free to download and run. If your department wants a person to help, every engagement is quoted for your department's size, setup and needs, so a small volunteer company is not priced like a county agency.</p>
-  <div class="grid">
-    <div class="card tier">
-      <h2>Community</h2>
-      <p class="price-note">Free</p>
-      <ul>
-        <li>Install and admin guides in <a href="/help/">Help</a></li>
-        <li>Questions and bug reports on <a href="https://github.com/{{ source_repo }}/issues">GitHub</a></li>
-        <li>Answered as time allows</li>
-      </ul>
-    </div>
-    <div class="card tier">
-      <h2>Install help</h2>
-      <p class="price-note">One-time, quoted</p>
-      <ul>
-        <li>Remote install on Unraid, Docker or a cloud server</li>
-        <li>Secure access set up, such as a Cloudflare Tunnel</li>
-        <li>A walkthrough for your first administrator</li>
-      </ul>
-    </div>
-    <div class="card tier">
-      <h2>Hourly sessions and blocks</h2>
-      <p class="price-note">By the hour, quoted</p>
-      <ul>
-        <li>Screen-share sessions for setup, data moves or training</li>
-        <li>Prepaid blocks of hours to use through the year</li>
-      </ul>
-    </div>
-    <div class="card tier">
-      <h2>Monthly or annual support</h2>
-      <p class="price-note">Ongoing, quoted</p>
-      <ul>
-        <li>Email support with a set response time</li>
-        <li>Upgrade help as new versions ship</li>
-        <li>A set number of hours each month</li>
-      </ul>
-    </div>
+<section class="page-hero">
+  <div class="wrap">
+    <h1>Free to run. Help when you want it.</h1>
+    <p class="lead">The Logbook is free to download and run. If your department wants a person to help, every engagement is quoted for your department's size, setup and needs, so a small volunteer company is not priced like a county agency.</p>
   </div>
+</section>
+<div class="wrap">
+  <ul class="tiers">
+    <li class="tier">
+      <span class="tier-icon">{{ icon("users") }}</span>
+      <h2>Community</h2>
+      <p class="tier-price">Free</p>
+      <ul class="tier-list">
+        <li>{{ icon("check") }} <span>Install and admin guides in <a href="/help/">Help</a></span></li>
+        <li>{{ icon("check") }} <span>Questions and bug reports on <a href="https://github.com/{{ source_repo }}/issues">GitHub</a></span></li>
+        <li>{{ icon("check") }} <span>Answered as time allows</span></li>
+      </ul>
+      <a class="button secondary block" href="/help/">Read the guides</a>
+    </li>
+    <li class="tier">
+      <span class="tier-icon">{{ icon("server") }}</span>
+      <h2>Install help</h2>
+      <p class="tier-price">One-time, quoted</p>
+      <ul class="tier-list">
+        <li>{{ icon("check") }} <span>Remote install on Unraid, Docker or a cloud server</span></li>
+        <li>{{ icon("check") }} <span>Secure access set up, such as a Cloudflare Tunnel</span></li>
+        <li>{{ icon("check") }} <span>A walkthrough for your first administrator</span></li>
+      </ul>
+      <a class="button block" href="/quote">Get a quote</a>
+    </li>
+    <li class="tier">
+      <span class="tier-icon">{{ icon("clock") }}</span>
+      <h2>Hourly sessions and blocks</h2>
+      <p class="tier-price">By the hour, quoted</p>
+      <ul class="tier-list">
+        <li>{{ icon("check") }} <span>Screen-share sessions for setup, data moves or training</span></li>
+        <li>{{ icon("check") }} <span>Prepaid blocks of hours to use through the year</span></li>
+      </ul>
+      <a class="button block" href="/quote">Get a quote</a>
+    </li>
+    <li class="tier tier-dark">
+      <span class="tier-icon">{{ icon("headset") }}</span>
+      <h2>Monthly or annual support</h2>
+      <p class="tier-price">Ongoing, quoted</p>
+      <ul class="tier-list">
+        <li>{{ icon("check") }} <span>Email support with a set response time</span></li>
+        <li>{{ icon("check") }} <span>Upgrade help as new versions ship</span></li>
+        <li>{{ icon("check") }} <span>A set number of hours each month</span></li>
+      </ul>
+      <a class="button block" href="/quote">Get a quote</a>
+    </li>
+  </ul>
+
   <section class="section">
-    <h2>How a quote works</h2>
-    <ol>
-      <li>Tell us about your department and what you need on the <a href="/quote">quote form</a>.</li>
-      <li>We reply by email with any questions, then a written quote.</li>
-      <li>Nothing is billed until you accept the quote.</li>
+    <h2 class="section-title centered">How a quote works</h2>
+    <ol class="steps">
+      <li>
+        <span class="step-icon">{{ icon("file-text") }}</span>
+        <p class="eyebrow">Step 1</p>
+        <h3>Tell us what you need</h3>
+        <p>Describe your department and what you need on the <a href="/quote">quote form</a>.</p>
+      </li>
+      <li>
+        <span class="step-icon">{{ icon("mail") }}</span>
+        <p class="eyebrow">Step 2</p>
+        <h3>Get a written quote</h3>
+        <p>We reply by email with any questions, then a written quote.</p>
+      </li>
+      <li>
+        <span class="step-icon">{{ icon("check") }}</span>
+        <p class="eyebrow">Step 3</p>
+        <h3>Accept, then we start</h3>
+        <p>Nothing is billed until you accept the quote.</p>
+      </li>
     </ol>
-    <p><a class="button" href="/quote">Request a quote</a> <a class="button secondary" href="/support-policy">How support works</a></p>
+    <p class="actions centered"><a class="button large" href="/quote">Request a quote</a> <a class="button secondary large" href="/support-policy">How support works</a></p>
   </section>
-</div></div>
+</div>
 {% endblock %}

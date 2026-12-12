@@ -11,6 +11,8 @@
   {% block head %}{% endblock %}
 </head>
 <body>
+  {%- macro current(href) -%}{% if path == href or (href != '/' and path.startswith(href)) %} aria-current="page"{% endif %}{%- endmacro %}
+  {%- set in_product = namespace(on=False) %}{% for href, label in nav_product %}{% if path == href or path.startswith(href) %}{% set in_product.on = True %}{% endif %}{% endfor %}
   <a class="skip-link" href="#main">Skip to content</a>
   <header class="site-header">
     <div class="wrap">
@@ -18,31 +20,75 @@
         <img src="/static/img/logo-128.png" alt="" width="40" height="40">
         <span>The Logbook</span>
       </a>
-      <nav class="site-nav" aria-label="Main">
+      {# Wide screens: one row of links, with the product pages under a
+         "Product" menu. Phones: everything in one "Menu" panel. Both open
+         with <details>, so the menus work without any script. #}
+      <nav class="site-nav nav-wide" aria-label="Main">
         <ul>
-          {% for href, label in nav %}
-          <li><a href="{{ href }}"{% if path == href or (href != '/' and path.startswith(href)) %} aria-current="page"{% endif %}>{{ label }}</a></li>
-          {% endfor %}
+          <li>
+            <details class="nav-group">
+              <summary{% if in_product.on %} class="is-current"{% endif %}>Product <svg class="icon" aria-hidden="true" focusable="false"><use href="/static/img/icons.svg#chevron-down"></use></svg></summary>
+              <ul class="nav-panel">
+                {% for href, label in nav_product %}<li><a href="{{ href }}"{{ current(href) }}>{{ label }}</a></li>{% endfor %}
+              </ul>
+            </details>
+          </li>
+          {% for href, label in nav_main %}<li><a href="{{ href }}"{{ current(href) }}>{{ label }}</a></li>{% endfor %}
           <li><a class="button" href="/quote">Request a quote</a></li>
         </ul>
       </nav>
+      <details class="nav-phone">
+        <summary aria-label="Menu"><svg class="icon icon-open" aria-hidden="true" focusable="false"><use href="/static/img/icons.svg#menu"></use></svg><svg class="icon icon-close" aria-hidden="true" focusable="false"><use href="/static/img/icons.svg#x"></use></svg></summary>
+        <nav class="nav-phone-panel" aria-label="Main">
+          <p class="nav-heading">Product</p>
+          <ul>
+            {% for href, label in nav_product %}<li><a href="{{ href }}"{{ current(href) }}>{{ label }}</a></li>{% endfor %}
+          </ul>
+          <p class="nav-heading">Get started</p>
+          <ul>
+            {% for href, label in nav_main %}<li><a href="{{ href }}"{{ current(href) }}>{{ label }}</a></li>{% endfor %}
+          </ul>
+          <p><a class="button block" href="/quote">Request a quote</a></p>
+          <p><a class="button secondary block" href="/portal/">Customer sign-in</a></p>
+        </nav>
+      </details>
     </div>
   </header>
   <main id="main">
     {% block main %}{% endblock %}
   </main>
   <footer class="site-footer">
-    <div class="wrap">
-      <p>The Logbook is free, open-source software under the MIT License.</p>
-      <ul>
-        <li><a href="https://github.com/{{ source_repo }}">Source code on GitHub</a></li>
-        <li><a href="/install">Install</a></li>
-        <li><a href="/faq">FAQ</a></li>
-        <li><a href="/support-policy">How support works</a></li>
-        <li><a href="/changelog">What's new</a></li>
-        <li><a href="/contact">Contact</a></li>
-        {% for href, title in legal_links %}<li><a href="{{ href }}">{{ title }}</a></li>{% endfor %}
-      </ul>
+    <div class="wrap footer-grid">
+      <div class="footer-about">
+        <p class="brand"><img src="/static/img/logo-128.png" alt="" width="28" height="28"> <span>The Logbook</span></p>
+        <p>Free, open-source records for fire and EMS departments, under the MIT License.</p>
+      </div>
+      <nav aria-label="Product">
+        <h2>Product</h2>
+        <ul>
+          {% for href, label in nav_product %}<li><a href="{{ href }}">{{ label }}</a></li>{% endfor %}
+          <li><a href="/changelog">What's new</a></li>
+        </ul>
+      </nav>
+      <nav aria-label="Get started">
+        <h2>Get started</h2>
+        <ul>
+          <li><a href="/install">Install</a></li>
+          <li><a href="/help/">Help</a></li>
+          <li><a href="/faq">FAQ</a></li>
+          <li><a href="/pricing">Support &amp; pricing</a></li>
+          <li><a href="/support-policy">How support works</a></li>
+        </ul>
+      </nav>
+      <nav aria-label="More">
+        <h2>More</h2>
+        <ul>
+          <li><a href="/contact">Contact</a></li>
+          <li><a href="/portal/">Customer sign-in</a></li>
+          <li><a href="https://github.com/{{ source_repo }}">Source code on GitHub</a></li>
+          {% for href, title in legal_links %}<li><a href="{{ href }}">{{ title }}</a></li>{% endfor %}
+        </ul>
+      </nav>
     </div>
   </footer>
 </body>
