@@ -38,6 +38,8 @@ x-app-env: &app-env
   SOURCE_REPO: ${SOURCE_REPO:-thegspiro/the-logbook}
   SOURCE_BRANCH: ${SOURCE_BRANCH:-main}
   CONTENT_SYNC_MINUTES: ${CONTENT_SYNC_MINUTES:-60}
+  PORTAL_SESSION_HOURS: ${PORTAL_SESSION_HOURS:-12}
+  PORTAL_INVITE_DAYS: ${PORTAL_INVITE_DAYS:-7}
   HELP_DIR: /data/help
 
 services:
@@ -94,7 +96,8 @@ services:
   migrate:
     image: logbook-website:${WEBSITE_IMAGE_TAG:-local}
     build:
-      context: backend
+      context: .
+      dockerfile: backend/Dockerfile
     container_name: logbook-website-migrate
     command: ["alembic", "upgrade", "head"]
     environment: *app-env

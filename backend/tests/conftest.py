@@ -43,6 +43,13 @@ os.environ.update(
 )
 
 TABLES = (
+    "ticket_messages",
+    "tickets",
+    "customer_audit_log",
+    "customer_sessions",
+    "customer_invites",
+    "customer_users",
+    "departments",
     "admin_audit_log",
     "admin_sessions",
     "admin_users",

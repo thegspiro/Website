@@ -12,7 +12,8 @@ It is planned to be served at `thelogbook.us`, with the documentation at
 | Public pages | `/`, `/features`, `/one-place`, `/our-story`, `/pricing`, `/install`, `/faq`, `/changelog` | Server-rendered HTML; no script except Cloudflare Turnstile on the two forms |
 | Help docs | `/help/` | Built from The Logbook's own `docs-site/` and served as files |
 | Forms | `/quote`, `/contact` | Stored in MySQL; CSRF token, honeypot, per-IP rate limit, optional Turnstile |
-| Admin | `/admin` | Password + authenticator code; quote requests, messages, content-refresh status |
+| Customer portal | `/portal/` | React app for department contacts: sign in, open tickets, read and add replies, see the department's details |
+| Admin | `/admin` | Password + authenticator code; quote requests, messages, departments and contacts, tickets, content-refresh status |
 
 ### Content that stays current
 
@@ -38,6 +39,29 @@ build publishes it, and at GitHub otherwise.
 page of this site but is a page of the help build gets a permanent redirect to
 `/help/...` (for example `/docs/training/02-training/`). The old `/faq/` and
 `/features/` go to this site's own FAQ and Features pages.
+
+### Customer portal
+
+Contacts cannot sign themselves up. In admin, open **Departments**, add the
+department and its contacts, then press **Create invite link** beside a
+contact. Send them the link (it works once, for `PORTAL_INVITE_DAYS`, 7 by
+default). On it they choose a password and add an authenticator app, and from
+then on sign in at `/portal/` with both. **Reset sign-in** on the same row
+clears a contact's password and authenticator, signs them out and gives you a
+new link; **Disable** signs them out and stops them signing in.
+
+Five wrong passwords or codes in a row lock that contact's account for 15
+minutes, but only from the address that sent them, so someone who knows a
+contact's email cannot lock them out from elsewhere. Wrong authenticator codes
+are also counted across all addresses: 20 in an hour pause the code step for
+that account for 15 minutes, which only someone who already has the password
+can trigger. A reset sign-in starts every count afresh. Each address is also
+limited to `LOGIN_RATE_LIMIT_PER_15MIN` sign-in attempts.
+
+Tickets they open appear under **Tickets** in admin, where you reply and set
+the status. Your replies show in the portal as "The Logbook support", never
+with your admin email. The department's private notes are never sent to the
+portal.
 
 ### Our Story and "One place" pages
 
@@ -67,6 +91,7 @@ backend/
   alembic/        database migrations
   content/        the site's own Markdown pages
   tests/          pytest (unit + MySQL/Redis integration)
+frontend/         customer portal (React, Vite, Tailwind); built into the image
 docker-compose.yml
 scripts/install.sh
 ```
@@ -189,6 +214,20 @@ python -m pytest
 
 Without those two variables the integration tests are skipped and the unit
 tests still run.
+
+The customer portal (Node 22):
+
+```sh
+cd frontend
+npm ci
+npm run format:check && npm run lint && npm run typecheck
+npm test
+npm run build   # writes frontend/dist
+```
+
+To serve your local build from the API, set `PORTAL_DIR` to the absolute path
+of `frontend/dist`. `npm run dev` serves the portal with hot reload and
+proxies `/api` and `/static` to an API on `127.0.0.1:8077`.
 
 ## Credits
 

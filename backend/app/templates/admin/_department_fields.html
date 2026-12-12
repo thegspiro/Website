@@ -1,0 +1,24 @@
+{% from "_macros.html" import text_field, field_error, described %}
+{{ text_field("name", "Department name", values, errors, required=True) }}
+<div class="field{% if errors.get('department_type') %} has-error{% endif %}">
+  <label for="department_type">Department type</label>
+  <select id="department_type" name="department_type"{{ described(errors, "department_type") }}>
+    <option value="">Choose one</option>
+    {% for key, label in department_types.items() %}<option value="{{ key }}"{% if values.get("department_type") == key %} selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select>
+  {{ field_error(errors, "department_type") }}
+</div>
+{{ text_field("location", "Location", values, errors) }}
+<div class="field{% if errors.get('hosting') %} has-error{% endif %}">
+  <label for="hosting">Where The Logbook runs</label>
+  <select id="hosting" name="hosting"{{ described(errors, "hosting") }}>
+    <option value="">Choose one</option>
+    {% for key, label in hosting_choices.items() %}<option value="{{ key }}"{% if values.get("hosting") == key %} selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select>
+  {{ field_error(errors, "hosting") }}
+</div>
+<div class="field{% if errors.get('admin_notes') %} has-error{% endif %}">
+  <label for="admin_notes">Private notes <span class="hint">(never shown to the department)</span></label>
+  <textarea id="admin_notes" name="admin_notes" maxlength="10000"{{ described(errors, "admin_notes") }}>{{ values.get("admin_notes", "") }}</textarea>
+  {{ field_error(errors, "admin_notes") }}
+</div>
