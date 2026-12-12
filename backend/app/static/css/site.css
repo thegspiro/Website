@@ -27,9 +27,12 @@ h1, h2, h3 { text-wrap: balance; }
   top: 0.5rem;
   background: var(--surface);
   padding: 0.5rem 1rem;
-  z-index: 10;
+  /* Above the sticky header, so the first Tab shows it. */
+  z-index: 30;
 }
 .skip-link:focus { left: 0.5rem; }
+/* Jumps to #main and other anchors stop below the sticky header. */
+html { scroll-padding-top: 5rem; }
 
 .wrap { max-width: var(--max); margin: 0 auto; padding: 0 1.25rem; }
 
@@ -111,18 +114,10 @@ h1, h2, h3 { text-wrap: balance; }
 .nav-phone > summary .icon { width: 1.4rem; height: 1.4rem; vertical-align: 0; }
 .nav-phone .icon-close, .nav-phone[open] .icon-open { display: none; }
 .nav-phone[open] .icon-close { display: inline; }
-.nav-phone-panel {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 100%;
-  max-height: calc(100vh - 4rem);
-  overflow-y: auto;
-  background: var(--surface);
-  border-bottom: 1px solid var(--border);
-  box-shadow: var(--shadow-md);
-  padding: var(--space-2) var(--space-5) var(--space-5);
-}
+/* The open panel sits in the page flow and pushes the content down, so it
+   never covers a link that keyboard focus moves on to, and every item can be
+   scrolled to whatever the browser's toolbars do. */
+.nav-phone-panel { padding: var(--space-2) 0 var(--space-3); }
 .nav-phone-panel ul { list-style: none; margin: 0; padding: 0; }
 .nav-phone-panel li a {
   display: block;
@@ -137,8 +132,15 @@ h1, h2, h3 { text-wrap: balance; }
 .nav-heading { margin: var(--space-4) 0 0; font-size: var(--text-xs); font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); }
 .nav-phone-panel p { margin: var(--space-3) 0 0; }
 @media (max-width: 60rem) {
+  /* On phones the header scrolls away with the page instead of sticking. */
+  .site-header { position: static; }
+  html { scroll-padding-top: 0; }
+  .site-header .wrap { flex-wrap: wrap; position: relative; }
   .nav-wide { display: none; }
-  .nav-phone { display: block; }
+  /* The menu takes a full row under the logo; its button sits in the logo's
+     row, so the open panel opens below both. */
+  .nav-phone { display: block; flex-basis: 100%; }
+  .nav-phone > summary { position: absolute; top: var(--space-3); right: 1.25rem; }
 }
 
 /* Buttons */
