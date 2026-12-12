@@ -75,20 +75,26 @@ jobs:
   # Known vulnerabilities in pinned dependencies. Separate from the checks
   # above so an advisory published overnight is visible without blocking
   # unrelated work; Dependabot opens the fix.
-  audit:
+  # Two jobs, so an advisory in one does not hide the other's.
+  audit-python:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-      - uses: actions/setup-node@v7
-        with:
-          node-version: "22"
       - name: Python dependencies
         run: |
           pip install pip-audit==2.10.1
           pip-audit -r backend/requirements.txt --no-deps --disable-pip
+
+  audit-frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
       - name: Frontend dependencies
         working-directory: frontend
         run: npm audit --omit=dev --audit-level=moderate
