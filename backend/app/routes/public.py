@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+from html import escape
 from typing import Any
 
 from fastapi import APIRouter, Depends, Request
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from loguru import logger
 from pydantic import ValidationError
 from sqlalchemy import select
@@ -37,6 +38,54 @@ async def _latest_release(session: AsyncSession) -> Release | None:
         .limit(1)
     )
     return rows.scalar_one_or_none()
+
+
+# Pages listed in /sitemap.xml: the public pages people should find from a
+# search. Forms' thank-you page, admin, the portal and the API are left out.
+SITEMAP_PATHS = (
+    "/",
+    "/features",
+    "/one-place",
+    "/our-story",
+    "/pricing",
+    "/install",
+    "/faq",
+    "/changelog",
+    "/quote",
+    "/contact",
+    "/help/",
+)
+
+
+@router.get("/robots.txt", include_in_schema=False)
+async def robots(settings: Settings = Depends(get_settings)) -> Response:
+    body = (
+        "User-agent: *\n"
+        "Disallow: /admin\n"
+        "Disallow: /portal\n"
+        "Disallow: /api/\n"
+        "Disallow: /thanks\n"
+        f"Sitemap: {settings.public_base_url}/sitemap.xml\n"
+    )
+    return PlainTextResponse(body, headers={"Cache-Control": "public, max-age=3600"})
+
+
+@router.get("/sitemap.xml", include_in_schema=False)
+async def sitemap(settings: Settings = Depends(get_settings)) -> Response:
+    urls = "".join(
+        f"  <url><loc>{escape(settings.public_base_url + path)}</loc></url>\n"
+        for path in SITEMAP_PATHS
+    )
+    body = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        f"{urls}</urlset>\n"
+    )
+    return Response(
+        body,
+        media_type="application/xml",
+        headers={"Cache-Control": "public, max-age=3600"},
+    )
 
 
 @router.get("/", response_class=HTMLResponse)

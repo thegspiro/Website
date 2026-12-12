@@ -6,6 +6,13 @@
   <title>{% block title %}The Logbook{% endblock %}</title>
   <meta name="description" content="{% block description %}The Logbook is a free, open-source, self-hosted records platform for fire and EMS departments, with optional person-to-person support.{% endblock %}">
   <link rel="canonical" href="{{ public_base_url }}{{ path }}">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="The Logbook">
+  <meta property="og:title" content="{{ self.title() }}">
+  <meta property="og:description" content="{{ self.description() }}">
+  <meta property="og:url" content="{{ public_base_url }}{{ path }}">
+  <meta property="og:image" content="{{ public_base_url }}/static/img/logo-256.png">
+  <meta name="twitter:card" content="summary">
   <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/css/site.css">
   {% block head %}{% endblock %}
