@@ -166,8 +166,11 @@ recover_lock() {
         if take_lock; then recovered=0; fi
     fi
     trap 'pending_signal=1' INT TERM
-    rmdir "$guard" 2>/dev/null || true
-    guard_held=
+    # Ownership ends only once the guard is gone: if rmdir is interrupted,
+    # the signal handler still removes it.
+    if rmdir "$guard" 2>/dev/null || [ ! -d "$guard" ]; then
+        guard_held=
+    fi
     if [ "$recovered" = 0 ]; then
         trap 'on_signal' INT TERM
     else
