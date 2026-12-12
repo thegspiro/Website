@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
 from html import escape
 from typing import Any
 
@@ -76,6 +77,37 @@ async def robots(settings: Settings = Depends(get_settings)) -> Response:
         f"Sitemap: {settings.public_base_url}/sitemap.xml\n"
     )
     return PlainTextResponse(body, headers={"Cache-Control": "public, max-age=3600"})
+
+
+SECURITY_TXT_DAYS = 180
+
+
+@router.get("/.well-known/security.txt", include_in_schema=False)
+async def security_txt(settings: Settings = Depends(get_settings)) -> Response:
+    """RFC 9116. Served only once SECURITY_CONTACT is set. Expires is always
+    six months ahead, so the file never goes stale while the site runs."""
+    contact = settings.security_contact
+    if not contact:
+        raise StarletteHTTPException(status_code=404)
+    if not contact.startswith("https://"):
+        contact = f"mailto:{contact}"
+    expires = (datetime.now(timezone.utc) + timedelta(days=SECURITY_TXT_DAYS)).replace(
+        microsecond=0
+    )
+    body = (
+        f"Contact: {contact}\n"
+        f"Expires: {expires.isoformat().replace('+00:00', 'Z')}\n"
+        "Preferred-Languages: en\n"
+        f"Canonical: {settings.public_base_url}/.well-known/security.txt\n"
+    )
+    return PlainTextResponse(body, headers={"Cache-Control": "public, max-age=86400"})
+
+
+@router.get("/security.txt", include_in_schema=False)
+async def security_txt_legacy(settings: Settings = Depends(get_settings)) -> Response:
+    if not settings.security_contact:
+        raise StarletteHTTPException(status_code=404)
+    return RedirectResponse("/.well-known/security.txt", status_code=301)
 
 
 def _xml(body: str) -> Response:

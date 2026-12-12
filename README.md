@@ -165,6 +165,13 @@ hidden (404, no footer link) until two things are true:
 page, whether it is live, and the fields still to fill in. The Support
 Services Agreement is signed per customer, so it isn't a web page.
 
+### security.txt
+
+Set `SECURITY_CONTACT` to an email address or an `https://` page and the site
+publishes `/.well-known/security.txt` (RFC 9116) so researchers know where to
+report a problem. `Expires` is always six months ahead. `/security.txt`
+redirects there. While the setting is empty both return 404.
+
 ### Our Story and "One place" pages
 
 These are Markdown files in [`backend/content/`](backend/content/). Edit them

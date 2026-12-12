@@ -97,6 +97,25 @@ class Settings(BaseSettings):
     # Empty means MAIL_FROM.
     mail_notify_to: str = ""
 
+    # Where people report security problems, published at
+    # /.well-known/security.txt (RFC 9116): an email address or an https://
+    # page. Empty means the file is not served.
+    security_contact: str = ""
+
+    @field_validator("security_contact")
+    @classmethod
+    def _security_contact(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            return value
+        if any(c.isspace() or not c.isprintable() for c in value) or len(value) > 254:
+            raise ValueError("must be an email address or an https:// address, on one line")
+        if value.startswith("https://") and len(value) > len("https://"):
+            return value
+        if value.count("@") == 1 and not any(c in value for c in '<>,;"/:'):
+            return value
+        raise ValueError("must be an email address or an https:// address")
+
     @field_validator("mail_from", "mail_notify_to")
     @classmethod
     def _plain_address(cls, value: str) -> str:
