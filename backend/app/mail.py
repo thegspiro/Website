@@ -55,26 +55,26 @@ async def queue_email(
     kind: str,
     *,
     customer: CustomerUser | None = None,
-) -> bool:
+) -> EmailOutbox | None:
     """Add an email to the outbox. Does nothing when email is not set up or
-    there is nobody to send to. The caller commits.
+    there is nobody to send to, and returns the queued row otherwise. The
+    caller commits.
 
     Pass `customer` for email to a department contact: the worker then
     checks they can still sign in just before sending, so a contact disabled
     after the notice was queued never gets it."""
     if not mail_enabled(settings) or not to:
-        return False
-    session.add(
-        EmailOutbox(
-            customer_user_id=customer.id if customer else None,
-            to_addr=to,
-            subject=one_line(subject),
-            body_text=body,
-            kind=kind,
-            next_attempt_at=utcnow().replace(microsecond=0),
-        )
+        return None
+    row = EmailOutbox(
+        customer_user_id=customer.id if customer else None,
+        to_addr=to,
+        subject=one_line(subject),
+        body_text=body,
+        kind=kind,
+        next_attempt_at=utcnow().replace(microsecond=0),
     )
-    return True
+    session.add(row)
+    return row
 
 
 def support_inbox(settings: Settings) -> str:
@@ -177,12 +177,14 @@ def long_date(value: datetime) -> str:
 
 async def notify_ticket_reminder(
     session: AsyncSession, settings: Settings, ticket: Ticket, resolve_on: datetime
-) -> None:
+) -> EmailOutbox | None:
+    """Queue the reminder; returns the outbox row, or None when no email will
+    go (email off, or no contact who can sign in)."""
     contact = await _ticket_contact(session, ticket)
     if contact is None:
-        return
+        return None
     link = f"{settings.public_base_url}/portal/tickets/{ticket.id}"
-    await queue_email(
+    return await queue_email(
         session,
         settings,
         contact.email,

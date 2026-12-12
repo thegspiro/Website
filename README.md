@@ -88,8 +88,10 @@ portal.
   no new message for `TICKET_REMINDER_DAYS` (7 by default) gets one reminder
   email to the department. If they still have not replied by
   `TICKET_AUTO_RESOLVE_DAYS` (14 by default, and never sooner than that
-  difference after the reminder), it is marked resolved with a short note in
-  the conversation. Replying reopens it. The ticket page shows the date.
+  difference after the reminder email was actually sent), it is marked
+  resolved with a short note in the conversation. Replying reopens it. If
+  the reminder email could not be delivered, the ticket is left open. The
+  ticket page shows the date, or why there is none.
   `TICKET_AUTO_RESOLVE_DAYS=0` turns this off. The worker checks hourly.
 
 ### Quotes
@@ -280,10 +282,10 @@ their response clock from their last activity. Rolling it back
 (`alembic downgrade 20261211_0002`) deletes notes, time, hours, saved replies
 and targets, so back up first.
 
-The ticket reminder upgrade (migration `20261212_0008`) adds one empty column.
+The ticket reminder upgrade (migration `20261212_0008`) adds two empty columns.
 Existing quiet tickets get their reminder on the first hourly check and are
 resolved no sooner than the difference between the two settings after it.
-Rolling it back (`alembic downgrade 20261212_0007`) only drops that column.
+Rolling it back (`alembic downgrade 20261212_0007`) only drops those columns.
 
 ### Server commands
 

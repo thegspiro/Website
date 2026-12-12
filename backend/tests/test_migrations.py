@@ -217,7 +217,7 @@ def test_reminder_migration_round_trips_and_keeps_tickets(migrated: None) -> Non
     engine = create_engine(os.environ["DATABASE_URL_SYNC"])
     try:
         run_alembic("upgrade", "head")
-        assert "reminded_at" in _ticket_columns()
+        assert {"reminded_at", "reminder_email_id"} <= _ticket_columns()
         with engine.begin() as conn:
             conn.exec_driver_sql(
                 "INSERT INTO departments (id, name, department_type, location, hosting,"
@@ -228,7 +228,7 @@ def test_reminder_migration_round_trips_and_keeps_tickets(migrated: None) -> Non
                 " VALUES (921, 920, 'Quiet', 'waiting_on_customer', '2026-12-01 10:00:00')"
             )
         run_alembic("downgrade", "20261212_0007")
-        assert "reminded_at" not in _ticket_columns()
+        assert not ({"reminded_at", "reminder_email_id"} & _ticket_columns())
         with engine.connect() as conn:
             assert (
                 conn.exec_driver_sql("SELECT status FROM tickets WHERE id = 921").scalar_one()
@@ -236,7 +236,7 @@ def test_reminder_migration_round_trips_and_keeps_tickets(migrated: None) -> Non
             )
         run_alembic("upgrade", "head")
         run_alembic("upgrade", "head")
-        assert "reminded_at" in _ticket_columns()
+        assert {"reminded_at", "reminder_email_id"} <= _ticket_columns()
         with engine.connect() as conn:
             assert (
                 conn.exec_driver_sql("SELECT reminded_at FROM tickets WHERE id = 921").scalar_one()

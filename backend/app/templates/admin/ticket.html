@@ -7,7 +7,7 @@
   <span class="badge prio prio-{{ ticket.priority }}">{{ priority_labels[ticket.priority] }}</span>
   <span class="badge status-badge status-{{ ticket.status }}">{{ ticket_labels[ticket.status] }}</span>
   {% if due %}<span class="badge {% if due < now_utc %}overdue{% else %}due{% endif %}">{% if due < now_utc %}Overdue since{% else %}Respond by{% endif %} {{ due.strftime("%Y-%m-%d %H:%M") }} UTC</span>{% endif %}
-  {% if resolves_on %}<span class="badge due">Resolves automatically {{ resolves_on.strftime("%Y-%m-%d") }} if they do not reply{% if ticket.reminded_at and ticket.reminded_at >= ticket.last_activity_at %} · reminded {{ ticket.reminded_at.strftime("%Y-%m-%d") }}{% endif %}</span>{% endif %}
+  {% if followup.resolves_on %}<span class="badge due">Resolves automatically {{ followup.resolves_on.strftime("%Y-%m-%d") }} if they do not reply{% if followup.reminder == "sent" %} · reminder sent{% elif followup.reminder == "queued" %} · reminder email waiting to send{% elif followup.reminder == "not_emailed" %} · reminder not emailed{% endif %}</span>{% elif followup.reminder == "failed" %}<span class="badge overdue">Reminder email was not delivered, so this will not resolve automatically</span>{% endif %}
   <span class="hint">#{{ ticket.id }} · <a href="/admin/departments/{{ dept.id }}">{{ dept.name }}</a> · opened {{ ticket.created_at.strftime("%Y-%m-%d %H:%M") }} UTC</span>
 </p>
 {% if problem %}<div class="notice" role="alert">{{ problem }}</div>{% endif %}
