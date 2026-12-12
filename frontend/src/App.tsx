@@ -1,7 +1,8 @@
-import { Navigate, Route, Routes } from 'react-router';
+import { Route, Routes } from 'react-router';
 import { Layout } from './Layout';
 import { RequireAuth } from './RequireAuth';
 import { DepartmentPage } from './pages/DepartmentPage';
+import { HomePage } from './pages/HomePage';
 import { InvitePage } from './pages/InvitePage';
 import { NewTicketPage } from './pages/NewTicketPage';
 import { NotFoundPage } from './pages/NotFoundPage';
@@ -15,7 +16,14 @@ export function App() {
   return (
     <Routes>
       <Route element={<Layout />}>
-        <Route index element={<Navigate to="/tickets" replace />} />
+        <Route
+          index
+          element={
+            <RequireAuth>
+              <HomePage />
+            </RequireAuth>
+          }
+        />
         <Route path="sign-in" element={<SignInPage />} />
         <Route path="invite" element={<InvitePage />} />
         <Route

@@ -11,7 +11,7 @@ import {
 } from '../api';
 import { AttachmentList, FilePicker } from '../Attachments';
 import { RatingForm } from '../RatingForm';
-import { StatusBadge } from './TicketsPage';
+import { StatusBadge } from '../TicketRow';
 
 interface TicketDetail {
   ticket: TicketSummary;

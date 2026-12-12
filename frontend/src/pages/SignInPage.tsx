@@ -15,7 +15,7 @@ export function SignInPage() {
   const [busy, setBusy] = useState(false);
 
   const from = (location.state as { from?: string } | null)?.from;
-  const destination = from && from.startsWith('/') && !from.startsWith('//') ? from : '/tickets';
+  const destination = from && from.startsWith('/') && !from.startsWith('//') ? from : '/';
 
   if (loading) return <p role="status">Loading…</p>;
   if (me) return <Navigate to={destination} replace />;

@@ -56,7 +56,7 @@ export function InvitePage() {
     try {
       const me = await api<Me>('/invite/complete', { method: 'POST', body: { token, password, code } });
       signedIn(me);
-      navigate('/tickets', { replace: true });
+      navigate('/', { replace: true });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Something went wrong. Try again.');
       setCode('');

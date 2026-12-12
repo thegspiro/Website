@@ -2,10 +2,28 @@ import { useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router';
 import { AccountChangedError, useAuth } from './auth';
 
-function navClass({ isActive }: { isActive: boolean }): string {
+function tabClass({ isActive }: { isActive: boolean }): string {
+  const base = 'inline-flex items-center gap-2 border-b-[3px] px-3 py-3 font-semibold no-underline';
   return isActive
-    ? 'font-semibold text-slate-900 no-underline dark:text-white'
-    : 'text-slate-700 no-underline hover:text-brand dark:text-slate-200';
+    ? `${base} border-brand text-brand dark:border-red-300 dark:text-red-200`
+    : `${base} border-transparent text-slate-700 hover:border-slate-300 hover:text-slate-900 dark:text-slate-200 dark:hover:text-white`;
+}
+
+function TabIcon({ name }: { name: string }) {
+  return (
+    <svg className="size-4" aria-hidden="true" focusable="false">
+      <use href={`/static/img/icons.svg#${name}`} />
+    </svg>
+  );
+}
+
+function initials(name: string): string {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? '')
+    .join('');
 }
 
 export function Layout() {
@@ -31,28 +49,48 @@ export function Layout() {
   return (
     <div className="flex min-h-screen flex-col">
       <header className="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 pt-3">
           <Link to="/" className="flex items-center gap-2 font-bold text-slate-900 no-underline dark:text-white">
             <img src="/static/img/logo-128.png" alt="" width="32" height="32" />
             <span>The Logbook support</span>
           </Link>
           {me && (
-            <nav aria-label="Portal" className="flex flex-wrap items-center gap-4">
-              <NavLink to="/tickets" className={navClass}>
-                Tickets
-              </NavLink>
-              <NavLink to="/quotes" className={navClass}>
-                Quotes
-              </NavLink>
-              <NavLink to="/department" className={navClass}>
-                {me.department.name}
-              </NavLink>
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="text-sm text-slate-700 dark:text-slate-200">{me.department.name}</span>
+              <span
+                aria-hidden="true"
+                className="flex size-9 items-center justify-center rounded-full bg-red-50 text-sm font-extrabold text-brand-dark dark:bg-red-950 dark:text-red-100"
+              >
+                {initials(me.user.name)}
+              </span>
               <button type="button" className="button-secondary py-1" onClick={handleSignOut}>
                 Sign out
               </button>
-            </nav>
+            </div>
           )}
         </div>
+        {me ? (
+          <nav aria-label="Portal" className="mx-auto mt-1 flex max-w-5xl flex-wrap gap-1 px-1">
+            <NavLink to="/" end className={tabClass}>
+              <TabIcon name="layout-dashboard" />
+              Home
+            </NavLink>
+            <NavLink to="/tickets" className={tabClass}>
+              <TabIcon name="ticket" />
+              Tickets
+            </NavLink>
+            <NavLink to="/quotes" className={tabClass}>
+              <TabIcon name="file-text" />
+              Quotes
+            </NavLink>
+            <NavLink to="/department" className={tabClass}>
+              <TabIcon name="building-2" />
+              Department
+            </NavLink>
+          </nav>
+        ) : (
+          <div className="h-3" />
+        )}
       </header>
       <main id="main" className="mx-auto w-full max-w-5xl flex-1 px-4 py-8">
         {signOutError && (
