@@ -84,6 +84,18 @@ if ! docker compose run --rm --no-deps restore --check "$name"; then
     exit 1
 fi
 
+# A lock nobody can be identified as holding is reported before anything
+# is stopped.
+owner=$(docker compose run --rm --no-deps --entrypoint sh restore /scripts/backup.sh --lock-owner) || {
+    echo "restore.sh: could not read the backup lock; nothing was changed." >&2
+    exit 1
+}
+if [ "$owner" = unknown ]; then
+    echo "restore.sh: BACKUP_DIR/.lock has no readable owner; nothing was changed." >&2
+    echo "If no backup or restore is running, remove that folder and run this again." >&2
+    exit 1
+fi
+
 docker compose stop api worker backup
 restart() {
     docker compose up -d

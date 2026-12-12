@@ -111,6 +111,11 @@ unlock() {
 # rename replaces it), the holder's container id, or "unknown" when the
 # owner cannot be read.
 lock_owner() {
+    # A symlink lock from an earlier build of this script names its owner.
+    if [ -L "$backups/.lock" ]; then
+        readlink "$backups/.lock" || echo unknown
+        return 0
+    fi
     [ -d "$backups/.lock" ] || return 0
     if ! contents=$(ls -A "$backups/.lock" 2>/dev/null); then
         echo unknown
