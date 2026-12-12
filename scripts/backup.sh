@@ -85,10 +85,14 @@ take_lock() {
 }
 
 clear_lock() {
-    old="$backups/.lock.old.$me.$$"
+    # A fresh name each time: a retired lock another user owns may not be
+    # removable, and must not block the next release.
+    old=$(mktemp -d "$backups/.lock.old.$me.XXXXXX") || return 1
     if mv -T "$backups/.lock" "$old" 2>/dev/null; then
         # Another user's leftover folder may not be removable; prune retries.
         rm -rf "$old" 2>/dev/null || true
+    else
+        rmdir "$old" 2>/dev/null || true
     fi
 }
 
