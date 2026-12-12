@@ -131,7 +131,7 @@ services:
       TMPDIR: /data/attachments/.incoming
     volumes:
       - help-data:/data/help:ro
-      - attachments-data:/data/attachments
+      - ${ATTACHMENTS_DATA:-attachments-data}:/data/attachments
     networks:
       - website-internal
       - website-data
@@ -202,7 +202,37 @@ services:
       TZ: UTC
     volumes:
       - ./scripts:/scripts:ro
-      - attachments-data:/attachments:ro
+      - ${ATTACHMENTS_DATA:-attachments-data}:/attachments:ro
+      - ${BACKUP_DIR:-backup-data}:/backups
+    networks:
+      - website-data
+    depends_on:
+      mysql:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=16m
+    mem_limit: 256m
+    pids_limit: 64
+
+  # Only for scripts/restore.sh: like backup, with the attachments writable.
+  # The profile keeps `docker compose up` from ever starting it.
+  restore:
+    <<: *hardening
+    profiles: ["restore"]
+    restart: "no"
+    image: mysql:8.0
+    entrypoint: ["sh", "/scripts/backup.sh"]
+    user: "${BACKUP_UID:-0}:${BACKUP_GID:-0}"
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-website}
+      MYSQL_USER: ${MYSQL_USER:-website}
+      MYSQL_PWD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      TZ: UTC
+    volumes:
+      - ./scripts:/scripts:ro
+      - ${ATTACHMENTS_DATA:-attachments-data}:/attachments-rw
       - ${BACKUP_DIR:-backup-data}:/backups
     networks:
       - website-data

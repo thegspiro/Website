@@ -35,8 +35,6 @@ if [ "${2:-}" != "--yes" ]; then
 fi
 
 docker compose stop api worker
-docker compose run --rm --no-deps \
-    -v logbook-website-attachments:/attachments-rw \
-    backup --restore "$name"
+docker compose run --rm --no-deps restore --restore "$name"
 docker compose up -d
 echo "Restored $name. Migrations ran again on start, so the schema is current."

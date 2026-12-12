@@ -257,6 +257,12 @@ sh scripts/restore.sh                             # list backups
 sh scripts/restore.sh 20261212T040000Z --yes      # restore one
 ```
 
+The database and attachments themselves live in Docker volumes unless you
+set `MYSQL_DATA` and `ATTACHMENTS_DATA` to host folders. On Unraid, set
+both: volumes live inside the Docker vDisk, which is lost if it is ever
+recreated. An attachments folder must be owned by uid 10001
+(`chown 10001:10001 <folder>`).
+
 Restoring replaces all tables and attachments with the backup's copy, so
 anything newer is lost. It stops the API and worker, restores, then starts
 the stack again, which re-runs migrations.

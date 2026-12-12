@@ -87,7 +87,7 @@ restore() {
         exit 1
     fi
     if [ ! -d /attachments-rw ]; then
-        log "restore needs the attachments volume at /attachments-rw; use scripts/restore.sh"
+        log "restore needs the attachments at /attachments-rw; use scripts/restore.sh"
         exit 1
     fi
     (cd "$backups/$name" && sha256sum -c SHA256SUMS) >&2
