@@ -270,3 +270,79 @@ async def test_dashboard_pages_through_older_requests(client) -> None:  # noqa: 
     second = await client.get("/admin?qpage=2&status=new")
     assert "Dept 00" in second.text and "Dept 01" in second.text and "Dept 51" not in second.text
     assert "Newer quote requests" in second.text
+
+
+def test_only_admin_pages_are_kept_as_the_next_page() -> None:
+    from app.routes.admin import safe_next
+
+    assert safe_next("/admin/tickets/42") == "/admin/tickets/42"
+    for bad in (
+        "",
+        "/admin",
+        "/admin/login",
+        "//evil.example/admin/x",
+        "https://evil.example/admin/x",
+        "/admin/../x",
+        "/admin/tickets/42?x=1",
+        "/admin/tickets/42/",
+        "/help",
+        None,
+    ):
+        assert safe_next(bad) == "", bad
+
+
+async def test_sign_in_returns_to_the_page_asked_for(client) -> None:  # noqa: ANN001
+    secret = pyotp.random_base32()
+    await _make_admin(secret)
+    first = await client.get("/admin/tickets/42")
+    assert first.status_code == 303
+    assert first.headers["location"] == "/admin/login?next=%2Fadmin%2Ftickets%2F42"
+    page = await client.get(first.headers["location"])
+    assert 'name="next" value="/admin/tickets/42"' in page.text
+    step = await client.post(
+        "/admin/login",
+        data={
+            "email": EMAIL,
+            "password": PASSWORD,
+            "form_token": _token(page.text),
+            "next": "/admin/tickets/42",
+        },
+    )
+    assert step.headers["location"] == "/admin/mfa?next=%2Fadmin%2Ftickets%2F42"
+    mfa = await client.get(step.headers["location"])
+    assert 'name="next" value="/admin/tickets/42"' in mfa.text
+    done = await client.post(
+        "/admin/mfa",
+        data={
+            "code": pyotp.TOTP(secret).now(),
+            "form_token": _token(mfa.text),
+            "next": "https://evil.example/",
+        },
+    )
+    # A next page that isn't an admin path is dropped: the dashboard instead.
+    assert done.status_code == 303 and done.headers["location"] == "/admin"
+
+
+async def test_sign_in_lands_on_the_kept_page(client) -> None:  # noqa: ANN001
+    secret = pyotp.random_base32()
+    await _make_admin(secret)
+    page = await client.get("/admin/login?next=/admin/tickets/42")
+    step = await client.post(
+        "/admin/login",
+        data={
+            "email": EMAIL,
+            "password": PASSWORD,
+            "form_token": _token(page.text),
+            "next": "/admin/tickets/42",
+        },
+    )
+    mfa = await client.get(step.headers["location"])
+    done = await client.post(
+        "/admin/mfa",
+        data={
+            "code": pyotp.TOTP(secret).now(),
+            "form_token": _token(mfa.text),
+            "next": "/admin/tickets/42",
+        },
+    )
+    assert done.headers["location"] == "/admin/tickets/42"

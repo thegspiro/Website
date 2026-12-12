@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import re
 from datetime import timedelta
+from functools import partial
 from typing import Any
 from urllib.parse import urlencode
 
@@ -70,14 +72,37 @@ def _set_session_cookie(response: Response, settings: Settings, token: str, max_
     )
 
 
+# Where to go after signing in, e.g. the ticket an email linked to. Only
+# plain admin page paths are kept, so this can never send anyone off-site.
+NEXT_RE = re.compile(r"^/admin(/[A-Za-z0-9_-]+)+$")
+NOT_NEXT = {"/admin/login", "/admin/mfa", "/admin/logout"}
+
+
+def safe_next(value: object) -> str:
+    text = str(value or "")
+    if len(text) > 200 or not NEXT_RE.match(text) or text in NOT_NEXT:
+        return ""
+    return text
+
+
+def _with_next(path: str, next_path: str) -> str:
+    return f"{path}?{urlencode({'next': next_path})}" if next_path else path
+
+
 def _login_page(
-    request: Request, settings: Settings, template: str, problem: str = "", status: int = 200
+    request: Request,
+    settings: Settings,
+    template: str,
+    problem: str = "",
+    status: int = 200,
+    *,
+    next_path: str = "",
 ) -> Response:
     token = make_form_token(settings)
     response = render(
         request,
         template,
-        {"form_token": token, "problem": problem},
+        {"form_token": token, "problem": problem, "next_path": next_path},
         status_code=status,
         headers=NO_STORE,
     )
@@ -95,7 +120,8 @@ def _login_page(
 
 @router.get("/login", response_class=HTMLResponse)
 async def login_page(request: Request, settings: Settings = Depends(get_settings)) -> Response:
-    return _login_page(request, settings, "admin/login.html")
+    next_path = safe_next(request.query_params.get("next"))
+    return _login_page(request, settings, "admin/login.html", next_path=next_path)
 
 
 @router.post("/login", response_class=HTMLResponse)
@@ -105,13 +131,13 @@ async def login_submit(
     settings: Settings = Depends(get_settings),
 ) -> Response:
     form = await request.form()
+    next_path = safe_next(form.get("next"))
+    page = partial(_login_page, next_path=next_path)
     if not check_form_token(settings, request.cookies.get(LOGIN_COOKIE), form.get("form_token")):
-        return _login_page(
-            request, settings, "admin/login.html", "Your form expired. Try again.", 400
-        )
+        return page(request, settings, "admin/login.html", "Your form expired. Try again.", 400)
     hashed_ip = ip_hash(client_ip(request, settings), settings)
     if not await hit(get_redis(), f"login:{hashed_ip}", settings.login_rate_limit_per_15min, 900):
-        return _login_page(
+        return page(
             request, settings, "admin/login.html", "Too many attempts. Wait 15 minutes.", 429
         )
 
@@ -125,21 +151,21 @@ async def login_submit(
         verify_password(None, password)
         await audit(session, request, settings, "login_failed", None, email)
         await session.commit()
-        return _login_page(request, settings, "admin/login.html", generic, 401)
+        return page(request, settings, "admin/login.html", generic, 401)
     if is_locked(user):
         await audit(session, request, settings, "login_locked", user.id)
         await session.commit()
-        return _login_page(request, settings, "admin/login.html", generic, 401)
+        return page(request, settings, "admin/login.html", generic, 401)
     if not verify_password(user.password_hash, password):
         register_failure(user)
         await audit(session, request, settings, "login_failed", user.id)
         await session.commit()
-        return _login_page(request, settings, "admin/login.html", generic, 401)
+        return page(request, settings, "admin/login.html", generic, 401)
     if not user.totp_enabled:
         logger.warning("admin {} has no authenticator enrolled; sign-in refused", user.id)
         await audit(session, request, settings, "login_no_mfa", user.id)
         await session.commit()
-        return _login_page(
+        return page(
             request,
             settings,
             "admin/login.html",
@@ -153,7 +179,7 @@ async def login_submit(
     )
     await audit(session, request, settings, "login_password_ok", user.id)
     await session.commit()
-    response = RedirectResponse("/admin/mfa", status_code=303)
+    response = RedirectResponse(_with_next("/admin/mfa", next_path), status_code=303)
     _set_session_cookie(response, settings, token, PASSWORD_STAGE_MINUTES * 60)
     return response
 
@@ -164,9 +190,10 @@ async def mfa_page(
     session: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
 ) -> Response:
+    next_path = safe_next(request.query_params.get("next"))
     if await load_session(session, request, settings, "password") is None:
-        return RedirectResponse("/admin/login", status_code=303)
-    return _login_page(request, settings, "admin/mfa.html")
+        return RedirectResponse(_with_next("/admin/login", next_path), status_code=303)
+    return _login_page(request, settings, "admin/mfa.html", next_path=next_path)
 
 
 @router.post("/mfa", response_class=HTMLResponse)
@@ -176,19 +203,17 @@ async def mfa_submit(
     settings: Settings = Depends(get_settings),
 ) -> Response:
     form = await request.form()
+    next_path = safe_next(form.get("next"))
+    page = partial(_login_page, next_path=next_path)
     if not check_form_token(settings, request.cookies.get(LOGIN_COOKIE), form.get("form_token")):
-        return _login_page(
-            request, settings, "admin/mfa.html", "Your form expired. Try again.", 400
-        )
+        return page(request, settings, "admin/mfa.html", "Your form expired. Try again.", 400)
     loaded = await load_session(session, request, settings, "password")
     if loaded is None:
-        return RedirectResponse("/admin/login", status_code=303)
+        return RedirectResponse(_with_next("/admin/login", next_path), status_code=303)
     _, user = loaded
     hashed_ip = ip_hash(client_ip(request, settings), settings)
     if not await hit(get_redis(), f"mfa:{hashed_ip}", settings.login_rate_limit_per_15min, 900):
-        return _login_page(
-            request, settings, "admin/mfa.html", "Too many attempts. Wait 15 minutes.", 429
-        )
+        return page(request, settings, "admin/mfa.html", "Too many attempts. Wait 15 minutes.", 429)
     # Lock the admin row so two requests racing with the same code are
     # serialised: the second sees the first's totp_last_step and is refused
     # as a replay. Re-check the password-stage session under the lock, since
@@ -203,12 +228,12 @@ async def mfa_submit(
     ).scalar_one()
     if await load_session(session, request, settings, "password") is None:
         await session.rollback()
-        return RedirectResponse("/admin/login", status_code=303)
+        return RedirectResponse(_with_next("/admin/login", next_path), status_code=303)
     if is_locked(user) or not verify_totp(settings, user, str(form.get("code") or "")[:16]):
         register_failure(user)
         await audit(session, request, settings, "mfa_failed", user.id)
         await session.commit()
-        return _login_page(request, settings, "admin/mfa.html", "That code did not work.", 401)
+        return page(request, settings, "admin/mfa.html", "That code did not work.", 401)
 
     # A new session token after the second factor, so the password-stage
     # cookie can never be promoted in place.
@@ -221,7 +246,7 @@ async def mfa_submit(
     )
     await audit(session, request, settings, "login_ok", user.id)
     await session.commit()
-    response = RedirectResponse("/admin", status_code=303)
+    response = RedirectResponse(next_path or "/admin", status_code=303)
     _set_session_cookie(response, settings, token, settings.admin_session_hours * 3600)
     response.delete_cookie(LOGIN_COOKIE, path="/admin")
     return response

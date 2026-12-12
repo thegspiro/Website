@@ -411,7 +411,15 @@ async def test_saved_replies(client) -> None:  # noqa: ANN001
         data={"csrf_token": csrf, "version": version, "title": "Old title", "body": "Old"},
     )
     assert stale.status_code == 409
-    deleted = await client.post(f"/admin/canned/{reply.id}/delete", data={"csrf_token": csrf})
+    # Delete from the page opened before the edit: refused, nothing lost.
+    old_delete = await client.post(
+        f"/admin/canned/{reply.id}/delete", data={"csrf_token": csrf, "version": version}
+    )
+    assert old_delete.status_code == 409
+    fresh = _version((await client.get("/admin/canned")).text, f"/admin/canned/{reply.id}/delete")
+    deleted = await client.post(
+        f"/admin/canned/{reply.id}/delete", data={"csrf_token": csrf, "version": fresh}
+    )
     assert deleted.status_code == 303
     async with get_sessionmaker()() as session:
         assert (await session.execute(select(CannedReply))).first() is None
@@ -625,3 +633,58 @@ async def test_admins_add_rename_and_hide_categories(client) -> None:  # noqa: A
     )
     assert chosen.status_code == 303
     assert {"category_added", "category_renamed", "category_hidden"} <= set(await _actions())
+
+
+async def test_a_refused_time_entry_keeps_what_was_typed(client) -> None:  # noqa: ANN001
+    dept_id = await _make_department()
+    ticket_id = await _ticket(dept_id)
+    await _admin(client)
+    csrf = await _csrf(client, f"/admin/tickets/{ticket_id}")
+    refused = await client.post(
+        f"/admin/tickets/{ticket_id}/time",
+        data={"csrf_token": csrf, "minutes": "30", "work_date": "yesterday", "note": "Call"},
+    )
+    assert refused.status_code == 422
+    form = refused.text.split(f'action="/admin/tickets/{ticket_id}/time"', 1)[1].split("</form>")[0]
+    assert 'value="30"' in form and 'value="yesterday"' in form and 'value="Call"' in form
+    # Billable was left unticked, so it stays unticked.
+    assert 'name="billable">' in form and "checked" not in form
+    fresh = await client.get(f"/admin/tickets/{ticket_id}")
+    fresh_form = fresh.text.split(f'action="/admin/tickets/{ticket_id}/time"', 1)[1]
+    assert 'name="billable" checked>' in fresh_form.split("</form>")[0]
+
+
+async def test_saving_details_keeps_a_disabled_owner(client) -> None:  # noqa: ANN001
+    dept_id = await _make_department()
+    async with get_sessionmaker()() as session:
+        gone = AdminUser(
+            email="riley@example.org",
+            password_hash=hash_password("another long password"),
+            totp_enabled=False,
+            failed_logins=0,
+            is_active=False,
+        )
+        session.add(gone)
+        await session.commit()
+        gone_id = gone.id
+    ticket_id = await _ticket(dept_id, assignee_id=gone_id)
+    await _admin(client)
+    page = await client.get(f"/admin/tickets/{ticket_id}")
+    assert f'<option value="{gone_id}" selected>riley@example.org (disabled)</option>' in page.text
+    url = f"/admin/tickets/{ticket_id}/details"
+    data = {
+        "csrf_token": _token(page.text, "csrf_token"),
+        "version": _version(page.text, url),
+        "priority": "P2",
+        "assignee": str(gone_id),
+    }
+    assert (await client.post(url, data=data)).status_code == 303
+    async with get_sessionmaker()() as session:
+        ticket = await session.get(Ticket, ticket_id)
+        assert ticket is not None and ticket.assignee_id == gone_id and ticket.priority == "P2"
+    # But a disabled admin can't be newly chosen for another ticket.
+    other = await _ticket(dept_id)
+    page = await client.get(f"/admin/tickets/{other}")
+    url = f"/admin/tickets/{other}/details"
+    data.update(version=_version(page.text, url), csrf_token=_token(page.text, "csrf_token"))
+    assert (await client.post(url, data=data)).status_code == 422

@@ -6,6 +6,7 @@
 {% if problem %}<div class="notice" role="alert">{{ problem }}</div>{% endif %}
 <form class="form" method="post" action="/admin/mfa">
   <input type="hidden" name="form_token" value="{{ form_token }}">
+  {% if next_path %}<input type="hidden" name="next" value="{{ next_path }}">{% endif %}
   <div class="field"><label for="code">Code</label><input id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" required maxlength="7"></div>
   <button class="button" type="submit">Sign in</button>
 </form>

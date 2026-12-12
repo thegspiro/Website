@@ -193,6 +193,22 @@ def send_smtp(settings: Settings, row: EmailOutbox) -> None:
         client.send_message(message)
 
 
+async def _reroute_if_owner_disabled(
+    session: AsyncSession, settings: Settings, row: EmailOutbox
+) -> None:
+    """A reply alert queued for a ticket's owner goes to the support inbox
+    instead if that admin was disabled before it was sent."""
+    inbox = support_inbox(settings)
+    if row.to_addr == inbox:
+        return
+    admins = (
+        await session.execute(select(AdminUser.is_active).where(AdminUser.email == row.to_addr))
+    ).scalars()
+    flags = list(admins)
+    if flags and not any(flags):
+        row.to_addr = inbox
+
+
 def _retry_delay(attempts: int) -> timedelta:
     # 1, 2, 4 ... minutes, at most an hour.
     return timedelta(minutes=min(60, 2 ** (attempts - 1)))
@@ -242,6 +258,8 @@ async def send_pending(
         row = await session.get(EmailOutbox, row_id, populate_existing=True)
         if row is None:
             continue
+        if row.kind == "customer_replied":
+            await _reroute_if_owner_disabled(session, settings, row)
         if row.customer_user_id is not None:
             contact = await session.get(CustomerUser, row.customer_user_id)
             if not can_sign_in(contact):

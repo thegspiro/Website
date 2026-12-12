@@ -74,7 +74,7 @@
         <label for="assignee">Handled by</label>
         <select id="assignee" name="assignee">
           <option value="">Nobody yet</option>
-          {% for a in admins %}<option value="{{ a.id }}"{% if a.id == ticket.assignee_id %} selected{% endif %}>{{ a.email }}</option>{% endfor %}
+          {% for a in admins %}<option value="{{ a.id }}"{% if a.id == ticket.assignee_id %} selected{% endif %}>{{ a.email }}{% if not a.is_active %} (disabled){% endif %}</option>{% endfor %}
         </select>
       </div>
       <button class="button secondary" type="submit">Save details</button>
@@ -92,21 +92,22 @@
       {% endfor %}
     </ul>
     {% endif %}
+    {% set tf = time_form or {"minutes": "", "work_date": today, "note": "", "billable": True} %}
     <form method="post" action="/admin/tickets/{{ ticket.id }}/time">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <div class="field">
         <label for="minutes">Minutes spent</label>
-        <input id="minutes" name="minutes" type="number" min="1" max="1440" step="1" required>
+        <input id="minutes" name="minutes" type="number" min="1" max="1440" step="1" required value="{{ tf.get('minutes', '') }}">
       </div>
       <div class="field">
         <label for="work_date">Date</label>
-        <input id="work_date" name="work_date" type="text" inputmode="numeric" value="{{ today }}" required>
+        <input id="work_date" name="work_date" type="text" inputmode="numeric" value="{{ tf.get('work_date', '') }}" required>
       </div>
       <div class="field">
         <label for="time_note">What you did <span class="hint">(optional; not shown to the department)</span></label>
-        <input id="time_note" name="note" type="text" maxlength="255">
+        <input id="time_note" name="note" type="text" maxlength="255" value="{{ tf.get('note', '') }}">
       </div>
-      <div class="field"><label><input type="checkbox" name="billable" checked> Billable</label></div>
+      <div class="field"><label><input type="checkbox" name="billable"{% if tf.get('billable') %} checked{% endif %}> Billable</label></div>
       <button class="button secondary" type="submit">Log time</button>
     </form>
   </section>

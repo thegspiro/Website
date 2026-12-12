@@ -38,7 +38,14 @@ async def _outbox() -> list[EmailOutbox]:
 
 
 @pytest.mark.parametrize(
-    "value", ["support@example.org\nBcc: x@y.z", "Support <s@example.org>", "a@b@c", "a,b@c"]
+    "value",
+    [
+        "support@example.org\nBcc: x@y.z",
+        "Support <s@example.org>",
+        "a@b@c",
+        "a,b@c",
+        "josé@example.org",
+    ],
 )
 def test_mail_addresses_must_be_plain(value: str) -> None:
     with pytest.raises(ValidationError):
@@ -330,3 +337,31 @@ async def test_only_the_primary_contact_stands_in_for_the_opener(db) -> None:  #
         await session.commit()
         found = await mail.contact_for_department(session, dept_id)
         assert found is not None and found.email == "lee@example.org"
+
+
+@integration
+async def test_reply_alerts_for_a_disabled_owner_go_to_the_inbox(  # noqa: ANN001
+    db, mail_on: Settings
+) -> None:
+    from app.models import AdminUser
+    from app.security import hash_password
+
+    async with get_sessionmaker()() as session:
+        owner = AdminUser(
+            email="riley@example.org",
+            password_hash=hash_password("another long password"),
+            totp_enabled=False,
+            failed_logins=0,
+            is_active=True,
+        )
+        session.add(owner)
+        await session.commit()
+        await mail.queue_email(session, mail_on, owner.email, "S", "B", "customer_replied")
+        await session.commit()
+        owner.is_active = False
+        await session.commit()
+    sent: list[str] = []
+    now = utcnow().replace(microsecond=0) + timedelta(seconds=1)
+    async with get_sessionmaker()() as session:
+        await mail.send_pending(session, mail_on, now, lambda s, row: sent.append(row.to_addr))
+    assert sent == ["alerts@example.org"]

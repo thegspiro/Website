@@ -743,6 +743,7 @@ async def _ticket_page(
     body: str = "",
     status_code: int = 200,
     locking: bool = False,
+    extra: dict[str, Any] | None = None,
 ) -> Response:
     dept = await _get_department(session, ticket.department_id)
     query = (
@@ -773,6 +774,8 @@ async def _ticket_page(
             "problem": problem,
             "body": body,
             "version": ticket_version(ticket, rows[-1][0].id if rows else None),
+            "time_form": None,
+            **(extra or {}),
         },
         status_code=status_code,
         headers=NO_STORE,
