@@ -192,7 +192,13 @@ async def test_robots_and_sitemap(client) -> None:  # noqa: ANN001
         assert line in robots.text
     assert f"Sitemap: {base}/sitemap.xml" in robots.text
 
-    sitemap = await client.get("/sitemap.xml")
+    index = await client.get("/sitemap.xml")
+    assert index.status_code == 200
+    assert index.headers["content-type"].startswith("application/xml")
+    assert "<sitemapindex" in index.text
+    assert re.findall(r"<loc>([^<]+)</loc>", index.text) == [f"{base}/sitemap-site.xml"]
+
+    sitemap = await client.get("/sitemap-site.xml")
     assert sitemap.status_code == 200
     assert sitemap.headers["content-type"].startswith("application/xml")
     locs = re.findall(r"<loc>([^<]+)</loc>", sitemap.text)
@@ -203,6 +209,22 @@ async def test_robots_and_sitemap(client) -> None:  # noqa: ANN001
         path = loc.removeprefix(base)
         if path != "/help/":
             assert (await client.get(path)).status_code == 200, path
+
+
+async def test_sitemap_index_includes_the_help_sitemap(  # noqa: ANN001
+    client, help_dir: Path
+) -> None:
+    base = get_settings().public_base_url
+    make_release(help_dir, SHA_A, {"index.html": "x"})
+    index = await client.get("/sitemap.xml")
+    assert re.findall(r"<loc>([^<]+)</loc>", index.text) == [f"{base}/sitemap-site.xml"]
+    make_release(help_dir, SHA_A, {"index.html": "x", "sitemap.xml": "<urlset/>"}, build=1)
+    index = await client.get("/sitemap.xml")
+    assert re.findall(r"<loc>([^<]+)</loc>", index.text) == [
+        f"{base}/sitemap-site.xml",
+        f"{base}/help/sitemap.xml",
+    ]
+    assert (await client.get("/help/sitemap.xml")).text == "<urlset/>"
 
 
 async def test_pages_have_link_preview_tags(client) -> None:  # noqa: ANN001

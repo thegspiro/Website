@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import Settings, get_settings
 from app.db import get_session
 from app.forms import ContactForm, QuoteForm, errors_by_field
+from app.help_site import current_release
 from app.models import ContactMessage, ContentItem, QuoteRequest, Release
 from app.ratelimit import get_redis, hit
 from app.security import check_form_token, client_ip, ip_hash, make_form_token
@@ -70,21 +71,37 @@ async def robots(settings: Settings = Depends(get_settings)) -> Response:
     return PlainTextResponse(body, headers={"Cache-Control": "public, max-age=3600"})
 
 
+def _xml(body: str) -> Response:
+    return Response(
+        '<?xml version="1.0" encoding="UTF-8"?>\n' + body,
+        media_type="application/xml",
+        headers={"Cache-Control": "public, max-age=3600"},
+    )
+
+
 @router.get("/sitemap.xml", include_in_schema=False)
 async def sitemap(settings: Settings = Depends(get_settings)) -> Response:
+    """A sitemap index: this site's pages, and the Help guides' own sitemap
+    (built with them under /help/) while a Help build is published."""
+    sitemaps = [f"{settings.public_base_url}/sitemap-site.xml"]
+    release = current_release(settings)
+    if release is not None and (release.site / "sitemap.xml").is_file():
+        sitemaps.append(f"{settings.public_base_url}/help/sitemap.xml")
+    entries = "".join(f"  <sitemap><loc>{escape(url)}</loc></sitemap>\n" for url in sitemaps)
+    return _xml(
+        '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        f"{entries}</sitemapindex>\n"
+    )
+
+
+@router.get("/sitemap-site.xml", include_in_schema=False)
+async def site_sitemap(settings: Settings = Depends(get_settings)) -> Response:
     urls = "".join(
         f"  <url><loc>{escape(settings.public_base_url + path)}</loc></url>\n"
         for path in SITEMAP_PATHS
     )
-    body = (
-        '<?xml version="1.0" encoding="UTF-8"?>\n'
-        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
-        f"{urls}</urlset>\n"
-    )
-    return Response(
-        body,
-        media_type="application/xml",
-        headers={"Cache-Control": "public, max-age=3600"},
+    return _xml(
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' f"{urls}</urlset>\n"
     )
 
 
