@@ -20,6 +20,7 @@ from app.admin_auth import audit, check_csrf, require_admin, utcnow
 from app.config import Settings, get_settings
 from app.db import get_session
 from app.forms import PHONE_RE, Text, _email, errors_by_field
+from app.mail import notify_support_replied
 from app.models import (
     DEPARTMENT_TYPES,
     HOSTING_CHOICES,
@@ -869,6 +870,8 @@ async def ticket_reply(
             auth[1].id,
             f"ticket:{ticket.id}:{new_status}",
         )
+    if body:
+        await notify_support_replied(session, settings, ticket)
     await session.commit()
     return RedirectResponse(f"/admin/tickets/{ticket.id}", status_code=303)
 

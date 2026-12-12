@@ -6,6 +6,7 @@ import pytest
 from sqlalchemy import create_engine, inspect
 
 from tests.conftest import (
+    EMAIL_TABLES,
     PORTAL_TABLES,
     TABLES,
     TOOLS_TABLES,
@@ -61,8 +62,8 @@ def test_portal_downgrade_keeps_phase_1_tables_and_rows(migrated: None) -> None:
             )
         run_alembic("downgrade", "20261210_0001")
         remaining = _tables()
-        assert not (set(PORTAL_TABLES + TOOLS_TABLES) & remaining)
-        assert set(TABLES) - set(PORTAL_TABLES + TOOLS_TABLES) <= remaining
+        assert not (set(PORTAL_TABLES + TOOLS_TABLES + EMAIL_TABLES) & remaining)
+        assert set(TABLES) - set(PORTAL_TABLES + TOOLS_TABLES + EMAIL_TABLES) <= remaining
         with engine.connect() as conn:
             count = conn.exec_driver_sql("SELECT COUNT(*) FROM contact_messages").scalar_one()
         assert count == 1
@@ -86,7 +87,7 @@ def test_ticket_tools_migration_keeps_rows_and_backfills_the_clock(migrated: Non
     engine = create_engine(os.environ["DATABASE_URL_SYNC"])
     try:
         run_alembic("downgrade", "20261211_0002")
-        assert not (set(TOOLS_TABLES) & _tables())
+        assert not (set(TOOLS_TABLES + EMAIL_TABLES) & _tables())
         assert "priority" not in _columns("tickets")
         with engine.begin() as conn:
             conn.exec_driver_sql("DELETE FROM departments")

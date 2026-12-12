@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.admin_auth import LOCKOUT_MINUTES, MAX_FAILED_LOGINS, utcnow, verify_totp
 from app.config import Settings, get_settings
 from app.db import get_session
+from app.mail import notify_customer_replied, notify_ticket_opened
 from app.models import (
     DEFAULT_PRIORITY,
     TICKET_REOPENABLE,
@@ -540,6 +541,7 @@ async def create_ticket(
     await audit(
         session, request, settings, "ticket_opened", customer.user.id, f"ticket:{ticket.id}"
     )
+    await notify_ticket_opened(session, settings, ticket, customer.department)
     await session.commit()
     return {"id": ticket.id}
 
@@ -624,5 +626,6 @@ async def add_message(
     mark_waiting(ticket, now)
     ticket.last_activity_at = now
     await audit(session, request, settings, "ticket_reply", customer.user.id, f"ticket:{ticket.id}")
+    await notify_customer_replied(session, settings, ticket, customer.department)
     await session.commit()
     return {"id": message.id, "status": ticket.status}

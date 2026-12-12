@@ -94,6 +94,18 @@
 {% else %}<p>None.</p>{% endif %}
 {{ pages(contact_pages, "messages") }}
 
+<h2>Email</h2>
+{% if not mail.enabled %}
+<p>Email is off. Set <code>SMTP_HOST</code> and <code>MAIL_FROM</code> to send ticket alerts and reply notices; the README explains the Google Workspace settings.</p>
+{% else %}
+<p class="badge-row">
+  <span class="badge due">On</span>
+  <span>{{ mail.waiting }} waiting to send</span>
+  {% if mail.gave_up %}<span class="badge overdue">{{ mail.gave_up }} could not be sent</span>{% endif %}
+</p>
+{% if mail.last_error %}<p class="hint">Last error: {{ mail.last_error }}</p>{% endif %}
+{% endif %}
+
 <h2>Content refresh</h2>
 <table class="admin-table">
   <thead><tr><th scope="col">Job</th><th scope="col">Last success (UTC)</th><th scope="col">Commit</th><th scope="col">Last error</th></tr></thead>

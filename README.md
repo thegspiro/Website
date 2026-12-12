@@ -85,6 +85,35 @@ portal.
 - **Dashboard:** "Support at a glance" shows tickets waiting by priority,
   overdue and unassigned counts, and the departments with the fewest hours left.
 
+### Email (Google Workspace)
+
+Email is off until `SMTP_HOST` and `MAIL_FROM` are set in `.env`. With
+Google Workspace:
+
+1. In the support mailbox's Google Account, turn on 2-Step Verification and
+   create an app password (Security > App passwords).
+2. Set `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=587`, `SMTP_USERNAME` and
+   `MAIL_FROM` to the support address, and `SMTP_PASSWORD` to the app
+   password. Optionally set `MAIL_NOTIFY_TO` to send alerts somewhere else.
+3. `docker compose up -d`.
+
+What gets sent:
+
+- **To you:** a new ticket goes to `MAIL_NOTIFY_TO` (or `MAIL_FROM`). A
+  department's reply goes to whoever handles the ticket, or to the same
+  address when nobody does.
+- **To the department:** when you reply, the contact who opened the ticket
+  gets a notice with a link to the portal. If that contact can no longer sign
+  in, the primary contact gets it instead.
+
+Notices never include the message itself, so ticket details never end up
+sitting in an inbox.
+
+Emails are saved with the change they report, and the worker sends them
+within a minute. A failed send is retried with a growing delay, up to 8
+tries. The admin dashboard shows how many are waiting, any that could not be
+sent, and the last error.
+
 ### Our Story and "One place" pages
 
 These are Markdown files in [`backend/content/`](backend/content/). Edit them
