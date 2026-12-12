@@ -26,6 +26,7 @@
   </form>
   <form class="inline-form" method="post" action="/admin/canned/{{ r.id }}/delete">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="version" value="{{ canned_version(r) }}">
     <button class="button secondary" type="submit">Delete</button>
   </form>
 </details>

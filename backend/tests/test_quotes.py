@@ -69,6 +69,29 @@ def test_item_rows_are_validated() -> None:
     }
 
 
+def test_only_us_number_formats_are_read() -> None:
+    items, errors = parse_items(
+        {
+            "item-0-description": "A",
+            "item-0-quantity": "1,000.5",
+            "item-0-price": "$12,345.60",
+        }
+    )
+    assert errors == {}
+    assert (items[0].quantity, items[0].unit_cents) == (Decimal("1000.5"), 1234560)
+    for quantity, price in (
+        ("1,5", "95"),
+        ("1", "95,50"),
+        ("1", "1,25,0"),
+        ("$1", "1"),
+        ("1", "$$1"),
+    ):
+        _, errors = parse_items(
+            {"item-0-description": "A", "item-0-quantity": quantity, "item-0-price": price}
+        )
+        assert errors, (quantity, price)
+
+
 def test_hours_lines_become_minutes() -> None:
     items = [
         QuoteItem(kind="hours", quantity=Decimal("2.5")),
@@ -117,13 +140,17 @@ async def _draft(client, dept_id: int, **changes: str) -> int:  # noqa: ANN001
     return int(created.headers["location"].rsplit("/", 1)[1])
 
 
-async def _send(client, quote_id: int) -> None:  # noqa: ANN001
+async def _send(client, quote_id: int, **changes: str) -> None:  # noqa: ANN001
+    """Press Send in the editor; the boxes hold the saved draft (QUOTE_FORM
+    plus the same changes it was created with)."""
     page = await client.get(f"/admin/quotations/{quote_id}")
     sent = await client.post(
         f"/admin/quotations/{quote_id}/send",
         data={
             "csrf_token": _token(page.text, "csrf_token"),
-            "version": _version(page.text, f"/admin/quotations/{quote_id}/send"),
+            "version": _version(page.text, f"/admin/quotations/{quote_id}"),
+            **QUOTE_FORM,
+            **changes,
         },
     )
     assert sent.status_code == 303, sent.text
@@ -163,7 +190,24 @@ async def test_admin_writes_edits_and_sends_a_quote(client) -> None:  # noqa: AN
     dept_page = await client.get(f"/admin/departments/{dept_id}")
     assert f"/admin/quotations/{quote_id}" in dept_page.text and "Draft" in dept_page.text
 
-    await _send(client, quote_id)
+    # Send with an edited, unsaved price: refused, nothing sent.
+    page = await client.get(f"/admin/quotations/{quote_id}")
+    unsaved = await client.post(
+        f"/admin/quotations/{quote_id}/send",
+        data={
+            "csrf_token": csrf,
+            "version": _version(page.text, f"/admin/quotations/{quote_id}"),
+            **QUOTE_FORM,
+            "item-1-quantity": "20",
+            "item-0-price": "650",
+        },
+    )
+    assert unsaved.status_code == 409 and "Save it, check the summary" in unsaved.text
+    assert 'value="650"' in unsaved.text  # the edit is still in the box
+    async with get_sessionmaker()() as session:
+        assert (await session.get(Quote, quote_id)).status == "draft"
+
+    await _send(client, quote_id, **{"item-1-quantity": "20"})
     page = await client.get(f"/admin/quotations/{quote_id}")
     assert "Waiting for the department" in page.text
     assert 'name="item-0-description"' not in page.text  # sent quotes are fixed
@@ -186,7 +230,32 @@ async def test_admin_writes_edits_and_sends_a_quote(client) -> None:  # noqa: AN
     async with get_sessionmaker()() as session:
         copy = await session.get(Quote, copy_id)
         assert (copy.status, copy.total_cents) == ("draft", 250000)
-    deleted = await client.post(f"/admin/quotations/{copy_id}/delete", data={"csrf_token": csrf})
+    copy_page = await client.get(f"/admin/quotations/{copy_id}")
+    old_version = _version(copy_page.text, f"/admin/quotations/{copy_id}/delete")
+    # Revise the copy (items only), then try Delete from the page opened before.
+    revised = await client.post(
+        f"/admin/quotations/{copy_id}",
+        data={
+            "csrf_token": csrf,
+            "version": _version(copy_page.text, f"/admin/quotations/{copy_id}"),
+            **QUOTE_FORM,
+            "item-1-quantity": "20",
+            "item-0-price": "650",
+        },
+    )
+    assert revised.status_code == 303
+    stale_delete = await client.post(
+        f"/admin/quotations/{copy_id}/delete", data={"csrf_token": csrf, "version": old_version}
+    )
+    assert stale_delete.status_code == 409
+    copy_page = await client.get(f"/admin/quotations/{copy_id}")
+    deleted = await client.post(
+        f"/admin/quotations/{copy_id}/delete",
+        data={
+            "csrf_token": csrf,
+            "version": _version(copy_page.text, f"/admin/quotations/{copy_id}/delete"),
+        },
+    )
     assert deleted.status_code == 303
     async with get_sessionmaker()() as session:
         assert await session.get(Quote, copy_id) is None
@@ -212,7 +281,9 @@ async def test_expired_drafts_cannot_be_sent(client) -> None:  # noqa: ANN001
         f"/admin/quotations/{quote_id}/send",
         data={
             "csrf_token": _token(page.text, "csrf_token"),
-            "version": _version(page.text, f"/admin/quotations/{quote_id}/send"),
+            "version": _version(page.text, f"/admin/quotations/{quote_id}"),
+            **QUOTE_FORM,
+            "valid_until": yesterday,
         },
     )
     assert refused.status_code == 422 and "valid-until date has passed" in refused.text
@@ -230,9 +301,9 @@ async def test_department_accepts_a_quote_and_gets_the_hours(client) -> None:  #
     quote_id = await _draft(client, dept_id)
     await _send(client, quote_id)
     declined_id = await _draft(client, dept_id, title="Training day")
-    await _send(client, declined_id)
+    await _send(client, declined_id, title="Training day")
     theirs = await _draft(client, other_dept, title="Not yours")
-    await _send(client, theirs)
+    await _send(client, theirs, title="Not yours")
 
     client.cookies.clear()
     for name, value in customer_cookies.items():
@@ -326,3 +397,29 @@ async def test_expired_quotes_cannot_be_accepted(client) -> None:  # noqa: ANN00
         headers=_write(me),
     )
     assert refused.status_code == 409 and "expired" in refused.json()["detail"]
+
+
+@integration
+async def test_locking_item_read_sees_edits_made_while_waiting(client) -> None:  # noqa: ANN001
+    from sqlalchemy import update
+
+    from app.quotes import quote_items
+
+    dept_id = await _make_department()
+    await _admin(client)
+    quote_id = await _draft(client, dept_id)
+    maker = get_sessionmaker()
+    async with maker() as waiting, maker() as editor:
+        # The waiting request's snapshot starts before the other edit commits.
+        before = await quote_items(waiting, quote_id)
+        assert before[0].description == "Remote install"
+        await editor.execute(
+            update(QuoteItem)
+            .where(QuoteItem.quote_id == quote_id, QuoteItem.position == 0)
+            .values(description="On-site install")
+        )
+        await editor.commit()
+        assert (await quote_items(waiting, quote_id))[0].description == "Remote install"
+        locked = await quote_items(waiting, quote_id, locking=True)
+        assert locked[0].description == "On-site install"
+        await waiting.rollback()

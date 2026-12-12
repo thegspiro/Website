@@ -5,6 +5,7 @@ import tempfile
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
+from urllib.parse import urlencode
 
 from fastapi import FastAPI, Request
 from fastapi.exception_handlers import request_validation_exception_handler
@@ -160,6 +161,13 @@ def create_app() -> FastAPI:
 
     @app.exception_handler(NotSignedIn)
     async def not_signed_in(request: Request, _: NotSignedIn) -> Response:
+        # Come back to the page asked for (such as a ticket linked from an
+        # email) once signed in; admin.safe_next decides what is allowed.
+        next_path = admin.safe_next(request.url.path) if request.method == "GET" else ""
+        if next_path:
+            return RedirectResponse(
+                f"/admin/login?{urlencode({'next': next_path})}", status_code=303
+            )
         return RedirectResponse("/admin/login", status_code=303)
 
     def is_api(request: Request) -> bool:

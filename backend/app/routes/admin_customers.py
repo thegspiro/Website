@@ -766,6 +766,7 @@ async def _ticket_page(
     body: str = "",
     status_code: int = 200,
     locking: bool = False,
+    extra: dict[str, Any] | None = None,
 ) -> Response:
     dept = await _get_department(session, ticket.department_id)
     query = (
@@ -800,6 +801,8 @@ async def _ticket_page(
             "problem": problem,
             "body": body,
             "version": ticket_version(ticket, rows[-1][0].id if rows else None),
+            "time_form": None,
+            **(extra or {}),
         },
         status_code=status_code,
         headers=NO_STORE,
@@ -836,6 +839,9 @@ async def ticket_reply(
     settings: Settings = Depends(get_settings),
 ) -> Response:
     """Reply to the customer and/or change the status, in one step."""
+    # The form may carry files: free the database connection used for the
+    # sign-in check while the body arrives.
+    await session.commit()
     await check_csrf(request, auth[0])
     form = await request.form()
     new_status = str(form.get("status") or "")

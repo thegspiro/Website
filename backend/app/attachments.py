@@ -10,6 +10,7 @@ CSP, so nothing uploaded can run in the site's pages.
 
 from __future__ import annotations
 
+import codecs
 import hashlib
 import os
 import re
@@ -84,14 +85,9 @@ def clean_filename(name: str) -> str:
 
 
 def _matches(kind: str | bytes | tuple[bytes, ...], head: bytes, ext: str) -> bool:
+    """Whether a binary file's first bytes fit its type. Text files are
+    checked in full while they are read (see store_upload)."""
     if kind == TEXT:
-        if b"\x00" in head:
-            return False
-        try:
-            head.decode("utf-8")
-        except UnicodeDecodeError as exc:
-            # The first chunk may end inside a multi-byte character.
-            return exc.start >= len(head) - 3
         return True
     if ext == ".webp":
         return head[:4] == b"RIFF" and head[8:12] == b"WEBP"
@@ -119,6 +115,10 @@ async def store_upload(settings: Settings, upload: UploadFile) -> StoredFile:
     digest = hashlib.sha256()
     size = 0
     head = b""
+    mismatch = AttachmentError(f"{filename}: the file's contents don't match its type.")
+    # Text must be UTF-8 with no NUL bytes from start to end; the decoder
+    # copes with a character split between chunks.
+    text = codecs.getincrementaldecoder("utf-8")() if kind == TEXT else None
     partial = path.with_suffix(".part")
     try:
         with open(partial, "xb") as out:
@@ -126,9 +126,14 @@ async def store_upload(settings: Settings, upload: UploadFile) -> StoredFile:
                 if not head:
                     head = chunk[:4096]
                     if not _matches(kind, head, ext):
-                        raise AttachmentError(
-                            f"{filename}: the file's contents don't match its type."
-                        )
+                        raise mismatch
+                if text is not None:
+                    if b"\x00" in chunk:
+                        raise mismatch
+                    try:
+                        text.decode(chunk)
+                    except UnicodeDecodeError:
+                        raise mismatch from None
                 size += len(chunk)
                 if size > MAX_FILE_BYTES:
                     raise AttachmentError(f"{filename}: files can be up to 10 MB.")
@@ -136,6 +141,11 @@ async def store_upload(settings: Settings, upload: UploadFile) -> StoredFile:
                 out.write(chunk)
         if size == 0:
             raise AttachmentError(f"{filename}: the file is empty.")
+        if text is not None:
+            try:
+                text.decode(b"", final=True)
+            except UnicodeDecodeError:
+                raise mismatch from None
         os.replace(partial, path)
     except BaseException:
         partial.unlink(missing_ok=True)
@@ -208,7 +218,7 @@ class UploadLimit:
             return
         declared = dict(scope.get("headers") or []).get(b"content-length")
         if declared is not None and declared.isdigit() and int(declared) > limit:
-            await _too_large(send)
+            await _too_large(send, scope)
             return
         received = 0
 
@@ -224,22 +234,43 @@ class UploadLimit:
         try:
             await self.app(scope, limited, send)
         except _TooLarge:
-            await _too_large(send)
+            await _too_large(send, scope)
 
 
 class _TooLarge(Exception):
     pass
 
 
-async def _too_large(send: Callable[[Message], Awaitable[None]]) -> None:
-    body = b'{"detail":"The upload is too large. Files can be up to 10 MB."}'
+TOO_LARGE_PAGE = """<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Files too large</title>
+<link rel="stylesheet" href="/static/css/site.css"></head>
+<body><main id="main"><div class="wrap"><h1>The files are too large</h1>
+<p>Nothing was sent. Attach up to 5 files of 10 MB each.</p>
+<p>Use your browser's Back button: your reply is usually still in the box.
+Remove the large file and save again.</p></div></main></body></html>
+"""
+
+
+async def _too_large(send: Callable[[Message], Awaitable[None]], scope: Scope) -> None:
+    if str(scope.get("path", "")).startswith("/api/"):
+        body = b'{"detail":"The upload is too large. Files can be up to 10 MB."}'
+        content_type = b"application/json"
+    else:
+        # Admin pages are plain HTML forms, so answer with a page.
+        body = TOO_LARGE_PAGE.encode()
+        content_type = b"text/html; charset=utf-8"
     await send(
         {
             "type": "http.response.start",
             "status": 413,
             "headers": [
-                (b"content-type", b"application/json"),
+                (b"content-type", content_type),
                 (b"content-length", str(len(body)).encode()),
+                (b"cache-control", b"no-store"),
+                # Sent before the app's own header middleware, so set here.
+                (b"content-security-policy", b"default-src 'none'; style-src 'self'"),
+                (b"x-content-type-options", b"nosniff"),
+                (b"x-frame-options", b"DENY"),
             ],
         }
     )

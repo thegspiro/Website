@@ -161,10 +161,14 @@ async def ticket_tools(session: AsyncSession, ticket: Ticket) -> dict[str, objec
             .order_by(TimeEntry.work_date, TimeEntry.id)
         )
     ).all()
+    # Active admins, plus the ticket's owner if they were disabled since, so
+    # saving other details keeps the assignment.
     admins = list(
         (
             await session.execute(
-                select(AdminUser).where(AdminUser.is_active.is_(True)).order_by(AdminUser.email)
+                select(AdminUser)
+                .where(or_(AdminUser.is_active.is_(True), AdminUser.id == ticket.assignee_id))
+                .order_by(AdminUser.email)
             )
         ).scalars()
     )
