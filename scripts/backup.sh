@@ -25,10 +25,10 @@
 # holding db.sql.gz, attachments.tgz and SHA256SUMS. Folders older than
 # BACKUP_KEEP_DAYS (default 14) are removed after a good backup.
 #
-# Backups and restores take the lock folder /backups/.lock, so they never
-# overlap. It holds a file naming the container that took it, so a lock left
-# by a stopped container can be told from a live one; a lock older than six
-# hours is treated as left by a crash.
+# Backups and restores take the lock /backups/.lock, so they never overlap.
+# It names the container that took it, so a lock left by a stopped container
+# can be told from a live one; a lock older than six hours is treated as left
+# by a crash.
 set -eu
 # Backups hold every ticket and account: readable by their owner only.
 umask 077
@@ -59,30 +59,35 @@ is_name() {
 # The container's hostname is its short id unless compose sets one.
 me=$(cat /etc/hostname 2>/dev/null || echo unknown)
 
+# The lock is a symbolic link whose target is the holder's container id:
+# creating it is atomic, reading it needs no access to anything inside, and
+# removing it needs only write access to /backups, so a lock left by another
+# BACKUP_UID can still be cleared.
 take_lock() {
-    mkdir "$backups/.lock" 2>/dev/null || return 1
-    trap 'rm -rf "$backups/.lock"' EXIT
+    ln -s "$me" "$backups/.lock" 2>/dev/null || return 1
+    trap 'rm -f "$backups/.lock"' EXIT
     trap 'exit 1' INT TERM
-    printf '%s\n' "$me" >"$backups/.lock/owner" || true
 }
 
 lock() {
     take_lock && return 0
     if [ -n "$(find "$backups" -maxdepth 1 -name .lock -mmin +360 2>/dev/null)" ]; then
         log "removing a lock left by a run that stopped more than six hours ago"
-        rm -rf "$backups/.lock"
+        rm -f "$backups/.lock"
         take_lock && return 0
     fi
     return 1
 }
 
 unlock() {
-    rm -rf "$backups/.lock"
+    rm -f "$backups/.lock"
     trap - EXIT INT TERM
 }
 
 lock_owner() {
-    cat "$backups/.lock/owner" 2>/dev/null || true
+    if [ -L "$backups/.lock" ]; then
+        readlink "$backups/.lock" || true
+    fi
 }
 
 writable() {
@@ -249,7 +254,7 @@ restore() {
             exit 4
         fi
         log "removing the lock left by container $stale, which has stopped"
-        rm -rf "$backups/.lock"
+        rm -f "$backups/.lock"
         take_lock || {
             log "a backup took the lock; try again when it finishes"
             exit 4

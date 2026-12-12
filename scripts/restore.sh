@@ -49,6 +49,18 @@ fi
 trap 'rmdir "$hostlock" 2>/dev/null || true' EXIT
 trap 'exit 130' INT TERM
 
+# A restore whose wrapper was cut off (a lost connection) can still be
+# running in its container; nothing may start or stop while it works.
+busy=$(docker compose ps -a -q --status running restore) || {
+    echo "restore.sh: could not check for a running restore; nothing was changed." >&2
+    exit 1
+}
+if [ -n "$busy" ]; then
+    echo "restore.sh: an earlier restore is still running (container $busy)." >&2
+    echo "Wait for it to finish (docker logs -f $busy), then run this again." >&2
+    exit 1
+fi
+
 if ! docker compose run --rm --no-deps restore --check "$name"; then
     echo "restore.sh: backup $name cannot be restored; nothing was changed." >&2
     exit 1
@@ -71,14 +83,26 @@ running=$(docker compose ps -a -q --status running backup) ||
 stale=
 owner=$(docker compose run --rm --no-deps --entrypoint sh restore /scripts/backup.sh --lock-owner) ||
     restart "could not read the backup lock"
+stay_stopped() {
+    echo "restore.sh: $1. Nothing was restored, and the site is left stopped" >&2
+    echo "until you check it; start it with: docker compose up -d" >&2
+    exit 1
+}
 case $owner in
     '') ;;
     *[!0-9a-f]*)
-        restart "the backup lock is held by $owner"
+        stay_stopped "the backup lock names $owner, which is not a container this can check"
         ;;
     *)
         alive=$(docker ps -q --filter "id=$owner") || restart "could not check the backup lock"
-        [ -n "$alive" ] && restart "a backup (container $owner) holds the lock"
+        if [ -n "$alive" ]; then
+            # Started again only if the holder is positively a backup; a
+            # restore (or anything else) holding it may be changing data.
+            service=$(docker inspect --format '{{ index .Config.Labels "com.docker.compose.service" }}' "$owner") ||
+                stay_stopped "container $owner holds the backup lock and could not be identified"
+            [ "$service" = backup ] && restart "a backup (container $owner) holds the lock"
+            stay_stopped "container $owner (service ${service:-unknown}) holds the backup lock"
+        fi
         stale="--stale-lock $owner"
         ;;
 esac
