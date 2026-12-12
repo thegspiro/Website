@@ -23,6 +23,7 @@ templates = Jinja2Templates(directory=str(APP_DIR / "templates"))
 NAV = (
     ("/features", "Features"),
     ("/one-place", "One place for your data"),
+    ("/compare", "Compare"),
     ("/our-story", "Our story"),
     ("/pricing", "Support & pricing"),
     ("/help/", "Help"),

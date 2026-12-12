@@ -440,3 +440,35 @@ h2 .card-icon { width: 2.2rem; height: 2.2rem; margin: 0 0.35rem 0 0; vertical-a
 .ba-arrow { font-size: 2rem; color: var(--text-muted); text-align: center; }
 @media (max-width: 39.99rem) { .ba-arrow { transform: rotate(90deg); } }
 @media (min-width: 40rem) { .before-after { grid-template-columns: 1fr auto 1fr; } }
+
+/* Compare page */
+.models .ba-arrow { font-size: 1.25rem; font-weight: 700; transform: none; }
+.model { text-align: left; }
+.model h2 { display: flex; align-items: center; gap: 0.5rem; }
+.model h2 .card-icon { margin: 0; }
+.model-logo { width: 2.2rem; height: 2.2rem; }
+.model-kind { color: var(--text-muted); font-size: 0.95rem; margin: 0 0 0.75rem; }
+.model-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.5rem; }
+.model-list li { display: flex; gap: 0.55rem; align-items: flex-start; }
+.model-list .icon { color: var(--text-muted); margin-top: 0.15em; vertical-align: 0; }
+.together .model-list .icon { color: var(--success-text); }
+.compare-scroll { overflow-x: auto; }
+.compare { width: 100%; min-width: 40rem; border-collapse: collapse; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.compare caption { text-align: left; color: var(--text-muted); padding: 0 0 0.5rem; }
+.compare th, .compare td { padding: 0.75rem 0.85rem; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+.compare thead th { font-size: 0.95rem; }
+.compare tbody th { font-weight: 600; width: 30%; }
+.compare tbody th .icon { color: var(--link); margin-right: 0.35rem; }
+.compare .ours { background: var(--success-bg); }
+.compare .tick { color: var(--success-text); margin-right: 0.25rem; }
+.compare tbody tr:last-child th, .compare tbody tr:last-child td { border-bottom: 0; }
+.compare .hint { color: var(--text-muted); font-weight: 400; }
+@media (max-width: 39.99rem) {
+  .compare { min-width: 0; }
+  .compare thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .compare tr, .compare tbody th, .compare td { display: block; width: auto; }
+  .compare tbody tr { border-bottom: 1px solid var(--border); }
+  .compare tbody th, .compare td { border-bottom: 0; }
+  .compare td::before { content: attr(data-label); display: block; font-size: 0.85rem; font-weight: 600; color: var(--text-muted); }
+}
+.fine-print { color: var(--text-muted); font-size: 0.92rem; max-width: 48rem; }

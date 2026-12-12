@@ -24,6 +24,7 @@ PAGES = [
     "/features",
     "/our-story",
     "/one-place",
+    "/compare",
     "/install",
     "/faq",
     "/changelog",
@@ -81,7 +82,7 @@ async def test_home_shows_synced_content(client) -> None:  # noqa: ANN001
 STATIC = Path(__file__).resolve().parent.parent / "app" / "static"
 
 
-@pytest.mark.parametrize("path", ["/", "/features", "/one-place"])
+@pytest.mark.parametrize("path", ["/", "/features", "/one-place", "/compare"])
 async def test_page_pictures_exist_and_are_described(client, path: str) -> None:  # noqa: ANN001
     """Every screenshot and icon a page names is in the image folder.
 
@@ -101,6 +102,19 @@ async def test_page_pictures_exist_and_are_described(client, path: str) -> None:
     icons = (STATIC / "img" / "icons.svg").read_text("utf-8")
     for name in set(re.findall(r"icons\.svg#([a-z0-9-]+)", html)):
         assert f'<symbol id="{name}"' in icons, name
+
+
+async def test_compare_names_no_other_product(client) -> None:  # noqa: ANN001
+    """The comparison is with "other applications" in general: no product or
+    company is named, and the page says that products differ."""
+    html = (await client.get("/compare")).text
+    assert "Other applications" in html
+    assert "Products differ" in html
+    assert html.count("<tr>") == 1 + 7
+    nav = html.split("</nav>", 1)[0]
+    assert 'href="/compare"' in nav
+    # The table can scroll sideways, so keyboard users can reach it.
+    assert 'class="compare-scroll" tabindex="0" role="region"' in html
 
 
 async def test_our_story_renders_local_markdown(client) -> None:  # noqa: ANN001
