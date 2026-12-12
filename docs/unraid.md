@@ -99,6 +99,18 @@ whatever already copies your shares elsewhere: another machine, a USB disk,
 or cloud storage. A backup that only lives on the server is lost with the
 server.
 
+Backup files are readable by their owner only, since they hold every ticket
+and account. By default that owner is root, so copy them with a tool that
+runs as root, such as a User Scripts `rsync` job. To read them over an SMB
+share instead, own them as Unraid's share user:
+
+```sh
+chown 99:100 /mnt/user/appdata/logbook-website/backups
+```
+
+and set `BACKUP_UID=99` and `BACKUP_GID=100` in `.env`. Keep that share
+private.
+
 ## Ports and networking
 
 Nothing listens on the server's own ports. All traffic arrives through the
