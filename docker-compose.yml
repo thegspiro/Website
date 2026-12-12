@@ -261,7 +261,7 @@ services:
   tunnel:
     <<: *hardening
     # Pinned to the version The Logbook's docs site uses; update deliberately.
-    image: cloudflare/cloudflared:2026.10.7
+    image: cloudflare/cloudflared:2026.12.0
     container_name: logbook-website-tunnel
     command:
       - tunnel
