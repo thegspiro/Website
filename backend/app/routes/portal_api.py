@@ -14,6 +14,7 @@ import qrcode.image.svg
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, BeforeValidator, Field
 from sqlalchemy import select
+from sqlalchemy.dialects.mysql import insert as mysql_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.admin_auth import LOCKOUT_MINUTES, MAX_FAILED_LOGINS, utcnow, verify_totp
@@ -620,6 +621,36 @@ def _rating(rating: TicketRating | None) -> dict[str, Any] | None:
     return {"score": rating.score, "comment": rating.comment}
 
 
+async def upsert_rating(
+    session: AsyncSession,
+    ticket_id: int,
+    user_id: int,
+    score: int,
+    comment: str,
+    now: datetime,
+) -> None:
+    """Insert or replace a ticket's rating, keeping its first created_at.
+    One upsert on the unique ticket_id: a locking read for a missing row
+    would take a gap lock that a first rating on another ticket can
+    deadlock with."""
+    upsert = mysql_insert(TicketRating).values(
+        ticket_id=ticket_id,
+        customer_user_id=user_id,
+        score=score,
+        comment=comment,
+        created_at=now,
+        updated_at=now,
+    )
+    await session.execute(
+        upsert.on_duplicate_key_update(
+            customer_user_id=upsert.inserted.customer_user_id,
+            score=upsert.inserted.score,
+            comment=upsert.inserted.comment,
+            updated_at=upsert.inserted.updated_at,
+        )
+    )
+
+
 @router.put("/tickets/{ticket_id}/rating")
 async def rate_ticket(
     ticket_id: int,
@@ -642,21 +673,8 @@ async def rate_ticket(
             status_code=409, detail="You can rate a ticket once it is resolved or closed."
         )
     now = utcnow()
-    rating = (
-        await session.execute(
-            select(TicketRating)
-            .where(TicketRating.ticket_id == ticket.id)
-            .with_for_update()
-            .execution_options(populate_existing=True)
-        )
-    ).scalar_one_or_none()
-    if rating is None:
-        rating = TicketRating(ticket_id=ticket.id, created_at=now)
-        session.add(rating)
-    rating.customer_user_id = customer.user.id
-    rating.score = payload.score
-    rating.comment = payload.comment
-    rating.updated_at = now
+    await upsert_rating(session, ticket.id, customer.user.id, payload.score, payload.comment, now)
+    rating = TicketRating(score=payload.score, comment=payload.comment)
     await audit(
         session,
         request,

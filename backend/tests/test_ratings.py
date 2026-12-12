@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from datetime import timedelta
 
 import pytest
@@ -8,6 +9,7 @@ from sqlalchemy import select, update
 from app.admin_auth import utcnow
 from app.db import get_sessionmaker
 from app.models import CustomerAuditLog, Ticket, TicketRating
+from app.routes.portal_api import upsert_rating
 from app.support import satisfaction
 from tests.test_portal import _signed_in_customer, _write
 from tests.test_ticket_tools import _admin
@@ -137,3 +139,29 @@ async def test_dashboard_without_ratings(client) -> None:  # noqa: ANN001
     await _admin(client)
     dashboard = (await client.get("/admin")).text
     assert "No ratings in the last 90 days" in dashboard
+
+
+async def test_first_ratings_on_different_tickets_do_not_block(client) -> None:  # noqa: ANN001
+    """Two departments' first ratings in overlapping transactions both go
+    through; a later rating keeps the first created_at."""
+    me, _ = await _signed_in_customer(client)
+    one = await _ticket(client, me, "closed")
+    two = await _ticket(client, me, "closed")
+    async with get_sessionmaker()() as session:
+        user_id = (
+            await session.execute(select(Ticket.opened_by).where(Ticket.id == one))
+        ).scalar_one()
+    now = utcnow().replace(microsecond=0)
+    async with get_sessionmaker()() as a, get_sessionmaker()() as b:
+        await upsert_rating(a, one, user_id, 5, "", now)
+        await asyncio.wait_for(upsert_rating(b, two, user_id, 4, "", now), timeout=5)
+        await a.commit()
+        await b.commit()
+    later = now + timedelta(hours=1)
+    async with get_sessionmaker()() as session:
+        await upsert_rating(session, one, user_id, 2, "changed", later)
+        await session.commit()
+        rows = {r.ticket_id: r for r in (await session.execute(select(TicketRating))).scalars()}
+    assert rows[one].score == 2 and rows[one].comment == "changed"
+    assert rows[one].created_at == now and rows[one].updated_at == later
+    assert rows[two].score == 4
