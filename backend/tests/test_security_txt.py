@@ -11,7 +11,15 @@ URL = "/.well-known/security.txt"
 
 
 @pytest.mark.parametrize(
-    "value", ["security@example.org", "https://example.org/security", "  a@b.co  ", ""]
+    "value",
+    [
+        "security@example.org",
+        "first.o'neil+sec@mail.example.co.uk",
+        "https://example.org/security",
+        "https://docs.google.com/forms/d/e/" + "x" * 300 + "/viewform",
+        "  a@b.co  ",
+        "",
+    ],
 )
 def test_security_contact_accepts_addresses(value: str) -> None:
     assert Settings(security_contact=value).security_contact == value.strip()
@@ -27,6 +35,15 @@ def test_security_contact_accepts_addresses(value: str) -> None:
         "javascript:alert(1)",
         "https://",
         "mailto:a@b.co",
+        "security@",
+        "@example.org",
+        "security@localhost",
+        "security#reports@example.org",
+        "security?x@example.org",
+        "https://#report",
+        "https:///path",
+        "https://example.org:99999/",
+        "https://example.org/" + "x" * 2048,
     ],
 )
 def test_security_contact_refuses_other_values(value: str) -> None:

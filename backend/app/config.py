@@ -9,10 +9,21 @@ from __future__ import annotations
 
 import base64
 import binascii
+import re
 from functools import lru_cache
+from urllib.parse import urlsplit
 
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+MAX_URL_LENGTH = 2048
+# An address that is also a valid mailto: URI as written: no characters that
+# mailto: gives a meaning to (#, ?, %) or that need quoting, and a domain
+# with at least one dot.
+SECURITY_EMAIL_RE = re.compile(
+    r"[A-Za-z0-9.!$&'*+=^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?"
+    r"(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+"
+)
 
 
 class Settings(BaseSettings):
@@ -108,13 +119,22 @@ class Settings(BaseSettings):
         value = value.strip()
         if not value:
             return value
-        if any(c.isspace() or not c.isprintable() for c in value) or len(value) > 254:
+        if any(c.isspace() or not c.isprintable() for c in value):
             raise ValueError("must be an email address or an https:// address, on one line")
-        if value.startswith("https://") and len(value) > len("https://"):
+        if value.startswith("https://"):
+            if len(value) > MAX_URL_LENGTH:
+                raise ValueError(f"must be at most {MAX_URL_LENGTH} characters")
+            try:
+                parts = urlsplit(value)
+                parts.port  # noqa: B018 - raises ValueError on a bad port
+            except ValueError as exc:
+                raise ValueError("must be a valid https:// address") from exc
+            if not parts.hostname or "." not in parts.hostname:
+                raise ValueError("must be an https:// address with a host name")
             return value
-        if value.count("@") == 1 and not any(c in value for c in '<>,;"/:'):
-            return value
-        raise ValueError("must be an email address or an https:// address")
+        if not SECURITY_EMAIL_RE.fullmatch(value) or len(value) > 254:
+            raise ValueError("must be an email address, such as security@example.org")
+        return value
 
     @field_validator("mail_from", "mail_notify_to")
     @classmethod
