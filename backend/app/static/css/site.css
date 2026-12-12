@@ -428,6 +428,24 @@ h2 .card-icon { width: 2.2rem; height: 2.2rem; margin: 0 0.35rem 0 0; vertical-a
 .checks-list li { display: flex; gap: 0.6rem; align-items: flex-start; }
 .checks-list .icon { color: var(--success-text); margin-top: 0.2em; vertical-align: 0; }
 
+/* Support policy page */
+.steps-flow { list-style: none; padding: 0; margin: 1rem 0; display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); counter-reset: flow; }
+.steps-flow li { counter-increment: flow; margin: 0; }
+.steps-flow li h3::before { content: counter(flow) ". "; color: var(--link); }
+.policy-scroll { overflow-x: auto; }
+.policy-table { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.policy-table caption { text-align: left; color: var(--text-muted); padding: 0 0 0.5rem; }
+.policy-table th, .policy-table td { padding: 0.75rem 0.85rem; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+.policy-table tbody th { white-space: nowrap; }
+.policy-table tbody tr:last-child th, .policy-table tbody tr:last-child td { border-bottom: 0; }
+@media (max-width: 39.99rem) {
+  .policy-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .policy-table tr, .policy-table th, .policy-table td { display: block; }
+  .policy-table tbody tr { border-bottom: 1px solid var(--border); }
+  .policy-table tbody th, .policy-table td { border-bottom: 0; }
+  .policy-table td::before { content: attr(data-label); display: block; font-size: 0.85rem; font-weight: 600; color: var(--text-muted); }
+}
+
 .before-after { display: grid; gap: 1rem; align-items: center; margin: 1.5rem 0; max-width: 48rem; }
 .before-after h2 { margin: 0 0 0.75rem; font-size: 1.2rem; }
 .source-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.5rem; }
@@ -440,3 +458,35 @@ h2 .card-icon { width: 2.2rem; height: 2.2rem; margin: 0 0.35rem 0 0; vertical-a
 .ba-arrow { font-size: 2rem; color: var(--text-muted); text-align: center; }
 @media (max-width: 39.99rem) { .ba-arrow { transform: rotate(90deg); } }
 @media (min-width: 40rem) { .before-after { grid-template-columns: 1fr auto 1fr; } }
+
+/* Compare page */
+.models .ba-arrow { font-size: 1.25rem; font-weight: 700; transform: none; }
+.model { text-align: left; }
+.model h2 { display: flex; align-items: center; gap: 0.5rem; }
+.model h2 .card-icon { margin: 0; }
+.model-logo { width: 2.2rem; height: 2.2rem; }
+.model-kind { color: var(--text-muted); font-size: 0.95rem; margin: 0 0 0.75rem; }
+.model-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.5rem; }
+.model-list li { display: flex; gap: 0.55rem; align-items: flex-start; }
+.model-list .icon { color: var(--text-muted); margin-top: 0.15em; vertical-align: 0; }
+.together .model-list .icon { color: var(--success-text); }
+.compare-scroll { overflow-x: auto; }
+.compare { width: 100%; min-width: 40rem; border-collapse: collapse; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.compare caption { text-align: left; color: var(--text-muted); padding: 0 0 0.5rem; }
+.compare th, .compare td { padding: 0.75rem 0.85rem; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+.compare thead th { font-size: 0.95rem; }
+.compare tbody th { font-weight: 600; width: 30%; }
+.compare tbody th .icon { color: var(--link); margin-right: 0.35rem; }
+.compare .ours { background: var(--success-bg); }
+.compare .tick { color: var(--success-text); margin-right: 0.25rem; }
+.compare tbody tr:last-child th, .compare tbody tr:last-child td { border-bottom: 0; }
+.compare .hint { color: var(--text-muted); font-weight: 400; }
+@media (max-width: 39.99rem) {
+  .compare { min-width: 0; }
+  .compare thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .compare tr, .compare tbody th, .compare td { display: block; width: auto; }
+  .compare tbody tr { border-bottom: 1px solid var(--border); }
+  .compare tbody th, .compare td { border-bottom: 0; }
+  .compare td::before { content: attr(data-label); display: block; font-size: 0.85rem; font-weight: 600; color: var(--text-muted); }
+}
+.fine-print { color: var(--text-muted); font-size: 0.92rem; max-width: 48rem; }

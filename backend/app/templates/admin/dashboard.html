@@ -45,6 +45,21 @@
       <p class="hint">Lowest first. Bars show hours used.</p>
       {% else %}<p>No department has bought hours yet.</p>{% endif %}
     </div>
+    <div class="card stack" id="satisfaction">
+      <h3>Satisfaction</h3>
+      {% set sat = support.satisfaction %}
+      {% if sat.total %}
+      <p class="big-number">{{ sat.percent }}%</p>
+      <p class="hint">rated Good or Excellent, of {{ sat.total }} rating{{ "s" if sat.total != 1 }} in the last {{ sat.days }} days</p>
+      <ul class="bars">
+        {% for score, label, count in sat.scores %}
+        <li><span>{{ label }}</span>
+          {{ bar(count, sat.most, "ok" if score >= 4 else ("low" if score == 3 else "over")) }}
+          <strong>{{ count }}</strong></li>
+        {% endfor %}
+      </ul>
+      {% else %}<p>No ratings in the last {{ sat.days }} days. Departments can rate a ticket once it is resolved.</p>{% endif %}
+    </div>
   </div>
 </section>
 

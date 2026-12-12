@@ -451,6 +451,9 @@ async def test_targets_drive_overdue_lists_and_the_dashboard(client) -> None:  #
     )
     await _admin(client)
     page = await client.get("/admin/targets")
+    # The browser's own number check stays on, so a half-typed number is
+    # never sent as an empty box (which would clear that target).
+    assert 'action="/admin/targets">' in page.text and "novalidate" not in page.text
     csrf = _token(page.text, "csrf_token")
     version = _version(page.text, "/admin/targets")
     for bad in ("0", "721", "²", "1.5", "-3"):
