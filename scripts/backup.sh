@@ -88,7 +88,15 @@ clear_lock() {
     # A fresh name each time: a retired lock another user owns may not be
     # removable, and must not block the next release.
     old=$(mktemp -d "$backups/.lock.old.$me.XXXXXX") || return 1
-    if mv -T "$backups/.lock" "$old" 2>/dev/null; then
+    # A lock folder replaces the empty folder in place: moving a folder to
+    # another parent needs write access to it, which a lock left by an
+    # earlier backup user does not give. A symlink lock (the older format)
+    # cannot replace a folder, so it moves inside the fresh one instead.
+    dest="$old"
+    if [ -L "$backups/.lock" ]; then
+        dest="$old/lock"
+    fi
+    if mv -T "$backups/.lock" "$dest" 2>/dev/null; then
         # Another user's leftover folder may not be removable; prune retries.
         rm -rf "$old" 2>/dev/null || true
     else
