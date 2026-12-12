@@ -186,17 +186,31 @@ async def still_signed_in(session: AsyncSession, customer: Customer) -> bool:
     waited (a file upload) after require_customer checked it. Disabling the
     contact or ending their sign-ins then either happened first, and is seen
     here, or waits until this request's transaction ends."""
-    row = (
+    # Contact first, then session: the same order as disabling a contact or
+    # resetting their sign-in, so the two cannot deadlock.
+    user = (
         await session.execute(
-            select(CustomerSession, CustomerUser)
-            .join(CustomerUser, CustomerUser.id == CustomerSession.user_id)
-            .where(CustomerSession.id == customer.session.id)
+            select(CustomerUser)
+            .where(CustomerUser.id == customer.user.id)
             .with_for_update(read=True)
+            .execution_options(populate_existing=True)
         )
-    ).first()
-    if row is None:
+    ).scalar_one_or_none()
+    if user is None:
         return False
-    customer_session, user = row
+    customer_session = (
+        await session.execute(
+            select(CustomerSession)
+            .where(
+                CustomerSession.id == customer.session.id,
+                CustomerSession.user_id == user.id,
+            )
+            .with_for_update(read=True)
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one_or_none()
+    if customer_session is None:
+        return False
     return (
         customer_session.stage == "full"
         and customer_session.expires_at > utcnow()

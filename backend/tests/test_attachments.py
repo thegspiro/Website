@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import io
 import os
 from datetime import timedelta
@@ -8,7 +9,7 @@ from pathlib import Path
 import pyotp
 import pytest
 from fastapi import UploadFile
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 
 from app.admin_auth import utcnow
 from app.attachments import (
@@ -409,6 +410,43 @@ async def test_upload_is_refused_once_the_contact_is_disabled(client) -> None:  
         assert not await still_signed_in(session, customer)
         await session.rollback()
     del ticket
+
+
+@integration
+async def test_upload_recheck_waits_for_a_disable_without_deadlock(
+    client,  # noqa: ANN001
+) -> None:
+    """A disable locks the contact, then deletes their sessions. A recheck
+    that starts in between waits for the contact and then sees the result,
+    instead of holding the session and deadlocking."""
+    me, dept_id = await _signed_in_customer(client)
+    async with get_sessionmaker()() as upload, get_sessionmaker()() as admin:
+        customer_session, user = (
+            await upload.execute(
+                select(CustomerSession, CustomerUser).join(
+                    CustomerUser, CustomerUser.id == CustomerSession.user_id
+                )
+            )
+        ).one()
+        department = await upload.get(Department, dept_id)
+        assert department is not None
+        customer = Customer(customer_session, user, department)
+        await upload.commit()
+        # The admin's disable has locked the contact.
+        await admin.execute(
+            select(CustomerUser).where(CustomerUser.id == user.id).with_for_update()
+        )
+        recheck = asyncio.create_task(still_signed_in(upload, customer))
+        await asyncio.sleep(0.3)
+        assert not recheck.done()
+        await admin.execute(
+            update(CustomerUser).where(CustomerUser.id == user.id).values(is_active=False)
+        )
+        await admin.execute(delete(CustomerSession).where(CustomerSession.user_id == user.id))
+        await admin.commit()
+        assert await asyncio.wait_for(recheck, timeout=10) is False
+        await upload.rollback()
+    del me
 
 
 @integration
