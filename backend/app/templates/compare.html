@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% from "_visuals.html" import icon %}
+{% block title %}The Logbook compared with other applications · The Logbook{% endblock %}
+{% block main %}
+{#- Compares The Logbook with the typical hosted subscription model, never
+    with a named product. Every statement about The Logbook can be checked in
+    its source code and licence; statements about other applications describe
+    that model in general and say where products differ. -#}
+<div class="page"><div class="wrap">
+  <h1>The Logbook compared with other applications</h1>
+  <p class="lead">Most department software is rented: the vendor runs it and you pay a subscription. The Logbook is open source software that your department owns and runs. Here is what that changes, including where renting is easier.</p>
+
+  <div class="before-after models">
+    <div class="card model">
+      <h2><span class="card-icon">{{ icon("cloud") }}</span>Rented</h2>
+      <p class="model-kind">Other applications, as a hosted subscription</p>
+      <ul class="model-list">
+        <li>{{ icon("receipt") }} A recurring fee for the software</li>
+        <li>{{ icon("hard-drive") }} Your records on the vendor's servers</li>
+        <li>{{ icon("refresh-cw") }} The vendor runs updates</li>
+      </ul>
+    </div>
+    <span class="ba-arrow" aria-hidden="true">vs</span>
+    <div class="card model together">
+      <h2><img class="model-logo" src="/static/img/logo-128.png" alt="" width="40" height="40">Owned</h2>
+      <p class="model-kind">The Logbook, open source under the MIT licence</p>
+      <ul class="model-list">
+        <li>{{ icon("check") }} No fee for the software, ever</li>
+        <li>{{ icon("check") }} Your records in your own database</li>
+        <li>{{ icon("check") }} You choose when to update, or we do it for you</li>
+      </ul>
+    </div>
+  </div>
+
+  <section class="section">
+    <h2>Side by side</h2>
+    <div class="compare-scroll">
+      <table class="compare">
+        <caption>How The Logbook compares with a typical hosted subscription</caption>
+        <thead>
+          <tr>
+            <th scope="col">Question</th>
+            <th scope="col" class="ours">The Logbook</th>
+            <th scope="col">Other applications <span class="hint">(typical hosted subscription)</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for ic, question, ours, theirs in rows %}
+          <tr>
+            <th scope="row">{{ icon(ic) }} {{ question }}</th>
+            <td class="ours" data-label="The Logbook">{{ icon("check", "icon tick") }} {{ ours }}</td>
+            <td data-label="Other applications">{{ theirs }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2>Where renting is easier, and how we close the gap</h2>
+    <div class="grid">
+      {% for ic, title, text in tradeoffs %}
+      <div class="card">
+        <span class="card-icon">{{ icon(ic) }}</span>
+        <h3>{{ title }}</h3>
+        <p>{{ text }}</p>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="section">
+    <h2>Questions to ask any vendor</h2>
+    <ul class="checks-list">
+      {% for q in questions %}
+      <li>{{ icon("check") }} {{ q }}</li>
+      {% endfor %}
+    </ul>
+  </section>
+
+  <p class="fine-print">"Other applications" means hosted subscription software in general, not any one product. Products differ, and some offer things listed here, such as data exports or self-hosting. Check each vendor's own terms. Statements about The Logbook can be checked in its <a href="https://github.com/{{ source_repo }}">source code and licence</a>.</p>
+  <p><a class="button" href="/features">See every module</a> <a class="button secondary" href="/pricing">Support and pricing</a></p>
+</div></div>
+{% endblock %}

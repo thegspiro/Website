@@ -81,6 +81,107 @@ async def one_place(request: Request) -> Response:
     return render(request, "one_place.html", {"body": local_markdown("one-place")})
 
 
+# The comparison never names another product. Each answer about The Logbook
+# follows from its MIT licence, public code and self-hosted design; each
+# answer about other applications describes the hosted subscription model in
+# general, and the page says that products differ.
+COMPARE_ROWS = (
+    (
+        "hard-drive",
+        "Where do your records live?",
+        "In your own database, on your own server or cloud account.",
+        "On the vendor's servers.",
+    ),
+    (
+        "receipt",
+        "What does the software cost?",
+        "Nothing. There is no fee per member, station or module. You pay only for "
+        "hosting and any support you choose.",
+        "A recurring subscription. How it is priced varies by vendor.",
+    ),
+    (
+        "code",
+        "Can you see how it works?",
+        "Yes. All of the source code is public, so anyone can review or audit it.",
+        "Usually not. The code is private to the vendor.",
+    ),
+    (
+        "puzzle",
+        "Which features do you get?",
+        "Every module. Switch each one on or off to fit your department.",
+        "Depends on the plan you buy.",
+    ),
+    (
+        "door-open",
+        "What if you want to leave?",
+        "Nothing to cancel. You already have the database and the software.",
+        "Depends on the vendor's export tools and contract.",
+    ),
+    (
+        "git-pull-request",
+        "Who decides what changes?",
+        "Anyone can suggest a change on GitHub and see what is being worked on.",
+        "The vendor, on its own roadmap.",
+    ),
+    (
+        "lock",
+        "What if the company behind it closes?",
+        "The software keeps running on your server, and the code stays public.",
+        "Depends on the vendor's plans for that case.",
+    ),
+)
+
+COMPARE_TRADEOFFS = (
+    (
+        "server",
+        "Someone runs the server",
+        "A hosted service does this for you. The Logbook runs on a computer you "
+        "already have, such as an Unraid server, or on a cloud server. We can set "
+        "it up for you.",
+    ),
+    (
+        "refresh-cw",
+        "Updates are your call",
+        "Nothing changes until you choose, but someone has to apply updates. A "
+        "support plan includes upgrade help as new versions ship.",
+    ),
+    (
+        "database",
+        "Backups are your job",
+        "Hosted services back up for you. The Logbook's guides cover backups, and "
+        "we can set them up and check that they restore.",
+    ),
+    (
+        "headset",
+        "Support is separate",
+        "Community help on GitHub is free. For a person with a set response time, "
+        "choose a support plan.",
+    ),
+)
+
+COMPARE_QUESTIONS = (
+    "Can we get a full copy of all our records, in a standard format, at any time?",
+    "What happens to our records if we cancel, or if you close?",
+    "Does the price go up as we add members or stations?",
+    "Which features cost extra?",
+    "Where are our records stored, and who can see them?",
+    "Can someone outside your company review how the software protects our data?",
+)
+
+
+@router.get("/compare", response_class=HTMLResponse)
+async def compare(request: Request) -> Response:
+    return render(
+        request,
+        "compare.html",
+        {
+            "rows": COMPARE_ROWS,
+            "tradeoffs": COMPARE_TRADEOFFS,
+            "questions": COMPARE_QUESTIONS,
+        },
+    )
+
+
 @router.get("/install", response_class=HTMLResponse)
 async def install(request: Request, session: AsyncSession = Depends(get_session)) -> Response:
     content = await _content(session, "install")
