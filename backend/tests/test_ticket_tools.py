@@ -489,8 +489,8 @@ async def test_targets_drive_overdue_lists_and_the_dashboard(client) -> None:  #
 
     dashboard = await client.get("/admin")
     assert "Support at a glance" in dashboard.text
-    assert "<strong>1</strong> overdue" in dashboard.text
-    assert "<strong>3</strong> open with nobody handling" in dashboard.text
+    assert '<span class="kpi-label">Overdue</span><strong>1</strong>' in dashboard.text
+    assert "Open, nobody handling</span><strong>3</strong>" in dashboard.text
     assert "/admin/tickets?status=open&amp;assignee=none" in dashboard.text
     assert "style=" not in dashboard.text.split("<main", 1)[-1]
 
@@ -517,7 +517,7 @@ async def test_tickets_of_a_disabled_admin_count_as_unassigned(client) -> None: 
     assert "Orphaned ticket" in nobody.text
     assert "Finished ticket" not in nobody.text and "Mine to do" not in nobody.text
     dashboard = await client.get("/admin")
-    assert "<strong>1</strong> open with nobody handling" in dashboard.text
+    assert "Open, nobody handling</span><strong>1</strong>" in dashboard.text
 
 
 # Categories -----------------------------------------------------------------

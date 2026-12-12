@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.datastructures import UploadFile
 
 from app.admin_auth import audit, check_csrf, require_admin, utcnow
+from app.admin_nav import admin_nav
 from app.attachments import (
     ALLOWED_TEXT,
     MAX_FILES_PER_MESSAGE,
@@ -70,7 +71,7 @@ from app.support import (
 from app.ticket_followup import follow_up_state
 from app.web import render
 
-router = APIRouter(prefix="/admin")
+router = APIRouter(prefix="/admin", dependencies=[Depends(admin_nav)])
 
 NO_STORE = {"Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow"}
 PAGE_SIZE = 50

@@ -1,5 +1,5 @@
 {% extends "admin/layout.html" %}
-{% block title %}Requests · Admin · The Logbook{% endblock %}
+{% block title %}Dashboard · Admin · The Logbook{% endblock %}
 {% block admin %}
 {% from "admin/_bars.html" import bar %}
 {% macro pages(p, label) -%}
@@ -11,8 +11,15 @@
 </p></nav>
 {% endif %}
 {%- endmacro %}
-<h1>Requests</h1>
-<p>{{ new_counts.quotes }} new quote request{{ "s" if new_counts.quotes != 1 }} · {{ new_counts.contacts }} new message{{ "s" if new_counts.contacts != 1 }} · <a href="/admin/tickets">{{ new_counts.tickets }} ticket{{ "s" if new_counts.tickets != 1 }} waiting on you</a></p>
+<h1>Dashboard</h1>
+<div class="kpis">
+  <a class="kpi" href="/admin/tickets?status=waiting"><span class="kpi-label">Tickets waiting on you</span><strong>{{ new_counts.tickets }}</strong></a>
+  <a class="kpi{% if support.overdue %} alert{% endif %}" href="/admin/tickets?overdue=1"><span class="kpi-label">Overdue</span><strong>{{ support.overdue }}</strong></a>
+  <a class="kpi" href="/admin/tickets?status=open&amp;assignee=none"><span class="kpi-label">Open, nobody handling</span><strong>{{ support.unassigned }}</strong></a>
+  <a class="kpi" href="/admin?status=new#requests"><span class="kpi-label">New quote requests</span><strong>{{ new_counts.quotes }}</strong></a>
+  <a class="kpi" href="/admin?status=new#messages"><span class="kpi-label">New messages</span><strong>{{ new_counts.contacts }}</strong></a>
+</div>
+<p class="hint"><a href="/admin/targets">Response targets</a> decide what counts as overdue.</p>
 <section class="glance" aria-labelledby="glance-heading">
   <h2 id="glance-heading">Support at a glance</h2>
   <div class="glance-grid">
@@ -26,11 +33,6 @@
         {% endfor %}
       </ul>
       <p class="hint">Counts new tickets and ones waiting on you.</p>
-    </div>
-    <div class="card stack tiles">
-      <a class="tile{% if support.overdue %} alert{% endif %}" href="/admin/tickets?overdue=1"><strong>{{ support.overdue }}</strong> overdue</a>
-      <a class="tile" href="/admin/tickets?status=open&amp;assignee=none"><strong>{{ support.unassigned }}</strong> open with nobody handling</a>
-      <p class="hint"><a href="/admin/targets">Response targets</a> decide what counts as overdue.</p>
     </div>
     <div class="card stack">
       <h3>Hours left</h3>
@@ -63,7 +65,8 @@
   </div>
 </section>
 
-<form method="get" action="/admin" class="field">
+<h2 id="requests">Requests</h2>
+<form method="get" action="/admin#requests" class="toolbar">
   <label for="status">Show status</label>
   <select id="status" name="status">
     <option value="">All</option>
@@ -72,7 +75,7 @@
   <button class="button secondary" type="submit">Filter</button>
 </form>
 
-<h2>Quote requests</h2>
+<h3>Quote requests</h3>
 {% if quotes %}
 <table class="admin-table">
   <thead><tr><th scope="col">Received (UTC)</th><th scope="col">Department</th><th scope="col">Contact</th><th scope="col">Help wanted</th><th scope="col">Status</th></tr></thead>
@@ -91,7 +94,7 @@
 {% else %}<p>None.</p>{% endif %}
 {{ pages(quote_pages, "quote requests") }}
 
-<h2>Messages</h2>
+<h3 id="messages">Messages</h3>
 {% if contacts %}
 <table class="admin-table">
   <thead><tr><th scope="col">Received (UTC)</th><th scope="col">From</th><th scope="col">Subject</th><th scope="col">Status</th></tr></thead>

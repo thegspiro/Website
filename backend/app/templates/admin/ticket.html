@@ -14,21 +14,28 @@
 
 <div class="ticket-layout">
 <div class="ticket-main">
-  <h2>Conversation</h2>
+  <h2 class="visually-hidden">Conversation</h2>
+  <div class="thread">
   {% for m, customer_name, admin_email in messages %}
-  <article class="card stack thread-message{% if m.author_type == 'admin' %} from-support{% endif %}">
-    <p class="hint">{% if m.author_type == "admin" %}Support ({{ admin_email or "automatic" }}){% else %}{{ customer_name or "Former contact" }}{% endif %} · {{ m.created_at.strftime("%Y-%m-%d %H:%M") }} UTC</p>
-    <p class="message-body">{{ m.body }}</p>
-    {% if attachments.get(m.id) %}
-    <ul class="attachment-list" aria-label="Attached files">
-      {% for a in attachments[m.id] %}
-      <li><a href="/admin/attachments/{{ a.id }}">{{ a.filename }}</a> <span class="hint">{{ size_text(a.size_bytes) }}</span></li>
-      {% endfor %}
-    </ul>
-    {% endif %}
+  {%- set who = ("Support (" ~ (admin_email or "automatic") ~ ")") if m.author_type == "admin" else (customer_name or "Former contact") %}
+  <article class="thread-message{% if m.author_type == 'admin' %} from-support{% endif %}">
+    <span class="avatar" aria-hidden="true">{% if m.author_type == "admin" %}LB{% else %}{{ (customer_name or "?").split()[:2]|map("first")|join|upper }}{% endif %}</span>
+    <div class="bubble">
+      <p class="hint"><strong>{{ who }}</strong> · {{ m.created_at.strftime("%Y-%m-%d %H:%M") }} UTC</p>
+      <p class="message-body">{{ m.body }}</p>
+      {% if attachments.get(m.id) %}
+      <ul class="attachment-list" aria-label="Attached files">
+        {% for a in attachments[m.id] %}
+        <li><a href="/admin/attachments/{{ a.id }}">{{ a.filename }}</a> <span class="hint">{{ size_text(a.size_bytes) }}</span></li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+    </div>
   </article>
   {% endfor %}
+  </div>
 
+  <section class="composer" aria-labelledby="reply">
   <h2 id="reply">Reply</h2>
   {% if canned %}
   <form method="get" action="/admin/tickets/{{ ticket.id }}#reply" class="canned-picker">
@@ -61,6 +68,7 @@
     </div>
     <button class="button" type="submit">Save</button>
   </form>
+  </section>
 </div>
 
 <aside class="ticket-side" aria-label="Ticket tools">
