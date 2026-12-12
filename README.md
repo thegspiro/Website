@@ -63,6 +63,13 @@ the status. Your replies show in the portal as "The Logbook support", never
 with your admin email. The department's private notes are never sent to the
 portal.
 
+While a contact types a new ticket, the portal suggests up to three `/help`
+guides that match the subject and description, using the search index of the
+current `/help` build. Links open in a new tab so the draft is kept. The draft
+is sent in a POST body (never in a URL or access log), is not stored, and each
+contact may ask for suggestions 600 times an hour. If `/help` has not been
+built yet, or nothing matches well, no suggestions are shown.
+
 ### Ticket and customer tools
 
 - **Ticket page:** set priority (P1 Urgent to P4 Low, new tickets start at P3),

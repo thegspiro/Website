@@ -21,6 +21,7 @@ from app.admin_auth import LOCKOUT_MINUTES, MAX_FAILED_LOGINS, utcnow, verify_to
 from app.attachments import attachments_by_message
 from app.config import Settings, get_settings
 from app.db import get_session
+from app.help_search import help_pages, suggest
 from app.mail import notify_customer_replied, notify_ticket_opened
 from app.models import (
     DEFAULT_PRIORITY,
@@ -63,6 +64,8 @@ router = APIRouter(prefix="/api/portal", dependencies=[Depends(portal_request)])
 PAGE_SIZE = 25
 TICKETS_PER_HOUR = 20
 MESSAGES_PER_HOUR = 60
+# Suggestions are asked for as a contact types, a pause at a time.
+SUGGESTIONS_PER_HOUR = 600
 SUPPORT_NAME = "The Logbook support"
 
 
@@ -511,6 +514,27 @@ async def list_tickets(
 async def _user_limit(user_id: int, bucket: str, limit: int) -> None:
     if not await hit(get_redis(), f"{bucket}:{user_id}", limit, 3600):
         raise HTTPException(status_code=429, detail="Too many messages. Try again in an hour.")
+
+
+class SuggestionQuery(BaseModel):
+    text: str = Field(default="", max_length=2000)
+
+
+# POST, so the draft is never in a URL, where access logs and proxies keep it.
+@router.post("/help-suggestions")
+async def help_suggestions(
+    payload: SuggestionQuery,
+    response: Response,
+    customer: Customer = Depends(require_customer),
+    settings: Settings = Depends(get_settings),
+) -> dict[str, Any]:
+    """Guides from /help that may answer what the contact is typing into a
+    new ticket. The text is only matched, never stored or logged."""
+    _no_store(response)
+    if not await hit(get_redis(), f"suggest:{customer.user.id}", SUGGESTIONS_PER_HOUR, 3600):
+        raise HTTPException(status_code=429, detail="Too many requests. Try again later.")
+    found = suggest(help_pages(settings), payload.text)
+    return {"suggestions": [{"url": s.url, "title": s.title, "snippet": s.snippet} for s in found]}
 
 
 @router.post("/tickets", status_code=201)

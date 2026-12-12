@@ -60,7 +60,7 @@ describe('tickets', () => {
     await user.type(screen.getByLabelText('What do you need help with?'), 'It jams.');
     await user.click(screen.getByRole('button', { name: 'Send' }));
     expect(await screen.findByRole('heading', { name: 'Printer' })).toBeInTheDocument();
-    const post = calls.find((c) => c.init.method === 'POST')!;
+    const post = calls.find((c) => c.url === '/api/portal/tickets' && c.init.method === 'POST')!;
     expect(bodyOf(post.init)).toEqual({ subject: 'Printer', body: 'It jams.' });
   });
 });
