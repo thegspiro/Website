@@ -802,6 +802,7 @@ async def _ticket_page(
             "body": body,
             "version": ticket_version(ticket, rows[-1][0].id if rows else None),
             "time_form": None,
+            "chosen_status": None,
             **(extra or {}),
         },
         status_code=status_code,
@@ -877,9 +878,18 @@ async def ticket_reply(
             409,
             locking=True,
         )
+    # A refused reply keeps the status the admin chose, as well as the text.
+    kept = {"chosen_status": new_status}
     if len(body) > 20000:
         return await _ticket_page(
-            request, session, auth, ticket, "The reply is too long.", body[:20000], 422
+            request,
+            session,
+            auth,
+            ticket,
+            "The reply is too long.",
+            body[:20000],
+            422,
+            extra=kept,
         )
     if uploads and not body:
         return await _ticket_page(
@@ -890,6 +900,7 @@ async def ticket_reply(
             "Write a short note to go with the files, then choose them again.",
             body,
             422,
+            extra=kept,
         )
     if len(uploads) > MAX_FILES_PER_MESSAGE:
         return await _ticket_page(
@@ -900,6 +911,7 @@ async def ticket_reply(
             f"Attach up to {MAX_FILES_PER_MESSAGE} files to one reply. Choose them again.",
             body,
             422,
+            extra=kept,
         )
     # Files are checked and saved before anything changes in the database,
     # so a refused file leaves the ticket exactly as it was.
@@ -918,6 +930,7 @@ async def ticket_reply(
             body,
             422,
             locking=True,
+            extra=kept,
         )
     stored_keys = [s.key for s in stored]
     now = utcnow()

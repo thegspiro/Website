@@ -181,6 +181,31 @@ class Customer:
         self.department = department
 
 
+async def still_signed_in(session: AsyncSession, customer: Customer) -> bool:
+    """Re-reads the contact's sign-in with a shared lock, for a request that
+    waited (a file upload) after require_customer checked it. Disabling the
+    contact or ending their sign-ins then either happened first, and is seen
+    here, or waits until this request's transaction ends."""
+    row = (
+        await session.execute(
+            select(CustomerSession, CustomerUser)
+            .join(CustomerUser, CustomerUser.id == CustomerSession.user_id)
+            .where(CustomerSession.id == customer.session.id)
+            .with_for_update(read=True)
+        )
+    ).first()
+    if row is None:
+        return False
+    customer_session, user = row
+    return (
+        customer_session.stage == "full"
+        and customer_session.expires_at > utcnow()
+        and user.is_active
+        and user.totp_enabled
+        and user.department_id == customer.department.id
+    )
+
+
 async def require_customer(
     request: Request,
     _: None = Depends(portal_request),
