@@ -1,56 +1,6 @@
-/* The Logbook's look. Colour values are copied from the application's theme
-   tokens (the-logbook: frontend/src/styles/index.css, mirrored in
-   docs-site/content/stylesheets/extra.css), so the business site, the help
-   pages and the app read as one product. Dark mode uses white for every text
-   tier because no grey reaches 7:1 contrast on the slate-to-red gradient. */
-:root {
-  --bg: #f1f5f9;
-  --bg-via: #fef2f2;
-  --surface: #ffffff;
-  --surface-2: #f8fafc;
-  --border: #e2e8f0;
-  --text: #0f172a;
-  --text-2: #334155;
-  --text-muted: #475569;
-  --link: #b91c1c;
-  --brand: #991b1b;
-  --brand-dark: #7f1d1d;
-  --on-brand: #ffffff;
-  --input-bg: #f8fafc;
-  --input-border: #64748b;
-  --danger-bg: #fef2f2;
-  --danger-border: #fecaca;
-  --danger-text: #7f1d1d;
-  --success-bg: #f0fdf4;
-  --success-border: #bbf7d0;
-  --success-text: #14532d;
-  --radius: 10px;
-  --max: 72rem;
-  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  color-scheme: light dark;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0f172a;
-    --bg-via: #7f1d1d;
-    --surface: #1e293b;
-    --surface-2: #0f172a;
-    --border: #334155;
-    --text: #ffffff;
-    --text-2: #ffffff;
-    --text-muted: #ffffff;
-    --link: #fecaca;
-    --input-bg: #1e293b;
-    --input-border: #94a3b8;
-    --danger-bg: #450a0a;
-    --danger-border: #991b1b;
-    --danger-text: #ffffff;
-    --success-bg: #052e16;
-    --success-border: #166534;
-    --success-text: #ffffff;
-  }
-}
+/* The Logbook's look. Colours, type, spacing, corners and shadows live in
+   tokens.css; this file only uses them. Change a value there, not here. */
+@import url("tokens.css");
 
 *, *::before, *::after { box-sizing: border-box; }
 
