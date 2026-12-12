@@ -133,8 +133,16 @@ stale_by_age() {
 # that is not its own.
 recover_lock() {
     guard="$backups/.lock.recover"
+    # A signal while the guard is made or removed is held until ownership
+    # is recorded, so the handler never leaves our guard or removes another.
+    pending_signal=
+    trap 'pending_signal=1' INT TERM
+    if mkdir "$guard" 2>/dev/null; then
+        guard_held=1
+    fi
     trap 'on_signal' INT TERM
-    if ! mkdir "$guard" 2>/dev/null; then
+    [ -z "$pending_signal" ] || on_signal
+    if [ "${guard_held:-}" != 1 ]; then
         # Never removed by another run: removing a guard by name could remove
         # a fresh one. It is held for a moment and dropped on a signal, so it
         # is only left behind if a run is killed outright inside it.
@@ -145,7 +153,6 @@ recover_lock() {
         trap - INT TERM
         return 1
     fi
-    guard_held=1
     recovered=1
     if [ "$1" = age ]; then
         if stale_by_age; then
@@ -158,9 +165,15 @@ recover_lock() {
         clear_lock
         if take_lock; then recovered=0; fi
     fi
+    trap 'pending_signal=1' INT TERM
     rmdir "$guard" 2>/dev/null || true
     guard_held=
-    [ "$recovered" = 0 ] || trap - INT TERM
+    if [ "$recovered" = 0 ]; then
+        trap 'on_signal' INT TERM
+    else
+        trap - INT TERM
+    fi
+    [ -z "$pending_signal" ] || on_signal
     return "$recovered"
 }
 
