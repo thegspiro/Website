@@ -113,6 +113,8 @@ async def test_compare_names_no_other_product(client) -> None:  # noqa: ANN001
     assert html.count("<tr>") == 1 + 7
     nav = html.split("</nav>", 1)[0]
     assert 'href="/compare"' in nav
+    # The table can scroll sideways, so keyboard users can reach it.
+    assert 'class="compare-scroll" tabindex="0" role="region"' in html
 
 
 async def test_our_story_renders_local_markdown(client) -> None:  # noqa: ANN001
