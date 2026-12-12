@@ -215,3 +215,49 @@ async def test_support_policy_shows_the_response_targets(client) -> None:  # noq
     # P3 and P4 have no target set.
     assert after.count("As time allows") == 2
     assert 'href="/support-policy"' in (await client.get("/pricing")).text
+
+
+async def test_menus_reach_every_page_without_script(client) -> None:  # noqa: ANN001
+    """The wide menu and the phone menu both list every page, open with
+    <details> (no script), and mark the current page, also on the Product
+    menu when one of its pages is open."""
+    from app.web import NAV
+
+    html = (await client.get("/features")).text
+    assert "<script" not in html
+    header = html.split("</header>", 1)[0]
+    wide = header.split('class="site-nav nav-wide"', 1)[1].split("</nav>", 1)[0]
+    phone = header.split('class="nav-phone-panel"', 1)[1].split("</nav>", 1)[0]
+    for href, _label in NAV:
+        assert f'href="{href}"' in wide, href
+        assert f'href="{href}"' in phone, href
+    assert '<details class="nav-group">' in wide
+    assert '<summary class="is-current">Product' in wide
+    assert wide.count('aria-current="page"') == 1
+    assert 'href="/quote"' in wide and 'href="/quote"' in phone
+    assert 'href="/portal/"' in phone
+
+    pricing = (await client.get("/pricing")).text.split("</header>", 1)[0]
+    assert '<summary class="is-current">' not in pricing
+    assert '<a href="/pricing" aria-current="page">' in pricing
+
+
+async def test_footer_groups_links(client) -> None:  # noqa: ANN001
+    footer = (await client.get("/")).text.split('<footer class="site-footer">', 1)[1]
+    for label in ("Product", "Get started", "More"):
+        assert f'<nav aria-label="{label}">' in footer
+    for href in ("/install", "/faq", "/changelog", "/support-policy", "/contact", "/portal/"):
+        assert f'href="{href}"' in footer, href
+
+
+async def test_home_and_pricing_are_visual(client) -> None:  # noqa: ANN001
+    home = (await client.get("/")).text
+    assert '<section class="facts" aria-label="At a glance">' in home
+    assert '<ul class="tour-grid bento">' in home
+    assert '<div class="cta-band">' in home
+    pricing = (await client.get("/pricing")).text
+    assert pricing.count('<li class="tier') == 4
+    assert pricing.count('<span class="step-icon">') == 3
+    # Each tier says how it is priced and leads somewhere.
+    for price in ("Free", "One-time, quoted", "By the hour, quoted", "Ongoing, quoted"):
+        assert f'<p class="tier-price">{price}</p>' in pricing
