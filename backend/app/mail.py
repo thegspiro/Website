@@ -81,6 +81,27 @@ def support_inbox(settings: Settings) -> str:
     return settings.mail_notify_to or settings.mail_from
 
 
+async def notify_new_request(
+    session: AsyncSession, settings: Settings, kind: str, item_id: int, department: str
+) -> None:
+    """Tell the support inbox about a new quote request or contact message
+    from the public site, so a lead is answered quickly. Like the ticket
+    notices it carries no message text: the details stay behind sign-in."""
+    if kind == "quote":
+        what, path, email_kind = "quote request", "quotes", "quote_request_received"
+    else:
+        what, path, email_kind = "contact message", "contacts", "contact_message_received"
+    link = f"{settings.public_base_url}/admin/{path}/{item_id}"
+    await queue_email(
+        session,
+        settings,
+        support_inbox(settings),
+        f"New {what} from {department}",
+        f"A new {what} arrived from the website.\n\nOpen it in admin:\n{link}\n",
+        email_kind,
+    )
+
+
 async def notify_ticket_opened(
     session: AsyncSession, settings: Settings, ticket: Ticket, department: Department
 ) -> None:

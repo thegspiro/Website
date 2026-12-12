@@ -14,6 +14,7 @@ from app.config import Settings, get_settings
 from app.db import get_session
 from app.forms import ContactForm, QuoteForm, errors_by_field
 from app.legal import PAGES, is_live, legal_html
+from app.mail import notify_new_request
 from app.models import ContactMessage, ContentItem, QuoteRequest, Release
 from app.ratelimit import get_redis, hit
 from app.security import check_form_token, client_ip, ip_hash, make_form_token
@@ -357,6 +358,8 @@ async def quote_submit(
         )
     record = QuoteRequest(**data.model_dump(), ip_hash=hashed, status="new")
     session.add(record)
+    await session.flush()
+    await notify_new_request(session, settings, "quote", record.id, data.department_name)
     await session.commit()
     logger.info("quote request {} stored", record.id)
     return RedirectResponse("/thanks", status_code=303)
@@ -399,6 +402,10 @@ async def contact_submit(
         )
     record = ContactMessage(**data.model_dump(), ip_hash=hashed, status="new")
     session.add(record)
+    await session.flush()
+    await notify_new_request(
+        session, settings, "contact", record.id, data.organization or data.name
+    )
     await session.commit()
     logger.info("contact message {} stored", record.id)
     return RedirectResponse("/thanks", status_code=303)
