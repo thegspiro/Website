@@ -53,6 +53,8 @@ async def test_pages_stay_hidden_until_switched_on(client) -> None:  # noqa: ANN
         assert (await client.head(path)).status_code == 404
     home = await client.get("/")
     assert 'href="/terms"' not in home.text
+    sitemap = (await client.get("/sitemap-site.xml")).text
+    assert "/terms</loc>" not in sitemap and "/privacy</loc>" not in sitemap
 
 
 @pytest.mark.integration
@@ -66,6 +68,8 @@ async def test_only_finished_pages_go_live(client, filled, monkeypatch) -> None:
     home = await client.get("/")
     assert '<a href="/terms">Terms of Service</a>' in home.text
     assert 'href="/privacy"' not in home.text
+    sitemap = (await client.get("/sitemap-site.xml")).text
+    assert "/terms</loc>" in sitemap and "/privacy</loc>" not in sitemap
 
 
 @pytest.mark.integration

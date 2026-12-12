@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from app.config import get_settings
 from app.db import get_sessionmaker
 from app.models import ContentItem, Release, ResponseTarget
 from tests.helpers import HELP_CSP, SHA_A, clear_help, make_release
@@ -198,6 +199,59 @@ async def test_static_assets(client) -> None:  # noqa: ANN001
 async def test_health(client) -> None:  # noqa: ANN001
     assert (await client.get("/healthz")).text == "ok"
     assert (await client.get("/readyz")).status_code == 200
+
+
+async def test_robots_and_sitemap(client) -> None:  # noqa: ANN001
+    base = get_settings().public_base_url
+    robots = await client.get("/robots.txt")
+    assert robots.status_code == 200
+    assert robots.headers["content-type"].startswith("text/plain")
+    for line in ("Disallow: /admin", "Disallow: /portal", "Disallow: /api/"):
+        assert line in robots.text
+    assert f"Sitemap: {base}/sitemap.xml" in robots.text
+
+    index = await client.get("/sitemap.xml")
+    assert index.status_code == 200
+    assert index.headers["content-type"].startswith("application/xml")
+    assert "<sitemapindex" in index.text
+    assert re.findall(r"<loc>([^<]+)</loc>", index.text) == [f"{base}/sitemap-site.xml"]
+
+    sitemap = await client.get("/sitemap-site.xml")
+    assert sitemap.status_code == 200
+    assert sitemap.headers["content-type"].startswith("application/xml")
+    locs = re.findall(r"<loc>([^<]+)</loc>", sitemap.text)
+    assert f"{base}/" in locs and f"{base}/pricing" in locs
+    assert not any("/admin" in loc or "/portal" in loc for loc in locs)
+    # Every listed page answers.
+    for loc in locs:
+        path = loc.removeprefix(base)
+        if path != "/help/":
+            assert (await client.get(path)).status_code == 200, path
+
+
+async def test_sitemap_index_includes_the_help_sitemap(  # noqa: ANN001
+    client, help_dir: Path
+) -> None:
+    base = get_settings().public_base_url
+    make_release(help_dir, SHA_A, {"index.html": "x"})
+    index = await client.get("/sitemap.xml")
+    assert re.findall(r"<loc>([^<]+)</loc>", index.text) == [f"{base}/sitemap-site.xml"]
+    make_release(help_dir, SHA_A, {"index.html": "x", "sitemap.xml": "<urlset/>"}, build=1)
+    index = await client.get("/sitemap.xml")
+    assert re.findall(r"<loc>([^<]+)</loc>", index.text) == [
+        f"{base}/sitemap-site.xml",
+        f"{base}/help/sitemap.xml",
+    ]
+    assert (await client.get("/help/sitemap.xml")).text == "<urlset/>"
+
+
+async def test_pages_have_link_preview_tags(client) -> None:  # noqa: ANN001
+    html = (await client.get("/pricing")).text
+    assert '<meta property="og:title" content="Support and pricing · The Logbook">' in html
+    description = re.search(r'<meta name="description" content="([^"]+)"', html)
+    assert description and "quoted" in description.group(1)
+    assert f'<meta property="og:description" content="{description.group(1)}">' in html
+    assert 'property="og:image" content="' in html
 
 
 async def test_support_policy_shows_the_response_targets(client) -> None:  # noqa: ANN001
