@@ -17,6 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.admin_auth import LOCKOUT_MINUTES, MAX_FAILED_LOGINS, utcnow, verify_totp
+from app.attachments import attachments_by_message
 from app.config import Settings, get_settings
 from app.db import get_session
 from app.mail import notify_customer_replied, notify_ticket_opened
@@ -529,21 +530,21 @@ async def create_ticket(
     )
     session.add(ticket)
     await session.flush()
-    session.add(
-        TicketMessage(
-            ticket_id=ticket.id,
-            author_type="customer",
-            customer_user_id=customer.user.id,
-            body=payload.body,
-            created_at=now,
-        )
+    first = TicketMessage(
+        ticket_id=ticket.id,
+        author_type="customer",
+        customer_user_id=customer.user.id,
+        body=payload.body,
+        created_at=now,
     )
+    session.add(first)
     await audit(
         session, request, settings, "ticket_opened", customer.user.id, f"ticket:{ticket.id}"
     )
     await notify_ticket_opened(session, settings, ticket, customer.department)
     await session.commit()
-    return {"id": ticket.id}
+    # message_id lets the portal attach files to the first message.
+    return {"id": ticket.id, "message_id": first.id}
 
 
 async def _department_ticket(
@@ -577,6 +578,7 @@ async def get_ticket(
             .order_by(TicketMessage.id)
         )
     ).all()
+    files = await attachments_by_message(session, ticket.id)
     messages = []
     for message, customer_name in rows:
         if message.author_type == "admin":
@@ -590,6 +592,10 @@ async def get_ticket(
                 "author_name": author,
                 "body": message.body,
                 "created_at": message.created_at.isoformat() + "Z",
+                "attachments": [
+                    {"id": a.id, "filename": a.filename, "size": a.size_bytes}
+                    for a in files.get(message.id, [])
+                ],
             }
         )
     return {"ticket": _ticket_summary(ticket), "messages": messages}

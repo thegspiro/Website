@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link, useParams } from 'react-router';
-import { api, ApiError, formatWhen, type TicketMessage, type TicketSummary } from '../api';
+import { Link, useLocation, useParams } from 'react-router';
+import { api, ApiError, formatWhen, uploadAll, type TicketMessage, type TicketSummary } from '../api';
+import { AttachmentList, FilePicker } from '../Attachments';
 import { StatusBadge } from './TicketsPage';
 
 interface TicketDetail {
@@ -13,8 +14,15 @@ export function TicketPage() {
   const id = Number.parseInt(ticketId ?? '', 10);
   const [data, setData] = useState<TicketDetail | null>(null);
   const [error, setError] = useState(Number.isInteger(id) && id > 0 ? '' : 'Ticket not found');
+  const location = useLocation();
   const [reply, setReply] = useState('');
   const [replyError, setReplyError] = useState('');
+  const [files, setFiles] = useState<File[]>([]);
+  const [fileProblems, setFileProblems] = useState<string[]>([]);
+  const [failedFiles, setFailedFiles] = useState<string[]>(() => {
+    const state = location.state as { failedFiles?: unknown } | null;
+    return Array.isArray(state?.failedFiles) ? state.failedFiles.map(String) : [];
+  });
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -36,9 +44,13 @@ export function TicketPage() {
     event.preventDefault();
     setBusy(true);
     setReplyError('');
+    setFailedFiles([]);
     try {
-      await api(`/tickets/${id}/messages`, { method: 'POST', body: { body: reply } });
+      const sent = await api<{ id: number }>(`/tickets/${id}/messages`, { method: 'POST', body: { body: reply } });
       setReply('');
+      setFailedFiles(await uploadAll(id, sent.id, files));
+      setFiles([]);
+      setFileProblems([]);
       setData(await api<TicketDetail>(`/tickets/${id}`));
     } catch (err) {
       setReplyError(err instanceof ApiError ? err.message : 'Something went wrong. Try again.');
@@ -55,6 +67,16 @@ export function TicketPage() {
       {error && (
         <div className="alert" role="alert">
           {error}
+        </div>
+      )}
+      {failedFiles.length > 0 && (
+        <div className="alert" role="alert">
+          <p>Your message was sent, but these files were not attached. Add them to a new reply:</p>
+          <ul className="mt-1 list-disc pl-5">
+            {failedFiles.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
         </div>
       )}
       {!data && !error && <p role="status">Loading…</p>}
@@ -80,6 +102,7 @@ export function TicketPage() {
                   {formatWhen(message.created_at)}
                 </p>
                 <p className="break-words whitespace-pre-wrap">{message.body}</p>
+                <AttachmentList files={message.attachments} />
               </li>
             ))}
           </ol>
@@ -105,6 +128,7 @@ export function TicketPage() {
                 value={reply}
                 onChange={(e) => setReply(e.target.value)}
               />
+              <FilePicker files={files} onChange={setFiles} problems={fileProblems} onProblems={setFileProblems} />
               <button className="button" type="submit" disabled={busy}>
                 Send reply
               </button>

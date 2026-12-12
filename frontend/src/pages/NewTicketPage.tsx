@@ -1,11 +1,14 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { api, ApiError } from '../api';
+import { api, ApiError, uploadAll } from '../api';
+import { FilePicker } from '../Attachments';
 
 export function NewTicketPage() {
   const navigate = useNavigate();
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
+  const [files, setFiles] = useState<File[]>([]);
+  const [fileProblems, setFileProblems] = useState<string[]>([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -14,8 +17,13 @@ export function NewTicketPage() {
     setBusy(true);
     setError('');
     try {
-      const created = await api<{ id: number }>('/tickets', { method: 'POST', body: { subject, body } });
-      navigate(`/tickets/${created.id}`, { replace: true });
+      const created = await api<{ id: number; message_id: number }>('/tickets', {
+        method: 'POST',
+        body: { subject, body },
+      });
+      const failed = await uploadAll(created.id, created.message_id, files);
+      // The ticket page says which files didn't make it.
+      navigate(`/tickets/${created.id}`, { replace: true, state: { failedFiles: failed } });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Something went wrong. Try again.');
       setBusy(false);
@@ -66,8 +74,9 @@ export function NewTicketPage() {
             onChange={(e) => setBody(e.target.value)}
           />
         </div>
+        <FilePicker files={files} onChange={setFiles} problems={fileProblems} onProblems={setFileProblems} />
         <button className="button" type="submit" disabled={busy}>
-          Send
+          {busy && files.length > 0 ? 'Sending files…' : 'Send'}
         </button>
       </form>
     </div>

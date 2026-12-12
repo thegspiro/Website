@@ -18,6 +18,13 @@
   <article class="card stack thread-message{% if m.author_type == 'admin' %} from-support{% endif %}">
     <p class="hint">{% if m.author_type == "admin" %}Support ({{ admin_email or "former admin" }}){% else %}{{ customer_name or "Former contact" }}{% endif %} · {{ m.created_at.strftime("%Y-%m-%d %H:%M") }} UTC</p>
     <p class="message-body">{{ m.body }}</p>
+    {% if attachments.get(m.id) %}
+    <ul class="attachment-list" aria-label="Attached files">
+      {% for a in attachments[m.id] %}
+      <li><a href="/admin/attachments/{{ a.id }}">{{ a.filename }}</a> <span class="hint">{{ size_text(a.size_bytes) }}</span></li>
+      {% endfor %}
+    </ul>
+    {% endif %}
   </article>
   {% endfor %}
 
@@ -34,12 +41,16 @@
   {% else %}
   <p class="hint">Tip: <a href="/admin/canned">save replies you send often</a> to start from them here.</p>
   {% endif %}
-  <form class="form" method="post" action="/admin/tickets/{{ ticket.id }}">
+  <form class="form" method="post" action="/admin/tickets/{{ ticket.id }}" enctype="multipart/form-data">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <input type="hidden" name="version" value="{{ version }}">
     <div class="field">
       <label for="body">Reply to the department <span class="hint">(optional; leave empty to change the status only)</span></label>
       <textarea id="body" name="body" maxlength="20000">{{ body }}</textarea>
+    </div>
+    <div class="field">
+      <label for="files">Attach files <span class="hint">(up to {{ max_files }}, 10 MB each: {{ allowed_files }}; needs a reply)</span></label>
+      <input id="files" name="files" type="file" multiple accept=".png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.log,.csv,.docx,.xlsx">
     </div>
     <div class="field">
       <label for="status">Status after saving</label>

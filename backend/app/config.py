@@ -67,6 +67,9 @@ class Settings(BaseSettings):
     # Where the /help builds are kept. Shared by the worker (writes) and the
     # API (reads) through a volume.
     help_dir: str = "/data/help"
+    # Ticket attachments, on a volume the API can write. Back it up with the
+    # database.
+    attachments_dir: str = "/data/attachments"
     help_keep_releases: int = Field(default=3, ge=1, le=20)
     help_build_timeout_seconds: int = Field(default=900, ge=60, le=7200)
 

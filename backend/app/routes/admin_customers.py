@@ -15,8 +15,18 @@ from pydantic import BaseModel, Field, ValidationError, field_validator
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.datastructures import UploadFile
 
 from app.admin_auth import audit, check_csrf, require_admin, utcnow
+from app.attachments import (
+    ALLOWED_TEXT,
+    MAX_FILES_PER_MESSAGE,
+    AttachmentError,
+    attachments_by_message,
+    remove_stored,
+    size_text,
+    store_upload,
+)
 from app.config import Settings, get_settings
 from app.db import get_session
 from app.forms import PHONE_RE, Text, _email, errors_by_field
@@ -37,6 +47,7 @@ from app.models import (
     Quote,
     ResponseTarget,
     Ticket,
+    TicketAttachment,
     TicketMessage,
 )
 from app.portal_auth import end_all_sessions
@@ -776,6 +787,10 @@ async def _ticket_page(
         {
             **_base_context(auth),
             **tools,
+            "attachments": await attachments_by_message(session, ticket.id),
+            "size_text": size_text,
+            "max_files": MAX_FILES_PER_MESSAGE,
+            "allowed_files": ALLOWED_TEXT,
             "ticket": ticket,
             "dept": dept,
             "messages": rows,
@@ -825,6 +840,8 @@ async def ticket_reply(
     form = await request.form()
     new_status = str(form.get("status") or "")
     body = str(form.get("body") or "").strip()
+    # A file input with nothing chosen still sends one empty, unnamed part.
+    uploads = [f for f in form.getlist("files") if isinstance(f, UploadFile) and f.filename]
     ticket = (
         await session.execute(
             select(Ticket)
@@ -858,18 +875,71 @@ async def ticket_reply(
         return await _ticket_page(
             request, session, auth, ticket, "The reply is too long.", body[:20000], 422
         )
+    if uploads and not body:
+        return await _ticket_page(
+            request,
+            session,
+            auth,
+            ticket,
+            "Write a short note to go with the files, then choose them again.",
+            body,
+            422,
+        )
+    if len(uploads) > MAX_FILES_PER_MESSAGE:
+        return await _ticket_page(
+            request,
+            session,
+            auth,
+            ticket,
+            f"Attach up to {MAX_FILES_PER_MESSAGE} files to one reply. Choose them again.",
+            body,
+            422,
+        )
+    # Files are checked and saved before anything changes in the database,
+    # so a refused file leaves the ticket exactly as it was.
+    stored = []
+    try:
+        for upload in uploads:
+            stored.append(await store_upload(settings, upload))
+    except AttachmentError as exc:
+        remove_stored(settings, [s.key for s in stored])
+        return await _ticket_page(
+            request,
+            session,
+            auth,
+            ticket,
+            f"{exc} Nothing was sent; choose the files again.",
+            body,
+            422,
+            locking=True,
+        )
+    stored_keys = [s.key for s in stored]
     now = utcnow()
     if body:
-        session.add(
-            TicketMessage(
-                ticket_id=ticket.id,
-                author_type="admin",
-                admin_user_id=auth[1].id,
-                body=body,
-                created_at=now,
-            )
+        message = TicketMessage(
+            ticket_id=ticket.id,
+            author_type="admin",
+            admin_user_id=auth[1].id,
+            body=body,
+            created_at=now,
         )
+        session.add(message)
         ticket.last_activity_at = now
+        if stored:
+            await session.flush()
+            for item in stored:
+                session.add(
+                    TicketAttachment(
+                        ticket_id=ticket.id,
+                        message_id=message.id,
+                        storage_key=item.key,
+                        filename=item.filename,
+                        content_type=item.content_type,
+                        size_bytes=item.size_bytes,
+                        sha256=item.sha256,
+                        created_at=now,
+                    )
+                )
     changed = new_status != ticket.status
     ticket.status = new_status
     mark_waiting(ticket, now, answered=bool(body))
@@ -884,7 +954,11 @@ async def ticket_reply(
         )
     if body:
         await notify_support_replied(session, settings, ticket)
-    await session.commit()
+    try:
+        await session.commit()
+    except BaseException:
+        remove_stored(settings, stored_keys)
+        raise
     return RedirectResponse(f"/admin/tickets/{ticket.id}", status_code=303)
 
 

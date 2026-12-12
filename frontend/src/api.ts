@@ -43,6 +43,29 @@ export async function api<T>(
   } catch {
     throw new ApiError(0, 'Could not reach the server. Check your connection and try again.');
   }
+  return readResponse<T>(response);
+}
+
+/** Send one file to a message the signed-in contact just posted. */
+export async function uploadAttachment(ticketId: number, messageId: number, file: File): Promise<Attachment> {
+  const form = new FormData();
+  form.append('file', file, file.name);
+  let response: Response;
+  try {
+    response = await fetch(`/api/portal/tickets/${ticketId}/messages/${messageId}/attachments`, {
+      method: 'POST',
+      // No Content-Type: the browser sets the multipart boundary.
+      headers: { 'X-Requested-With': 'logbook-portal', Accept: 'application/json', 'X-CSRF-Token': csrfToken },
+      credentials: 'same-origin',
+      body: form,
+    });
+  } catch {
+    throw new ApiError(0, 'Could not reach the server. Check your connection and try again.');
+  }
+  return readResponse<Attachment>(response);
+}
+
+async function readResponse<T>(response: Response): Promise<T> {
   const data: unknown = await response.json().catch(() => null);
   if (!response.ok) {
     const body = (data ?? {}) as { detail?: unknown; problems?: unknown };
@@ -67,12 +90,54 @@ export interface TicketSummary {
   last_activity_at: string;
 }
 
+export interface Attachment {
+  id: number;
+  filename: string;
+  size: number;
+}
+
 export interface TicketMessage {
   id: number;
   author_type: 'customer' | 'admin';
   author_name: string;
   body: string;
   created_at: string;
+  attachments?: Attachment[];
+}
+
+// Must match backend/app/attachments.py.
+export const MAX_FILES = 5;
+export const MAX_FILE_BYTES = 10 * 1024 * 1024;
+export const FILE_TYPES = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.pdf', '.txt', '.log', '.csv', '.docx', '.xlsx'];
+
+export function formatSize(bytes: number): string {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/** Why a chosen file can't be sent, or '' if it can. */
+export function fileProblem(file: File): string {
+  const dot = file.name.lastIndexOf('.');
+  const ext = dot >= 0 ? file.name.slice(dot).toLowerCase() : '';
+  if (!FILE_TYPES.includes(ext)) return 'this type of file can’t be attached';
+  if (file.size === 0) return 'the file is empty';
+  if (file.size > MAX_FILE_BYTES) return 'files can be up to 10 MB';
+  return '';
+}
+
+/** Upload files one by one; returns a line for each one that failed. */
+export async function uploadAll(ticketId: number, messageId: number, files: File[]): Promise<string[]> {
+  const failed: string[] = [];
+  for (const file of files) {
+    try {
+      await uploadAttachment(ticketId, messageId, file);
+    } catch (err) {
+      const reason = err instanceof ApiError ? err.message : 'could not be sent';
+      // The server's file checks already start with the file's name.
+      failed.push(reason.startsWith(`${file.name}:`) ? reason : `${file.name}: ${reason}`);
+    }
+  }
+  return failed;
 }
 
 export interface DepartmentInfo {

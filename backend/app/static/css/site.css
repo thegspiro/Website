@@ -257,6 +257,7 @@ dl.details dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .stack { margin-bottom: 1.25rem; }
 .thread-message.from-support { border-left: 4px solid var(--brand); }
 .message-body { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+.attachment-list { list-style: none; margin: 0; padding: 0.5rem 0 0; border-top: 1px solid var(--border); display: grid; gap: 0.25rem; }
 .copy-field { width: 100%; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .status-waiting_on_us { color: var(--link); }
 

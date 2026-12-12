@@ -41,6 +41,7 @@ x-app-env: &app-env
   PORTAL_SESSION_HOURS: ${PORTAL_SESSION_HOURS:-12}
   PORTAL_INVITE_DAYS: ${PORTAL_INVITE_DAYS:-7}
   HELP_DIR: /data/help
+  ATTACHMENTS_DIR: /data/attachments
   SMTP_HOST: ${SMTP_HOST:-}
   SMTP_PORT: ${SMTP_PORT:-587}
   SMTP_USERNAME: ${SMTP_USERNAME:-}
@@ -124,9 +125,13 @@ services:
     <<: *hardening
     image: logbook-website:${WEBSITE_IMAGE_TAG:-local}
     container_name: logbook-website-api
-    environment: *app-env
+    environment:
+      <<: *app-env
+      # Uploads are spooled next to where they end up, not in the small /tmp.
+      TMPDIR: /data/attachments/.incoming
     volumes:
       - help-data:/data/help:ro
+      - attachments-data:/data/attachments
     networks:
       - website-internal
       - website-data
@@ -214,6 +219,8 @@ volumes:
     name: logbook-website-mysql
   help-data:
     name: logbook-website-help
+  attachments-data:
+    name: logbook-website-attachments
 
 networks:
   website-internal:

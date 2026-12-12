@@ -485,3 +485,21 @@ class QuoteItem(Base):
     quantity: Mapped[Decimal] = mapped_column(Numeric(10, 2))
     unit_cents: Mapped[int] = mapped_column(Integer)
     line_cents: Mapped[int] = mapped_column(Integer)
+
+
+class TicketAttachment(Base):
+    """A file attached to a ticket message. The bytes are on disk under
+    ATTACHMENTS_DIR, named by storage_key; nothing here is a path."""
+
+    __tablename__ = "ticket_attachments"
+    __table_args__ = (Index("ix_ticket_attachments_message", "message_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    ticket_id: Mapped[int] = mapped_column(ForeignKey("tickets.id", ondelete="CASCADE"))
+    message_id: Mapped[int] = mapped_column(ForeignKey("ticket_messages.id", ondelete="CASCADE"))
+    storage_key: Mapped[str] = mapped_column(String(32), unique=True)
+    filename: Mapped[str] = mapped_column(String(160))
+    content_type: Mapped[str] = mapped_column(String(100))
+    size_bytes: Mapped[int] = mapped_column(Integer)
+    sha256: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())

@@ -36,6 +36,7 @@ os.environ.update(
         "COOKIE_SECURE": "false",
         "TRUST_CLOUDFLARE_HEADERS": "true",
         "HELP_DIR": tempfile.mkdtemp(prefix="help-"),
+        "ATTACHMENTS_DIR": tempfile.mkdtemp(prefix="attachments-"),
         "TURNSTILE_SECRET_KEY": "",
         "FORM_RATE_LIMIT_PER_HOUR": "3",
         "LOGIN_RATE_LIMIT_PER_15MIN": "20",
@@ -43,6 +44,7 @@ os.environ.update(
 )
 
 TABLES = (
+    "ticket_attachments",
     "quote_items",
     "quotes",
     "email_outbox",
@@ -69,10 +71,11 @@ TABLES = (
     "content_items",
 )
 # Tables each migration adds, in the order TABLES lists them.
-QUOTE_TABLES = TABLES[:2]
-EMAIL_TABLES = TABLES[2:3]
-TOOLS_TABLES = TABLES[3:9]
-PORTAL_TABLES = TABLES[9:16]
+ATTACHMENT_TABLES = TABLES[:1]
+QUOTE_TABLES = TABLES[1:3]
+EMAIL_TABLES = TABLES[3:4]
+TOOLS_TABLES = TABLES[4:10]
+PORTAL_TABLES = TABLES[10:17]
 
 
 def starting_categories() -> tuple[tuple[str, str], ...]:

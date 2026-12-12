@@ -100,6 +100,21 @@ as a draft, check what the department will see, then press **Send**.
 
 Amounts are in US dollars and stored as whole cents.
 
+### Ticket attachments
+
+Both sides can attach files to a ticket message: up to 5 per message,
+10 MB each. Allowed are images (PNG, JPG, GIF, WebP), PDF, text and log
+files, CSV, and Word or Excel (.docx, .xlsx). A file is refused when its
+contents don't match its extension.
+
+- In the portal, contacts choose files when they open a ticket or reply.
+- On the admin ticket page, choose files under the reply box; a reply needs
+  some text when it has files.
+- Files download (never open in the page) for your admins and for the
+  ticket's own department only.
+- Files are kept in the `logbook-website-attachments` volume, not in MySQL.
+  They are not scanned for viruses, so open them with the usual care.
+
 ### Email (Google Workspace)
 
 Email is off until `SMTP_HOST` and `MAIL_FROM` are set in `.env`. With
@@ -208,10 +223,18 @@ redirects above. The docs stack can then be stopped.
 
 ### Backups
 
-Everything that matters is in MySQL; `/help` is rebuilt from GitHub.
+Everything that matters is in MySQL and the ticket attachments volume;
+`/help` is rebuilt from GitHub.
 
 ```sh
 docker compose exec -T mysql sh -c 'exec mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --single-transaction "$MYSQL_DATABASE"' > website-$(date +%F).sql
+```
+
+Copy the attachments volume alongside it:
+
+```sh
+docker run --rm -v logbook-website-attachments:/data:ro -v "$PWD":/backup alpine \
+  tar -czf /backup/attachments-$(date +%F).tgz -C /data --exclude=./.incoming .
 ```
 
 Restore into a running stack:

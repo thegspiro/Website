@@ -35,11 +35,11 @@ COPY backend/content content
 COPY --from=portal /build/dist portal
 
 # A fixed non-root user. /data/help is the volume the worker builds /help into
-# and the API serves it from; it is created here so a new named volume takes
-# this ownership.
+# and the API serves it from; /data/attachments holds ticket files. Both are
+# created here so a new named volume takes this ownership.
 RUN groupadd --system --gid 10001 website \
     && useradd --system --uid 10001 --gid website --home-dir /nonexistent --shell /usr/sbin/nologin website \
-    && mkdir -p /data/help \
+    && mkdir -p /data/help /data/attachments/.incoming \
     && chown -R website:website /data
 USER 10001:10001
 
