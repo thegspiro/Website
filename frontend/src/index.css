@@ -1,10 +1,12 @@
 @import 'tailwindcss';
 
-/* The Logbook's brand tokens, as on the public site. */
-@theme {
-  --color-brand: #991b1b;
-  --color-brand-light: #b91c1c;
-  --color-brand-dark: #7f1d1d;
+/* The Logbook's brand tokens. The values live in the site's shared
+   tokens.css (linked from index.html); the fallbacks keep the portal on brand
+   if that file ever fails to load. */
+@theme inline {
+  --color-brand: var(--brand, #991b1b);
+  --color-brand-light: var(--brand-light, #b91c1c);
+  --color-brand-dark: var(--brand-dark, #7f1d1d);
 }
 
 @layer base {

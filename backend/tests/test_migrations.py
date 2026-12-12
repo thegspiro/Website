@@ -203,3 +203,47 @@ def test_ratings_migration_round_trips_and_keeps_tickets(migrated: None) -> None
             conn.exec_driver_sql("DELETE FROM tickets WHERE id = 911")
             conn.exec_driver_sql("DELETE FROM departments WHERE id = 910")
         engine.dispose()
+
+
+def _ticket_columns() -> set[str]:
+    engine = create_engine(os.environ["DATABASE_URL_SYNC"])
+    try:
+        return {column["name"] for column in inspect(engine).get_columns("tickets")}
+    finally:
+        engine.dispose()
+
+
+def test_reminder_migration_round_trips_and_keeps_tickets(migrated: None) -> None:
+    engine = create_engine(os.environ["DATABASE_URL_SYNC"])
+    try:
+        run_alembic("upgrade", "head")
+        assert {"reminded_at", "reminder_email_id"} <= _ticket_columns()
+        with engine.begin() as conn:
+            conn.exec_driver_sql(
+                "INSERT INTO departments (id, name, department_type, location, hosting,"
+                " admin_notes) VALUES (920, 'Reminded FD', 'volunteer', '', 'unknown', '')"
+            )
+            conn.exec_driver_sql(
+                "INSERT INTO tickets (id, department_id, subject, status, reminded_at)"
+                " VALUES (921, 920, 'Quiet', 'waiting_on_customer', '2026-12-01 10:00:00')"
+            )
+        run_alembic("downgrade", "20261212_0007")
+        assert not ({"reminded_at", "reminder_email_id"} & _ticket_columns())
+        with engine.connect() as conn:
+            assert (
+                conn.exec_driver_sql("SELECT status FROM tickets WHERE id = 921").scalar_one()
+                == "waiting_on_customer"
+            )
+        run_alembic("upgrade", "head")
+        run_alembic("upgrade", "head")
+        assert {"reminded_at", "reminder_email_id"} <= _ticket_columns()
+        with engine.connect() as conn:
+            assert (
+                conn.exec_driver_sql("SELECT reminded_at FROM tickets WHERE id = 921").scalar_one()
+                is None
+            )
+    finally:
+        with engine.begin() as conn:
+            conn.exec_driver_sql("DELETE FROM tickets WHERE id = 921")
+            conn.exec_driver_sql("DELETE FROM departments WHERE id = 920")
+        engine.dispose()

@@ -84,6 +84,15 @@ portal.
   left and a usage bar, but never your time notes or invoice notes.
 - **Dashboard:** "Support at a glance" shows tickets waiting by priority,
   overdue and unassigned counts, and the departments with the fewest hours left.
+- **Follow-up on quiet tickets:** a ticket set to "Waiting on customer" with
+  no new message for `TICKET_REMINDER_DAYS` (7 by default) gets one reminder
+  email to the department. If they still have not replied by
+  `TICKET_AUTO_RESOLVE_DAYS` (14 by default, and never sooner than that
+  difference after the reminder email was actually sent), it is marked
+  resolved with a short note in the conversation. Replying reopens it. If
+  the reminder email could not be delivered, the ticket is left open. The
+  ticket page shows the date, or why there is none.
+  `TICKET_AUTO_RESOLVE_DAYS=0` turns this off. The worker checks hourly.
 
 ### Quotes
 
@@ -135,6 +144,8 @@ What gets sent:
 - **To the department:** when you reply, the contact who opened the ticket
   gets a notice with a link to the portal. If that contact can no longer sign
   in, the primary contact gets it instead.
+- **Follow-up:** the same contact gets the quiet-ticket reminder and the
+  notice that the ticket was marked resolved.
 
 Notices never include the message itself, so ticket details never end up
 sitting in an inbox.
@@ -299,6 +310,11 @@ their response clock from their last activity. Rolling it back
 (`alembic downgrade 20261211_0002`) deletes notes, time, hours, saved replies
 and targets, so back up first.
 
+The ticket reminder upgrade (migration `20261212_0008`) adds two empty columns.
+Existing quiet tickets get their reminder on the first hourly check and are
+resolved no sooner than the difference between the two settings after it.
+Rolling it back (`alembic downgrade 20261212_0007`) only drops those columns.
+
 ### Server commands
 
 ```sh
@@ -351,6 +367,17 @@ npm run build   # writes frontend/dist
 To serve your local build from the API, set `PORTAL_DIR` to the absolute path
 of `frontend/dist`. `npm run dev` serves the portal with hot reload and
 proxies `/api` and `/static` to an API on `127.0.0.1:8077`.
+
+### Styles
+
+Colours, type sizes, spacing, corners and shadows are defined once, as CSS
+custom properties, in `backend/app/static/css/tokens.css`, with a dark-mode
+value wherever one differs. `site.css` (public pages, admin and attachment
+pages) imports it, and the portal links it from `frontend/index.html` and maps
+its Tailwind `brand` colours onto it in `frontend/src/index.css`. Change a
+value there, not in the stylesheets that use it. Keep every text colour at 7:1
+contrast or better on the surfaces it sits on. A backend test fails if a
+stylesheet or template uses a token that `tokens.css` does not define.
 
 ## Credits
 

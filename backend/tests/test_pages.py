@@ -190,7 +190,10 @@ async def test_old_docs_addresses_redirect_to_help(client, help_dir: Path) -> No
 async def test_static_assets(client) -> None:  # noqa: ANN001
     response = await client.get("/static/css/site.css")
     assert response.status_code == 200
-    assert "--brand: #991b1b" in response.text
+    assert '@import url("tokens.css");' in response.text
+    tokens = await client.get("/static/css/tokens.css")
+    assert tokens.status_code == 200
+    assert "--brand: #991b1b" in tokens.text
 
 
 async def test_health(client) -> None:  # noqa: ANN001
