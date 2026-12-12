@@ -144,6 +144,16 @@ within a minute. A failed send is retried with a growing delay, up to 8
 tries. The admin dashboard shows how many are waiting, any that could not be
 sent, and the last error.
 
+### Legal pages
+
+The Terms of Service and Privacy Policy are Markdown in
+`backend/content/legal/`. They are drafts for attorney review and stay
+hidden (404, no footer link) until two things are true:
+`LEGAL_PAGES_ENABLED=true`, and every fill-in field such as
+`[BUSINESS NAME]` has been replaced. **Admin > Legal pages** shows each
+page, whether it is live, and the fields still to fill in. The Support
+Services Agreement is signed per customer, so it isn't a web page.
+
 ### Our Story and "One place" pages
 
 These are Markdown files in [`backend/content/`](backend/content/). Edit them
@@ -179,8 +189,9 @@ scripts/install.sh
 
 ## Deploy (Unraid, any Linux Docker host, or a cloud VM)
 
-Needs Docker with Compose v2. On Unraid, use the Compose Manager plugin or run
-the commands over SSH.
+Needs Docker with Compose v2. On Unraid, follow [docs/unraid.md](docs/unraid.md),
+which keeps the data in `appdata` folders. Before going live, work through
+[docs/launch-checklist.md](docs/launch-checklist.md).
 
 1. In Cloudflare Zero Trust, create a tunnel for this site (Networks >
    Tunnels > Create a tunnel > Cloudflared). Copy its token. Under Public
@@ -238,25 +249,42 @@ redirects above. The docs stack can then be stopped.
 
 ### Backups
 
-Everything that matters is in MySQL and the ticket attachments volume;
-`/help` is rebuilt from GitHub.
+The `backup` service backs up the database and the ticket attachments every
+24 hours (`BACKUP_EVERY_HOURS`) and keeps 14 days (`BACKUP_KEEP_DAYS`). It
+also backs up on start when the last good backup is older than that, so
+`docker compose up -d` before an upgrade gives you a fresh one. `/help` is
+rebuilt from GitHub and is not backed up.
+
+Each backup is a folder such as `20261212T040000Z` with `db.sql.gz`,
+`attachments.tgz` and `SHA256SUMS`. By default they go to the
+`logbook-website-backups` volume. Set `BACKUP_DIR` to a host folder (for
+example `/mnt/user/backups/logbook-website` on Unraid) and copy that folder
+off the server as well; a backup on the same disk doesn't survive the disk.
 
 ```sh
-docker compose exec -T mysql sh -c 'exec mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --single-transaction "$MYSQL_DATABASE"' > website-$(date +%F).sql
+docker compose logs backup                        # what it did
+docker compose run --rm backup --now              # one backup now
+sh scripts/restore.sh                             # list backups
+sh scripts/restore.sh 20261212T040000Z --yes      # restore one
 ```
 
-Copy the attachments volume alongside it:
+The database and attachments themselves live in Docker volumes unless you
+set `MYSQL_DATA` and `ATTACHMENTS_DATA` to host folders. On Unraid, set
+both: volumes live inside the Docker vDisk, which is lost if it is ever
+recreated. An attachments folder must be owned by uid 10001
+(`chown 10001:10001 <folder>`).
 
-```sh
-docker run --rm -v logbook-website-attachments:/data:ro -v "$PWD":/backup alpine \
-  tar -czf /backup/attachments-$(date +%F).tgz -C /data --exclude=./.incoming .
-```
-
-Restore into a running stack:
-
-```sh
-docker compose exec -T mysql sh -c 'exec mysql -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE"' < website-YYYY-MM-DD.sql
-```
+Restoring replaces all tables and attachments with the backup's copy, so
+anything newer is lost, and everyone signs in again. It checks the backup
+first while the site is still up, then stops the API, worker and backup
+service, restores, and starts the stack again, which re-runs migrations.
+The site is started again only when the restore worked or refused before
+changing anything; if it fails or is interrupted part-way, the site stays
+stopped so a half-restored copy is never served. Only one restore runs at a
+time, backups and restores never overlap, and backup files are readable by
+their owner only. A lock left by a backup that was stopped part-way names
+the container that took it, and the next restore clears it once that
+container has stopped.
 
 ### Upgrading
 

@@ -9,11 +9,13 @@ from loguru import logger
 from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.config import Settings, get_settings
 from app.db import get_session
 from app.forms import ContactForm, QuoteForm, errors_by_field
 from app.help_site import current_release
+from app.legal import PAGES, is_live, legal_html, live_pages
 from app.models import ContactMessage, ContentItem, QuoteRequest, Release
 from app.ratelimit import get_redis, hit
 from app.security import check_form_token, client_ip, ip_hash, make_form_token
@@ -43,6 +45,7 @@ async def _latest_release(session: AsyncSession) -> Release | None:
 
 # Pages listed in /sitemap.xml: the public pages people should find from a
 # search. Forms' thank-you page, admin, the portal and the API are left out.
+# The Terms and Privacy pages are added while they are live.
 SITEMAP_PATHS = (
     "/",
     "/features",
@@ -98,7 +101,7 @@ async def sitemap(settings: Settings = Depends(get_settings)) -> Response:
 async def site_sitemap(settings: Settings = Depends(get_settings)) -> Response:
     urls = "".join(
         f"  <url><loc>{escape(settings.public_base_url + path)}</loc></url>\n"
-        for path in SITEMAP_PATHS
+        for path in (*SITEMAP_PATHS, *(path for path, _ in live_pages(settings)))
     )
     return _xml(
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' f"{urls}</urlset>\n"
@@ -319,3 +322,20 @@ async def contact_submit(
 @router.get("/thanks", response_class=HTMLResponse)
 async def thanks(request: Request) -> Response:
     return render(request, "thanks.html")
+
+
+async def _legal_page(request: Request, settings: Settings, name: str) -> Response:
+    if not is_live(settings, name):
+        # Same answer as any unknown address until the page is approved.
+        raise StarletteHTTPException(status_code=404)
+    return render(request, "legal.html", {"title": PAGES[name], "body": legal_html(name)})
+
+
+@router.api_route("/terms", methods=["GET", "HEAD"], response_class=HTMLResponse)
+async def terms(request: Request, settings: Settings = Depends(get_settings)) -> Response:
+    return await _legal_page(request, settings, "terms")
+
+
+@router.api_route("/privacy", methods=["GET", "HEAD"], response_class=HTMLResponse)
+async def privacy(request: Request, settings: Settings = Depends(get_settings)) -> Response:
+    return await _legal_page(request, settings, "privacy")

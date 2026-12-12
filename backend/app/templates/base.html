@@ -47,6 +47,7 @@
         <li><a href="/faq">FAQ</a></li>
         <li><a href="/changelog">What's new</a></li>
         <li><a href="/contact">Contact</a></li>
+        {% for href, title in legal_links %}<li><a href="{{ href }}">{{ title }}</a></li>{% endfor %}
       </ul>
     </div>
   </footer>

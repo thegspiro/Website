@@ -38,6 +38,7 @@ x-app-env: &app-env
   SOURCE_REPO: ${SOURCE_REPO:-thegspiro/the-logbook}
   SOURCE_BRANCH: ${SOURCE_BRANCH:-main}
   CONTENT_SYNC_MINUTES: ${CONTENT_SYNC_MINUTES:-60}
+  LEGAL_PAGES_ENABLED: ${LEGAL_PAGES_ENABLED:-false}
   PORTAL_SESSION_HOURS: ${PORTAL_SESSION_HOURS:-12}
   PORTAL_INVITE_DAYS: ${PORTAL_INVITE_DAYS:-7}
   HELP_DIR: /data/help
@@ -131,7 +132,7 @@ services:
       TMPDIR: /data/attachments/.incoming
     volumes:
       - help-data:/data/help:ro
-      - attachments-data:/data/attachments
+      - ${ATTACHMENTS_DATA:-attachments-data}:/data/attachments
     networks:
       - website-internal
       - website-data
@@ -182,6 +183,79 @@ services:
     cpus: 1.0
     pids_limit: 256
 
+  # Daily database and attachments backups into BACKUP_DIR; see
+  # scripts/backup.sh. Connects as the site's own database user.
+  backup:
+    <<: *hardening
+    image: mysql:8.0
+    container_name: logbook-website-backup
+    entrypoint: ["sh", "/scripts/backup.sh"]
+    command: ["--every", "${BACKUP_EVERY_HOURS:-24}"]
+    # Root inside the container with every capability dropped, so it can write
+    # to a new volume or a host folder; set BACKUP_UID/GID to own files as
+    # someone else, with BACKUP_DIR a host folder that user owns.
+    user: "${BACKUP_UID:-0}:${BACKUP_GID:-0}"
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-website}
+      MYSQL_USER: ${MYSQL_USER:-website}
+      MYSQL_PWD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      TZ: UTC
+    volumes:
+      - ./scripts:/scripts:ro
+      - ${ATTACHMENTS_DATA:-attachments-data}:/attachments:ro
+      - ${BACKUP_DIR:-backup-data}:/backups
+    networks:
+      - website-data
+    depends_on:
+      mysql:
+        condition: service_healthy
+      # The first backup waits for the site's tables to exist.
+      migrate:
+        condition: service_completed_successfully
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=16m
+    mem_limit: 256m
+    pids_limit: 64
+
+  # Only for scripts/restore.sh: like backup, with the attachments writable.
+  # The profile keeps `docker compose up` from ever starting it.
+  restore:
+    <<: *hardening
+    profiles: ["restore"]
+    restart: "no"
+    image: mysql:8.0
+    entrypoint: ["sh", "/scripts/backup.sh"]
+    # Root with only the capabilities needed to replace attachments owned by
+    # the API's user (10001), keep their owners, and read backups made as
+    # BACKUP_UID.
+    user: "0:0"
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-website}
+      MYSQL_USER: ${MYSQL_USER:-website}
+      MYSQL_PWD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      TZ: UTC
+    volumes:
+      - ./scripts:/scripts:ro
+      - ${ATTACHMENTS_DATA:-attachments-data}:/attachments-rw
+      - ${BACKUP_DIR:-backup-data}:/backups
+    networks:
+      - website-data
+    depends_on:
+      mysql:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=16m
+    mem_limit: 256m
+    pids_limit: 64
+
   tunnel:
     <<: *hardening
     # Pinned to the version The Logbook's docs site uses; update deliberately.
@@ -221,6 +295,8 @@ volumes:
     name: logbook-website-help
   attachments-data:
     name: logbook-website-attachments
+  backup-data:
+    name: logbook-website-backups
 
 networks:
   website-internal:

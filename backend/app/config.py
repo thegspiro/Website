@@ -63,6 +63,8 @@ class Settings(BaseSettings):
     github_token: str = ""
     github_api_url: str = "https://api.github.com"
     content_sync_minutes: int = Field(default=60, ge=5, le=1440)
+    # Terms and Privacy pages; also need every [FILL-IN] field replaced.
+    legal_pages_enabled: bool = False
 
     # Where the /help builds are kept. Shared by the worker (writes) and the
     # API (reads) through a volume.
