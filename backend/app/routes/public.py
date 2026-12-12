@@ -15,6 +15,7 @@ from app.forms import ContactForm, QuoteForm, errors_by_field
 from app.models import ContactMessage, ContentItem, QuoteRequest, Release
 from app.ratelimit import get_redis, hit
 from app.security import check_form_token, client_ip, ip_hash, make_form_token
+from app.support import PRIORITY_LABELS, response_targets
 from app.turnstile import verify_turnstile
 from app.web import local_markdown, render
 
@@ -110,6 +111,56 @@ async def changelog(request: Request, session: AsyncSession = Depends(get_sessio
 @router.get("/pricing", response_class=HTMLResponse)
 async def pricing(request: Request) -> Response:
     return render(request, "pricing.html")
+
+
+# How a request moves, for the support policy page.
+SUPPORT_STEPS = (
+    (
+        "message-square",
+        "Open a ticket",
+        "Sign in to the support portal and describe the problem. Attach screenshots or "
+        "files if they help.",
+    ),
+    (
+        "shield-check",
+        "We set a priority",
+        "We read it, set its priority and, if we need more, ask you in the ticket.",
+    ),
+    (
+        "wrench",
+        "We work on it",
+        "Replies and files are kept together on the ticket, so nothing gets lost in " "email.",
+    ),
+    (
+        "check",
+        "Resolved",
+        "We mark it resolved. Reply to reopen it if the problem comes back.",
+    ),
+)
+
+# What each priority means. Departments don't choose it; support sets it.
+SUPPORT_PRIORITIES = (
+    ("P1", "The Logbook is down, or nobody can sign in."),
+    ("P2", "Part of The Logbook is not working and there is no way around it."),
+    ("P3", "A question, or a problem that has a way around it."),
+    ("P4", "A suggestion or a small change that can wait."),
+)
+
+
+@router.get("/support-policy", response_class=HTMLResponse)
+async def support_policy(
+    request: Request, session: AsyncSession = Depends(get_session)
+) -> Response:
+    targets = await response_targets(session)
+    return render(
+        request,
+        "support_policy.html",
+        {
+            "steps": SUPPORT_STEPS,
+            "priorities": [(p, PRIORITY_LABELS[p], text) for p, text in SUPPORT_PRIORITIES],
+            "targets": targets,
+        },
+    )
 
 
 @router.get("/support", response_class=HTMLResponse)
