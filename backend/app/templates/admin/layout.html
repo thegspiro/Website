@@ -4,7 +4,7 @@
 <div class="page"><div class="wrap">
   {% if user is defined and csrf_token is defined %}
   <div class="admin-bar">
-    <nav aria-label="Admin"><p><a href="/admin">Requests</a> · <a href="/admin/tickets">Tickets</a> · <a href="/admin/departments">Departments</a> · <a href="/admin/canned">Saved replies</a> · <a href="/admin/categories">Categories</a> · <a href="/admin/targets">Response targets</a> · Signed in as {{ user.email }}</p></nav>
+    <nav aria-label="Admin"><p><a href="/admin">Requests</a> · <a href="/admin/tickets">Tickets</a> · <a href="/admin/departments">Departments</a> · <a href="/admin/canned">Saved replies</a> · <a href="/admin/categories">Categories</a> · <a href="/admin/targets">Response targets</a> · <a href="/admin/legal">Legal pages</a> · Signed in as {{ user.email }}</p></nav>
     <form class="inline-form" method="post" action="/admin/logout">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <button class="button secondary" type="submit">Sign out</button>

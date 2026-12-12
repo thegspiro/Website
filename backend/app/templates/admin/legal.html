@@ -1,0 +1,23 @@
+{% extends "admin/layout.html" %}
+{% block title %}Legal pages · Admin · The Logbook{% endblock %}
+{% block admin %}
+<h1>Legal pages</h1>
+<p>The Terms of Service and Privacy Policy are drafts until an attorney has reviewed them. A page goes live at its address, with a footer link, only when both are true:</p>
+<ul>
+  <li><code>LEGAL_PAGES_ENABLED=true</code> in <code>.env</code>: {% if enabled %}<strong>on</strong>{% else %}<strong>off</strong>{% endif %}</li>
+  <li>every fill-in field in <code>backend/content/legal/</code> has been replaced</li>
+</ul>
+{% for p in pages %}
+<section class="card stack" aria-labelledby="legal-{{ p.name }}">
+  <h2 id="legal-{{ p.name }}">{{ p.title }} <span class="badge{% if not p.live %} due{% endif %}">{% if p.live %}Live at /{{ p.name }}{% else %}Hidden{% endif %}</span></h2>
+  {% if p.missing %}
+  <p>Fields still to fill in ({{ p.missing | length }}):</p>
+  <ul class="mini-list">{% for m in p.missing %}<li><code>{{ m }}</code></li>{% endfor %}</ul>
+  {% endif %}
+  <details>
+    <summary>Read the current text</summary>
+    <div class="prose">{{ p.body }}</div>
+  </details>
+</section>
+{% endfor %}
+{% endblock %}
