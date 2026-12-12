@@ -55,26 +55,26 @@ async def queue_email(
     kind: str,
     *,
     customer: CustomerUser | None = None,
-) -> bool:
+) -> EmailOutbox | None:
     """Add an email to the outbox. Does nothing when email is not set up or
-    there is nobody to send to. The caller commits.
+    there is nobody to send to, and returns the queued row otherwise. The
+    caller commits.
 
     Pass `customer` for email to a department contact: the worker then
     checks they can still sign in just before sending, so a contact disabled
     after the notice was queued never gets it."""
     if not mail_enabled(settings) or not to:
-        return False
-    session.add(
-        EmailOutbox(
-            customer_user_id=customer.id if customer else None,
-            to_addr=to,
-            subject=one_line(subject),
-            body_text=body,
-            kind=kind,
-            next_attempt_at=utcnow().replace(microsecond=0),
-        )
+        return None
+    row = EmailOutbox(
+        customer_user_id=customer.id if customer else None,
+        to_addr=to,
+        subject=one_line(subject),
+        body_text=body,
+        kind=kind,
+        next_attempt_at=utcnow().replace(microsecond=0),
     )
-    return True
+    session.add(row)
+    return row
 
 
 def support_inbox(settings: Settings) -> str:
@@ -187,6 +187,59 @@ async def notify_support_replied(session: AsyncSession, settings: Settings, tick
         "For your department's privacy, replies are not included in email.\n\n"
         "The Logbook support\n",
         "support_replied",
+        customer=contact,
+    )
+
+
+def long_date(value: datetime) -> str:
+    """December 26, 2026: no zero padding and no locale."""
+    return f"{value:%B} {value.day}, {value.year}"
+
+
+async def notify_ticket_reminder(
+    session: AsyncSession, settings: Settings, ticket: Ticket, resolve_on: datetime
+) -> EmailOutbox | None:
+    """Queue the reminder; returns the outbox row, or None when no email will
+    go (email off, or no contact who can sign in)."""
+    contact = await _ticket_contact(session, ticket)
+    if contact is None:
+        return None
+    link = f"{settings.public_base_url}/portal/tickets/{ticket.id}"
+    return await queue_email(
+        session,
+        settings,
+        contact.email,
+        f"[Ticket #{ticket.id}] Waiting for your reply: {ticket.subject}",
+        f"Hello {contact.name},\n\n"
+        f"The Logbook support is waiting for your reply on ticket #{ticket.id}, "
+        f'"{one_line(ticket.subject)}".\n\n'
+        f"If we do not hear back by {long_date(resolve_on)}, we will mark the ticket "
+        "resolved. You can still reply after that, and the ticket will reopen.\n\n"
+        f"Reply here:\n{link}\n\n"
+        "The Logbook support\n",
+        "ticket_reminder",
+        customer=contact,
+    )
+
+
+async def notify_ticket_auto_resolved(
+    session: AsyncSession, settings: Settings, ticket: Ticket
+) -> None:
+    contact = await _ticket_contact(session, ticket)
+    if contact is None:
+        return
+    link = f"{settings.public_base_url}/portal/tickets/{ticket.id}"
+    await queue_email(
+        session,
+        settings,
+        contact.email,
+        f"[Ticket #{ticket.id}] Resolved: {ticket.subject}",
+        f"Hello {contact.name},\n\n"
+        f"We have not heard back on ticket #{ticket.id}, "
+        f'"{one_line(ticket.subject)}", so we marked it resolved.\n\n'
+        f"If you still need help, reply here and the ticket will reopen:\n{link}\n\n"
+        "The Logbook support\n",
+        "ticket_auto_resolved",
         customer=contact,
     )
 

@@ -11,7 +11,7 @@ import base64
 import binascii
 from functools import lru_cache
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -41,6 +41,12 @@ class Settings(BaseSettings):
     # Customer portal sign-in lifetime, and how long an invite link works.
     portal_session_hours: int = Field(default=12, ge=1, le=168)
     portal_invite_days: int = Field(default=7, ge=1, le=30)
+    # Tickets waiting on the department: a reminder email after this many
+    # days without a reply, then the ticket is marked resolved after
+    # ticket_auto_resolve_days. Replying reopens a resolved ticket.
+    # TICKET_AUTO_RESOLVE_DAYS=0 turns both off.
+    ticket_reminder_days: int = Field(default=7, ge=1, le=60)
+    ticket_auto_resolve_days: int = Field(default=14, ge=0, le=90)
     # The built React portal (frontend/dist), copied here by the Dockerfile.
     portal_dir: str = "/app/portal"
 
@@ -135,6 +141,15 @@ class Settings(BaseSettings):
         if not value.startswith(("https://", "http://")):
             raise ValueError("must start with https:// or http://")
         return value.rstrip("/")
+
+    @model_validator(mode="after")
+    def _resolve_after_reminder(self) -> Settings:
+        if 0 < self.ticket_auto_resolve_days <= self.ticket_reminder_days:
+            raise ValueError(
+                "TICKET_AUTO_RESOLVE_DAYS must be more than TICKET_REMINDER_DAYS, "
+                "or 0 to turn automatic resolving off"
+            )
+        return self
 
     @property
     def secret_key_bytes(self) -> bytes:

@@ -1,4 +1,5 @@
-"""Background jobs: content refresh from GitHub, the /help build and email.
+"""Background jobs: content refresh from GitHub, the /help build, email and
+ticket follow-up.
 
 Run with `celery -A app.worker worker --beat --concurrency 1`. One process is
 enough for this site; --beat in the same process keeps it to one container.
@@ -21,6 +22,7 @@ from app.config import get_settings
 from app.github_sync import SyncError, record_job, sync_content
 from app.help_site import HelpBuildError, build_help, current_release
 from app.mail import mail_enabled, send_pending
+from app.ticket_followup import FollowUpRun, follow_up_tickets, followup_enabled
 
 T = TypeVar("T")
 
@@ -41,6 +43,10 @@ celery_app.conf.update(
         "send-email": {
             "task": "app.worker.send_email_task",
             "schedule": 60,
+        },
+        "ticket-follow-up": {
+            "task": "app.worker.ticket_followup_task",
+            "schedule": 3600,
         },
         "build-help": {
             "task": "app.worker.build_help_task",
@@ -118,6 +124,19 @@ async def run_send_email() -> tuple[int, int]:
 def send_email_task() -> None:
     if mail_enabled(_settings):
         asyncio.run(run_send_email())
+
+
+async def run_ticket_followup() -> FollowUpRun:
+    async def job(session: AsyncSession) -> FollowUpRun:
+        return await follow_up_tickets(session, _settings, utcnow())
+
+    return await _with_session(job)
+
+
+@celery_app.task(name="app.worker.ticket_followup_task")
+def ticket_followup_task() -> None:
+    if followup_enabled(_settings):
+        asyncio.run(run_ticket_followup())
 
 
 @worker_ready.connect
