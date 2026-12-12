@@ -59,35 +59,48 @@ is_name() {
 # The container's hostname is its short id unless compose sets one.
 me=$(cat /etc/hostname 2>/dev/null || echo unknown)
 
-# The lock is a symbolic link whose target is the holder's container id:
-# creating it is atomic, reading it needs no access to anything inside, and
-# removing it needs only write access to /backups, so a lock left by another
-# BACKUP_UID can still be cleared.
+# The lock is a folder (mkdir is atomic on every filesystem, shares
+# included) holding a file that names the holder's container. Both are open
+# to every user, unlike the backups themselves, so a lock left by a previous
+# BACKUP_UID can still be read and cleared; they hold only a container id.
 take_lock() {
-    ln -s "$me" "$backups/.lock" 2>/dev/null || return 1
-    trap 'rm -f "$backups/.lock"' EXIT
+    mkdir -m 0777 "$backups/.lock" 2>/dev/null || return 1
+    trap 'clear_lock' EXIT
     trap 'exit 1' INT TERM
+    (umask 022 && printf '%s\n' "$me" >"$backups/.lock/owner") || true
+}
+
+clear_lock() {
+    rm -f "$backups/.lock/owner"
+    rmdir "$backups/.lock" 2>/dev/null || true
 }
 
 lock() {
     take_lock && return 0
     if [ -n "$(find "$backups" -maxdepth 1 -name .lock -mmin +360 2>/dev/null)" ]; then
         log "removing a lock left by a run that stopped more than six hours ago"
-        rm -f "$backups/.lock"
+        clear_lock
         take_lock && return 0
     fi
     return 1
 }
 
 unlock() {
-    rm -f "$backups/.lock"
+    clear_lock
     trap - EXIT INT TERM
 }
 
+# Prints nothing when there is no lock, the holder's container id, or
+# "unknown" for a lock with no readable owner.
 lock_owner() {
-    if [ -L "$backups/.lock" ]; then
-        readlink "$backups/.lock" || true
+    [ -d "$backups/.lock" ] || return 0
+    owner=$(cat "$backups/.lock/owner" 2>/dev/null) || owner=
+    if [ -z "$owner" ]; then
+        # Just taken: the owner is written right after the folder.
+        sleep 2
+        owner=$(cat "$backups/.lock/owner" 2>/dev/null) || owner=
     fi
+    printf '%s\n' "${owner:-unknown}"
 }
 
 writable() {
@@ -254,7 +267,7 @@ restore() {
             exit 4
         fi
         log "removing the lock left by container $stale, which has stopped"
-        rm -f "$backups/.lock"
+        clear_lock
         take_lock || {
             log "a backup took the lock; try again when it finishes"
             exit 4
