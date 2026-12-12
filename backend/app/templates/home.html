@@ -1,21 +1,28 @@
 {% extends "base.html" %}
+{% from "_visuals.html" import icon, screen, detail, tour %}
 {% block title %}The Logbook: one place for your department's records{% endblock %}
 {% block main %}
 <section class="hero">
-  <div class="wrap">
-    <h1>One place for your department's records</h1>
-    <p class="lead">The Logbook is a free, open-source platform for fire and EMS departments. Training, shifts, apparatus, inventory, meetings and elections live in one system your department runs and owns, so every record is entered once and used everywhere it matters.</p>
-    <div class="actions">
-      <a class="button" href="/install">Install it free</a>
-      <a class="button secondary" href="/pricing">Get help setting it up</a>
+  <div class="wrap hero-grid">
+    <div>
+      <h1>One place for your department's records</h1>
+      <p class="lead">A free, open-source platform for fire and EMS departments. Training, shifts, apparatus, inventory, meetings and elections in one system your department runs and owns.</p>
+      <div class="actions">
+        <a class="button" href="/install">Install it free</a>
+        <a class="button secondary" href="/pricing">Get help setting it up</a>
+      </div>
+      {% if latest or stats %}
+      <p class="hero-meta">
+        {% if latest %}Latest release: <a href="/changelog">{{ latest.name }}</a>{% endif %}
+        {% if latest and stats %} · {% endif %}
+        {% if stats %}<a href="{{ stats.html_url }}">Open source on GitHub</a>{% endif %}
+      </p>
+      {% endif %}
     </div>
-    {% if latest or stats %}
-    <p class="hero-meta">
-      {% if latest %}Latest release: <a href="/changelog">{{ latest.name }}</a>{% endif %}
-      {% if latest and stats %} · {% endif %}
-      {% if stats %}<a href="{{ stats.html_url }}">Open source on GitHub</a>{% endif %}
-    </p>
-    {% endif %}
+    <figure class="hero-shot">
+      <div class="frame">{{ screen("dashboard", "The Logbook's dashboard for a member of the demo Oakville Fire Department: items that need them, quick actions to log training, take a shift or clock in, and the next 30 days of shifts", eager=True) }}</div>
+      <img class="phone" src="/static/img/screens/dashboard-phone.webp" width="390" height="844" alt="The same dashboard on a phone" decoding="async">
+    </figure>
   </div>
 </section>
 
@@ -23,13 +30,21 @@
   <div class="wrap">
     <div class="grid">
       <div class="card message-card">
+        <div class="flow" role="img" aria-label="Spreadsheets, binders, group texts and paid services all replaced by one Logbook">
+          <span class="chip">{{ icon("sheet") }}</span><span class="chip">{{ icon("notebook-pen") }}</span><span class="chip">{{ icon("message-square") }}</span><span class="chip">{{ icon("credit-card") }}</span>
+          <span class="arrow" aria-hidden="true">&rarr;</span>
+          <span class="chip brand-chip"><img src="/static/img/logo-128.png" alt="" width="28" height="28"></span>
+        </div>
         <h2>Enter it once. Use it everywhere.</h2>
-        <p>Most departments keep records in spreadsheets, binders, group texts and a paid service or two, and the numbers never agree. In The Logbook a training session counts toward member hours, compliance and reports at once, and one list of rooms serves events, training and meetings.</p>
+        <p>A training session counts toward member hours, compliance and reports at once. One list of rooms serves events, training and meetings.</p>
         <p><a href="/one-place">See how fewer places for data helps</a></p>
       </div>
       <div class="card message-card">
+        <div class="flow" role="img" aria-label="Your department's own server, locked to your department">
+          <span class="chip brand-chip">{{ icon("server") }}</span><span class="chip">{{ icon("lock") }}</span><span class="chip">{{ icon("heart-handshake") }}</span>
+        </div>
         <h2>Your department comes first, not the vendor.</h2>
-        <p>The Logbook is open source and self-hosted. Your department owns its data and its server, pays no per-member or subscription fee, and sets its own rules instead of fitting its work around a product's pricing tiers.</p>
+        <p>Open source and self-hosted: your department owns its data and its server, and pays no per-member or subscription fee.</p>
         <p><a href="/our-story">Read why we built it</a></p>
       </div>
     </div>
@@ -39,15 +54,56 @@
 <section class="section alt">
   <div class="wrap">
     <h2>What's inside</h2>
-    {% if features %}
-    <div class="prose">{{ features.body_html | trusted_html }}</div>
-    {% endif %}
+    <ul class="tour-grid">
+      {% for name, icon_name, title, text, alt in tour %}
+      <li class="tour-card">
+        {{ detail(name, alt, sizes="(min-width: 72rem) 23rem, (min-width: 40rem) 50vw, 100vw") }}
+        <h3>{{ icon(icon_name) }} {{ title }}</h3>
+        <p>{{ text }}</p>
+      </li>
+      {% endfor %}
+    </ul>
     {% if module_titles %}
+    <p class="pill-intro">Plus every other module in the current release:</p>
     <ul class="pill-list" aria-label="Modules">
       {% for title in module_titles %}<li>{{ title }}</li>{% endfor %}
     </ul>
     {% endif %}
-    <p><a href="/features">Explore every module</a></p>
+    <p><a class="button secondary" href="/features">Explore every module</a></p>
+  </div>
+</section>
+
+<section class="section">
+  <div class="wrap split">
+    <svg class="diagram own-server" viewBox="0 0 420 300" role="img" aria-labelledby="own-title own-desc">
+      <title id="own-title">Your department's own server</title>
+      <desc id="own-desc">Officers' computers, members' phones and the station's tablet all connect to one server the department controls, on Unraid, Docker or a cloud account of its own. No vendor sits in between.</desc>
+      <path class="edge" d="M110 60 C170 60 170 150 210 150"/>
+      <path class="edge" d="M110 150 H210"/>
+      <path class="edge" d="M110 240 C170 240 170 150 210 150"/>
+      <rect class="box" x="10" y="35" width="100" height="50" rx="10"/>
+      <use href="/static/img/icons.svg#laptop" x="20" y="48" width="24" height="24" class="glyph"/>
+      <text x="50" y="65" font-size="13">Officers</text>
+      <rect class="box" x="10" y="125" width="100" height="50" rx="10"/>
+      <use href="/static/img/icons.svg#smartphone" x="20" y="138" width="24" height="24" class="glyph"/>
+      <text x="50" y="155" font-size="13">Members</text>
+      <rect class="box" x="10" y="215" width="100" height="50" rx="10"/>
+      <use href="/static/img/icons.svg#users" x="20" y="228" width="24" height="24" class="glyph"/>
+      <text x="50" y="245" font-size="13">Station</text>
+      <rect class="hub" x="210" y="95" width="200" height="110" rx="14"/>
+      <use href="/static/img/icons.svg#server" x="290" y="108" width="40" height="40" class="hub-glyph"/>
+      <text class="hub-text" x="310" y="170" text-anchor="middle" font-size="15">Your server</text>
+      <text class="hub-text" x="310" y="190" text-anchor="middle" font-size="12">Unraid, Docker or your cloud</text>
+    </svg>
+    <div>
+      <h2>Your server, your data</h2>
+      <ul class="checks-list">
+        <li>{{ icon("check") }} Runs on hardware or a cloud account your department controls</li>
+        <li>{{ icon("check") }} No per-member fees and no subscription tiers</li>
+        <li>{{ icon("check") }} Open source, so it keeps working whoever maintains it</li>
+      </ul>
+      <p><a href="/install">See the install options</a></p>
+    </div>
   </div>
 </section>
 
@@ -56,10 +112,12 @@
     <h2>Free to run, with help when you want it</h2>
     <div class="grid">
       <div class="card">
+        <span class="card-icon">{{ icon("wrench") }}</span>
         <h3>Do it yourself</h3>
         <p>Install on Unraid, any Docker host or a cloud server with the guides in <a href="/help/">Help</a>. Ask questions on GitHub at no cost.</p>
       </div>
       <div class="card">
+        <span class="card-icon">{{ icon("headset") }}</span>
         <h3>Get a hand</h3>
         <p>Remote install, setup for your department's rules, training for officers, and upgrades handled for you. Every engagement is quoted for your department's size and needs.</p>
         <p><a class="button" href="/quote">Request a quote</a></p>

@@ -1,0 +1,42 @@
+{# Pictures for the public pages: Lucide icons from one sprite, and
+   screenshots of The Logbook's demo department (scripts/refresh_screenshots.py). #}
+
+{% macro icon(name, cls="icon") -%}
+<svg class="{{ cls }}" aria-hidden="true" focusable="false"><use href="/static/img/icons.svg#{{ name }}"></use></svg>
+{%- endmacro %}
+
+{% macro screen(name, alt, sizes="(min-width: 72rem) 36rem, 100vw", eager=False) -%}
+<img class="screen" src="/static/img/screens/{{ name }}.webp"
+  srcset="/static/img/screens/{{ name }}-720.webp 720w, /static/img/screens/{{ name }}.webp 1440w"
+  sizes="{{ sizes }}" width="1440" height="900" alt="{{ alt }}"{% if not eager %} loading="lazy"{% endif %} decoding="async">
+{%- endmacro %}
+
+{# The module itself without the app's side menu, for the tour. #}
+{% macro detail(name, alt, sizes, eager=False) -%}
+<img class="screen" src="/static/img/screens/{{ name }}-detail.webp"
+  srcset="/static/img/screens/{{ name }}-detail-592.webp 592w, /static/img/screens/{{ name }}-detail.webp 1184w"
+  sizes="{{ sizes }}" width="1184" height="740" alt="{{ alt }}"{% if not eager %} loading="lazy"{% endif %} decoding="async">
+{%- endmacro %}
+
+{# The module tour shown on Home and Features. Each line names a screenshot,
+   an icon, a title, one sentence and the screenshot's description. #}
+{% set tour = [
+  ("members", "users", "Members",
+   "One roster of ranks, stations and status that every other module reads.",
+   "Member directory of the demo Oakville Fire Department, listing each member's rank, number, status and hire date"),
+  ("training", "graduation-cap", "Training",
+   "Courses, hours and certifications count toward each member's requirements as soon as they are logged.",
+   "A member's training page showing completed hours, upcoming certification expirations and training requirements"),
+  ("scheduling", "calendar-clock", "Shift scheduling",
+   "Build the schedule, fill open seats and handle time-off requests in one calendar.",
+   "Shift scheduling week view with open seats and the day's crews"),
+  ("events", "calendar-days", "Events and meetings",
+   "Drills, meetings and public events with check-in that credits attendance.",
+   "Events list with check-in buttons for events happening now"),
+  ("inventory", "package", "Inventory and gear",
+   "Know who holds each piece of gear, where stock sits and when inspections are due.",
+   "Inventory record for a bunker coat showing its location, value, inspection dates and who it is assigned to"),
+  ("apparatus", "truck", "Apparatus",
+   "Vehicles with their maintenance, fuel logs and equipment kept together.",
+   "Apparatus record for a brush truck with tabs for maintenance, fuel logs and equipment"),
+] %}

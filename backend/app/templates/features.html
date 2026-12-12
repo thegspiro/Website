@@ -1,9 +1,21 @@
 {% extends "base.html" %}
+{% from "_visuals.html" import icon, detail, tour %}
 {% block title %}Features · The Logbook{% endblock %}
 {% block main %}
 <div class="page"><div class="wrap">
   <h1>Features</h1>
   <p class="lead">Turn on only the modules your department needs. Every module reads from the same members, locations and records, so nothing is typed twice.</p>
+  <div class="tour-rows">
+    {% for name, icon_name, title, text, alt in tour %}
+    <section class="tour-row" aria-labelledby="tour-{{ name }}">
+      <div class="frame">{{ detail(name, alt, sizes="(min-width: 52rem) 40rem, 100vw", eager=loop.first) }}</div>
+      <div>
+        <h2 id="tour-{{ name }}"><span class="card-icon">{{ icon(icon_name) }}</span> {{ title }}</h2>
+        <p>{{ text }}</p>
+      </div>
+    </section>
+    {% endfor %}
+  </div>
   {% if features %}<div class="prose">{{ features.body_html | trusted_html }}</div>{% endif %}
   {% if core and core.body_html %}
   <h2>Core modules</h2>
