@@ -8,10 +8,12 @@ from loguru import logger
 from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.config import Settings, get_settings
 from app.db import get_session
 from app.forms import ContactForm, QuoteForm, errors_by_field
+from app.legal import PAGES, is_live, legal_html
 from app.models import ContactMessage, ContentItem, QuoteRequest, Release
 from app.ratelimit import get_redis, hit
 from app.security import check_form_token, client_ip, ip_hash, make_form_token
@@ -253,3 +255,20 @@ async def contact_submit(
 @router.get("/thanks", response_class=HTMLResponse)
 async def thanks(request: Request) -> Response:
     return render(request, "thanks.html")
+
+
+async def _legal_page(request: Request, settings: Settings, name: str) -> Response:
+    if not is_live(settings, name):
+        # Same answer as any unknown address until the page is approved.
+        raise StarletteHTTPException(status_code=404)
+    return render(request, "legal.html", {"title": PAGES[name], "body": legal_html(name)})
+
+
+@router.get("/terms", response_class=HTMLResponse)
+async def terms(request: Request, settings: Settings = Depends(get_settings)) -> Response:
+    return await _legal_page(request, settings, "terms")
+
+
+@router.get("/privacy", response_class=HTMLResponse)
+async def privacy(request: Request, settings: Settings = Depends(get_settings)) -> Response:
+    return await _legal_page(request, settings, "privacy")

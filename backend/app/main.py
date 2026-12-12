@@ -25,6 +25,7 @@ from app.ratelimit import close_redis, get_redis
 from app.routes import (
     admin,
     admin_customers,
+    admin_legal,
     admin_quotes,
     admin_support,
     attachments,
@@ -92,6 +93,7 @@ def _site_paths() -> set[str]:
         admin_customers.router,
         admin_support.router,
         admin_quotes.router,
+        admin_legal.router,
         portal_app.router,
     ):
         for route in router.routes:
@@ -138,6 +140,7 @@ def create_app() -> FastAPI:
     app.include_router(admin_customers.router)
     app.include_router(admin_support.router)
     app.include_router(admin_quotes.router)
+    app.include_router(admin_legal.router)
     app.include_router(portal_api.router)
     app.include_router(portal_quotes.router)
     app.include_router(attachments.portal_router)
