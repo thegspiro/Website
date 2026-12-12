@@ -301,6 +301,10 @@ class Ticket(Base):
     waiting_since: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     last_activity_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    # When the department was last reminded that support is waiting on them.
+    # A reminder counts for the quiet spell it was sent in: one older than
+    # last_activity_at belongs to an earlier spell.
+    reminded_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class TicketMessage(Base):

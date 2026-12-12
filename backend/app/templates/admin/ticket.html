@@ -7,6 +7,7 @@
   <span class="badge prio prio-{{ ticket.priority }}">{{ priority_labels[ticket.priority] }}</span>
   <span class="badge status-badge status-{{ ticket.status }}">{{ ticket_labels[ticket.status] }}</span>
   {% if due %}<span class="badge {% if due < now_utc %}overdue{% else %}due{% endif %}">{% if due < now_utc %}Overdue since{% else %}Respond by{% endif %} {{ due.strftime("%Y-%m-%d %H:%M") }} UTC</span>{% endif %}
+  {% if resolves_on %}<span class="badge due">Resolves automatically {{ resolves_on.strftime("%Y-%m-%d") }} if they do not reply{% if ticket.reminded_at and ticket.reminded_at >= ticket.last_activity_at %} · reminded {{ ticket.reminded_at.strftime("%Y-%m-%d") }}{% endif %}</span>{% endif %}
   <span class="hint">#{{ ticket.id }} · <a href="/admin/departments/{{ dept.id }}">{{ dept.name }}</a> · opened {{ ticket.created_at.strftime("%Y-%m-%d %H:%M") }} UTC</span>
 </p>
 {% if problem %}<div class="notice" role="alert">{{ problem }}</div>{% endif %}
@@ -16,7 +17,7 @@
   <h2>Conversation</h2>
   {% for m, customer_name, admin_email in messages %}
   <article class="card stack thread-message{% if m.author_type == 'admin' %} from-support{% endif %}">
-    <p class="hint">{% if m.author_type == "admin" %}Support ({{ admin_email or "former admin" }}){% else %}{{ customer_name or "Former contact" }}{% endif %} · {{ m.created_at.strftime("%Y-%m-%d %H:%M") }} UTC</p>
+    <p class="hint">{% if m.author_type == "admin" %}Support ({{ admin_email or "automatic" }}){% else %}{{ customer_name or "Former contact" }}{% endif %} · {{ m.created_at.strftime("%Y-%m-%d %H:%M") }} UTC</p>
     <p class="message-body">{{ m.body }}</p>
     {% if attachments.get(m.id) %}
     <ul class="attachment-list" aria-label="Attached files">

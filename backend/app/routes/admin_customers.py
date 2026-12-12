@@ -67,6 +67,7 @@ from app.support import (
     ticket_tools,
     unassigned_clause,
 )
+from app.ticket_followup import resolves_on
 from app.web import render
 
 router = APIRouter(prefix="/admin")
@@ -797,6 +798,7 @@ async def _ticket_page(
             "messages": rows,
             "now_utc": utcnow(),
             "today": utcnow().date().isoformat(),
+            "resolves_on": resolves_on(get_settings(), ticket),
             "statuses": TICKET_STATUSES,
             "problem": problem,
             "body": body,
