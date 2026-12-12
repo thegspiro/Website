@@ -264,8 +264,12 @@ recreated. An attachments folder must be owned by uid 10001
 (`chown 10001:10001 <folder>`).
 
 Restoring replaces all tables and attachments with the backup's copy, so
-anything newer is lost. It stops the API and worker, restores, then starts
-the stack again, which re-runs migrations.
+anything newer is lost, and everyone signs in again. It checks the backup
+first while the site is still up, then stops the API, worker and backup
+service, restores, and starts the stack again, which re-runs migrations.
+If the restore fails after it has started changing data, the site stays
+stopped so a half-restored copy is never served. Backups and restores never
+overlap, and backup files are readable by their owner only.
 
 ### Upgrading
 
