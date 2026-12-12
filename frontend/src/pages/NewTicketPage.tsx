@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { api, ApiError, uploadAll } from '../api';
 import { FilePicker } from '../Attachments';
+import { HelpSuggestions } from '../HelpSuggestions';
 
 export function NewTicketPage() {
   const navigate = useNavigate();
@@ -74,6 +75,7 @@ export function NewTicketPage() {
             onChange={(e) => setBody(e.target.value)}
           />
         </div>
+        <HelpSuggestions text={`${subject}\n${body}`} />
         <FilePicker files={files} onChange={setFiles} problems={fileProblems} onProblems={setFileProblems} />
         <button className="button" type="submit" disabled={busy}>
           {busy && files.length > 0 ? 'Sending files…' : 'Send'}
