@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from app.db import get_sessionmaker
-from app.models import ContentItem, Release
+from app.models import ContentItem, Release, ResponseTarget
 from tests.helpers import HELP_CSP, SHA_A, clear_help, make_release
 
 pytestmark = pytest.mark.integration
@@ -29,6 +29,7 @@ PAGES = [
     "/faq",
     "/changelog",
     "/pricing",
+    "/support-policy",
 ]
 
 
@@ -194,3 +195,20 @@ async def test_static_assets(client) -> None:  # noqa: ANN001
 async def test_health(client) -> None:  # noqa: ANN001
     assert (await client.get("/healthz")).text == "ok"
     assert (await client.get("/readyz")).status_code == 200
+
+
+async def test_support_policy_shows_the_response_targets(client) -> None:  # noqa: ANN001
+    before = (await client.get("/support-policy")).text
+    assert "set out in your support plan" in before
+    assert "We aim to reply within" not in before
+    async with get_sessionmaker()() as session:
+        session.add_all(
+            [ResponseTarget(priority="P1", hours=4), ResponseTarget(priority="P2", hours=1)]
+        )
+        await session.commit()
+    after = (await client.get("/support-policy")).text
+    assert "We aim to reply within" in after
+    assert "4 hours" in after and "1 hour<" in after
+    # P3 and P4 have no target set.
+    assert after.count("As time allows") == 2
+    assert 'href="/support-policy"' in (await client.get("/pricing")).text

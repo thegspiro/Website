@@ -428,6 +428,24 @@ h2 .card-icon { width: 2.2rem; height: 2.2rem; margin: 0 0.35rem 0 0; vertical-a
 .checks-list li { display: flex; gap: 0.6rem; align-items: flex-start; }
 .checks-list .icon { color: var(--success-text); margin-top: 0.2em; vertical-align: 0; }
 
+/* Support policy page */
+.steps-flow { list-style: none; padding: 0; margin: 1rem 0; display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); counter-reset: flow; }
+.steps-flow li { counter-increment: flow; margin: 0; }
+.steps-flow li h3::before { content: counter(flow) ". "; color: var(--link); }
+.policy-scroll { overflow-x: auto; }
+.policy-table { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.policy-table caption { text-align: left; color: var(--text-muted); padding: 0 0 0.5rem; }
+.policy-table th, .policy-table td { padding: 0.75rem 0.85rem; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+.policy-table tbody th { white-space: nowrap; }
+.policy-table tbody tr:last-child th, .policy-table tbody tr:last-child td { border-bottom: 0; }
+@media (max-width: 39.99rem) {
+  .policy-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .policy-table tr, .policy-table th, .policy-table td { display: block; }
+  .policy-table tbody tr { border-bottom: 1px solid var(--border); }
+  .policy-table tbody th, .policy-table td { border-bottom: 0; }
+  .policy-table td::before { content: attr(data-label); display: block; font-size: 0.85rem; font-weight: 600; color: var(--text-muted); }
+}
+
 .before-after { display: grid; gap: 1rem; align-items: center; margin: 1.5rem 0; max-width: 48rem; }
 .before-after h2 { margin: 0 0 0.75rem; font-size: 1.2rem; }
 .source-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.5rem; }

@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% from "_visuals.html" import icon %}
+{% block title %}How support works · The Logbook{% endblock %}
+{% block description %}How to ask for help with The Logbook, how tickets are prioritized, how quickly we aim to respond, and what support covers.{% endblock %}
+{% block main %}
+<div class="page"><div class="wrap">
+  <h1>How support works</h1>
+  <p class="lead">Departments with a support plan or a block of hours ask for help through the support portal. Here is what happens to a request, and how quickly we aim to respond.</p>
+
+  <section class="section">
+    <h2>From question to answer</h2>
+    <ol class="steps-flow">
+      {% for ic, title, text in steps %}
+      <li class="card">
+        <span class="card-icon">{{ icon(ic) }}</span>
+        <h3>{{ title }}</h3>
+        <p>{{ text }}</p>
+      </li>
+      {% endfor %}
+    </ol>
+  </section>
+
+  <section class="section">
+    <h2>Priorities{% if targets %} and response targets{% endif %}</h2>
+    <p>We set each ticket's priority when it arrives, and change it if things turn out more or less urgent. {% if targets %}The target is how soon we aim to reply while a ticket is waiting on us. The clock starts when you open the ticket or reply, and restarts when we reply.{% else %}Response times are set out in your support plan.{% endif %}</p>
+    <div class="policy-scroll">
+      <table class="policy-table">
+        <caption>Ticket priorities</caption>
+        <thead>
+          <tr>
+            <th scope="col">Priority</th>
+            <th scope="col">When it applies</th>
+            {% if targets %}<th scope="col">We aim to reply within</th>{% endif %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for key, label, meaning in priorities %}
+          <tr>
+            <th scope="row">{{ label }}</th>
+            <td data-label="When it applies">{{ meaning }}</td>
+            {% if targets %}<td data-label="We aim to reply within">{% if targets.get(key) %}{{ targets[key] }} hour{{ "s" if targets[key] != 1 }}{% else %}As time allows{% endif %}</td>{% endif %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2>What support covers</h2>
+    <div class="grid">
+      <div class="card">
+        <span class="card-icon">{{ icon("headset") }}</span>
+        <h3>Covered by a plan or hours</h3>
+        <ul class="checks-list">
+          <li>{{ icon("check") }} Questions about using The Logbook</li>
+          <li>{{ icon("check") }} Problems with your install, and upgrades</li>
+          <li>{{ icon("check") }} Help moving records in, and training</li>
+        </ul>
+      </div>
+      <div class="card">
+        <span class="card-icon">{{ icon("users") }}</span>
+        <h3>Free for everyone</h3>
+        <ul class="checks-list">
+          <li>{{ icon("check") }} <span>The install and admin guides in <a href="/help/">Help</a></span></li>
+          <li>{{ icon("check") }} <span>Bug reports and ideas on <a href="https://github.com/{{ source_repo }}/issues">GitHub</a>; a fix there reaches every department</span></li>
+        </ul>
+      </div>
+    </div>
+    <p>What a plan includes, such as the number of hours each month, is set out in its quote. See <a href="/pricing">Support and pricing</a>.</p>
+  </section>
+
+  <p><a class="button" href="/portal/">Open the support portal</a> <a class="button secondary" href="/quote">Request a quote</a></p>
+</div></div>
+{% endblock %}
