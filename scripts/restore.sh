@@ -9,8 +9,9 @@
 # copy; anything added since that backup is lost, and everyone signs in
 # again. The backup is checked first, while the site is still running; then
 # the API, worker and backup service are stopped while it runs and started
-# again afterwards. If the restore fails part-way they stay stopped, so a
-# half-restored site is never served.
+# again afterwards. The site is started again only when the restore worked
+# or refused before changing anything; otherwise it stays stopped, so a
+# half-restored site is never served. Only one restore runs at a time.
 set -eu
 
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
@@ -37,25 +38,51 @@ if [ "${2:-}" != "--yes" ]; then
     exit 2
 fi
 
+# One restore at a time on this host: a second one must not stop or start
+# the site while the first is working.
+hostlock="$root/.restore.lock"
+if ! mkdir "$hostlock" 2>/dev/null; then
+    echo "restore.sh: another restore is running. If none is, remove $hostlock" >&2
+    echo "and run this again." >&2
+    exit 1
+fi
+trap 'rmdir "$hostlock" 2>/dev/null || true' EXIT
+trap 'exit 130' INT TERM
+
 if ! docker compose run --rm --no-deps restore --check "$name"; then
     echo "restore.sh: backup $name cannot be restored; nothing was changed." >&2
     exit 1
 fi
 
 docker compose stop api worker backup
+# A backup started by hand (docker compose run backup) is not stopped above.
+if [ -n "$(docker compose ps -a -q --status running backup)" ]; then
+    docker compose up -d
+    echo "restore.sh: a backup is still running; nothing was changed." >&2
+    echo "Run this again when it finishes." >&2
+    exit 1
+fi
+
+# No backup is running now, so a lock left in BACKUP_DIR is from a backup
+# that was stopped part-way and can be removed.
 set +e
-docker compose run --rm --no-deps restore --restore "$name"
+docker compose run --rm --no-deps restore --restore "$name" --stale-lock
 status=$?
 set -e
-if [ "$status" -eq 3 ]; then
-    echo "restore.sh: the restore failed after it started changing data." >&2
-    echo "The site is left stopped. Fix the cause shown above and run this again," >&2
-    echo "or restore another backup." >&2
-    exit 1
-fi
-docker compose up -d
-if [ "$status" -ne 0 ]; then
-    echo "restore.sh: nothing was restored (see above); the site is running again." >&2
-    exit 1
-fi
-echo "Restored $name. Migrations ran again on start, so the schema is current."
+case $status in
+    0)
+        docker compose up -d
+        echo "Restored $name. Migrations ran again on start, so the schema is current."
+        ;;
+    4)
+        docker compose up -d
+        echo "restore.sh: nothing was restored (see above); the site is running again." >&2
+        exit 1
+        ;;
+    *)
+        echo "restore.sh: the restore stopped (status $status) and may have changed data." >&2
+        echo "The site is left stopped. Fix the cause shown above and run this again," >&2
+        echo "or restore another backup." >&2
+        exit 1
+        ;;
+esac
