@@ -229,20 +229,38 @@ class UploadLimit:
             await _too_large(send, scope, upload)
             return
         received = 0
+        exceeded = False
+        refused = False
 
         async def limited() -> Message:
-            nonlocal received
+            nonlocal received, exceeded
             message = await receive()
             if message["type"] == "http.request":
                 received += len(message.get("body", b""))
                 if received > limit:
+                    exceeded = True
                     raise _TooLarge
             return message
 
+        # With no Content-Length the overflow shows only while the app reads
+        # the body, and the app may turn the error into its own answer (a 400
+        # from the body parser). Whatever it sends then is replaced by 413.
+        async def guarded(message: Message) -> None:
+            nonlocal refused
+            if not exceeded:
+                await send(message)
+            elif message["type"] == "http.response.start" and not refused:
+                refused = True
+                await _too_large(send, scope, upload)
+
         try:
-            await self.app(scope, limited, send)
-        except _TooLarge:
-            await _too_large(send, scope, upload)
+            await self.app(scope, limited, guarded)
+        except Exception:
+            if not exceeded:
+                raise
+            if not refused:
+                refused = True
+                await _too_large(send, scope, upload)
 
 
 class _TooLarge(Exception):

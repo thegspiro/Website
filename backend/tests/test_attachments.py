@@ -402,3 +402,35 @@ async def test_oversized_requests_are_refused_without_talking_about_files(
     )
     assert api.status_code == 413
     assert api.json() == {"detail": "The request is too large."}
+
+
+async def test_streamed_oversized_requests_get_the_same_refusal(
+    client,
+) -> None:  # noqa: ANN001
+    """With no Content-Length the size shows only while the app reads the
+    body; the answer is still 413, not a 400 parsing error."""
+
+    def chunks(prefix: bytes, suffix: bytes):  # noqa: ANN202
+        async def gen():  # noqa: ANN202
+            yield prefix
+            for _ in range(17):
+                yield b"x" * 65536
+            yield suffix
+
+        return gen()
+
+    api = await client.post(
+        "/api/portal/login",
+        content=chunks(b'{"email":"', b'"}'),
+        headers={**PORTAL, "content-type": "application/json"},
+    )
+    assert "content-length" not in api.request.headers
+    assert api.status_code == 413
+    assert api.json() == {"detail": "The request is too large."}
+    page = await client.post(
+        "/contact",
+        content=chunks(b"name=", b""),
+        headers={"content-type": "application/x-www-form-urlencoded"},
+    )
+    assert page.status_code == 413
+    assert "too much to send" in page.text and "files" not in page.text.lower()
