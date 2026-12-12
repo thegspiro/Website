@@ -16,13 +16,16 @@ def test_fill_in_fields_are_found() -> None:
         "By [BUSINESS NAME], [ENTITY TYPE]. Keep [RETENTION PERIOD, e.g. 3 years]. "
         "[IF ANALYTICS ARE USED: x.] [BUSINESS NAME] again; "
         "a [link](https://x) and [lowercase] stay, as do link labels such as "
-        "[ACME Fire Systems](https://example.org), [MIT][1] and [ABC LLC]: refs."
+        "[ACME Fire Systems](https://example.org) and [MIT][1]. "
+        "Write to [PRIVACY EMAIL]: we answer.\n\n"
+        "[ABC LLC]: https://example.org\n"
     )
     assert legal.placeholders(text) == [
         "[BUSINESS NAME]",
         "[ENTITY TYPE]",
         "[RETENTION PERIOD, e.g. 3 years]",
         "[IF ANALYTICS ARE USED: x.]",
+        "[PRIVACY EMAIL]",
     ]
 
 
