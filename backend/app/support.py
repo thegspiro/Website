@@ -17,12 +17,14 @@ from app.models import (
     TICKET_AWAITING_SUPPORT,
     AdminUser,
     CannedReply,
+    CustomerUser,
     Department,
     HourBlock,
     ResponseTarget,
     Ticket,
     TicketCategory,
     TicketNote,
+    TicketRating,
     TimeEntry,
 )
 
@@ -35,6 +37,12 @@ PRIORITY_LABELS = {
 
 
 TICKET_CLOSED = ("resolved", "closed")
+
+# Ticket ratings, best first. 4 and 5 count as satisfied, the usual CSAT
+# measure.
+RATING_LABELS = {5: "Excellent", 4: "Good", 3: "Okay", 2: "Poor", 1: "Very poor"}
+SATISFIED_FROM = 4
+SATISFACTION_DAYS = 90
 
 
 def form_version(*parts: object) -> str:
@@ -180,7 +188,16 @@ async def ticket_tools(session: AsyncSession, ticket: Ticket) -> dict[str, objec
     # The picker offers active categories, plus the ticket's own if it was
     # hidden since, so saving other details does not drop it.
     choices = {c.key: c.label for c in all_categories if c.is_active or c.key == ticket.category}
+    rating = (
+        await session.execute(
+            select(TicketRating, CustomerUser.name)
+            .outerjoin(CustomerUser, CustomerUser.id == TicketRating.customer_user_id)
+            .where(TicketRating.ticket_id == ticket.id)
+        )
+    ).first()
     return {
+        "rating": rating,
+        "rating_labels": RATING_LABELS,
         "notes": notes,
         "time_entries": entries,
         "minutes_total": sum(e.minutes for e, _ in entries),
@@ -248,4 +265,28 @@ async def support_overview(session: AsyncSession, now: datetime) -> dict[str, ob
         "overdue": overdue,
         "unassigned": unassigned,
         "hours": hours[:8],
+        "satisfaction": await satisfaction(session, now),
+    }
+
+
+async def satisfaction(session: AsyncSession, now: datetime) -> dict[str, object]:
+    """Ratings given or changed in the last SATISFACTION_DAYS: how many of
+    each score, and the share that were 4 or 5."""
+    counts = dict(
+        (
+            await session.execute(
+                select(TicketRating.score, func.count())
+                .where(TicketRating.updated_at >= now - timedelta(days=SATISFACTION_DAYS))
+                .group_by(TicketRating.score)
+            )
+        ).all()
+    )
+    total = sum(counts.values())
+    satisfied = sum(n for score, n in counts.items() if score >= SATISFIED_FROM)
+    return {
+        "days": SATISFACTION_DAYS,
+        "total": total,
+        "percent": round(100 * satisfied / total) if total else None,
+        "scores": [(score, label, counts.get(score, 0)) for score, label in RATING_LABELS.items()],
+        "most": max(counts.values(), default=0),
     }
