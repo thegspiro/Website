@@ -70,4 +70,73 @@ describe('ticket page', () => {
     expect(await screen.findByText(/This ticket is closed/)).toBeInTheDocument();
     expect(screen.queryByLabelText('Add a reply')).not.toBeInTheDocument();
   });
+
+  it('lets a resolved ticket be rated, and changes the rating', async () => {
+    const user = userEvent.setup();
+    const calls = mockApi((url, init) => {
+      if (url === '/api/portal/me') return { status: 200, body: ME };
+      if (url === '/api/portal/tickets/7/rating' && init.method === 'PUT') {
+        const sent = bodyOf(init) as { score: number; comment: string };
+        return { status: 200, body: { rating: { score: sent.score, comment: sent.comment.trim() } } };
+      }
+      if (url === '/api/portal/tickets/7')
+        return {
+          status: 200,
+          body: {
+            ...ticket('resolved', [{ id: 1, body: 'Hi', author_type: 'customer', author_name: 'Dana Ruiz' }]),
+            rating: null,
+          },
+        };
+      return undefined;
+    });
+    renderApp('/tickets/7');
+    expect(await screen.findByRole('heading', { name: 'How did we do?' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Send rating' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Choose a rating first.');
+    expect(calls.some((c) => c.init.method === 'PUT')).toBe(false);
+
+    await user.click(screen.getByRole('radio', { name: 'Excellent' }));
+    await user.type(screen.getByLabelText(/Anything to add/), 'Fast fix ');
+    await user.click(screen.getByRole('button', { name: 'Send rating' }));
+    expect(await screen.findByText('Thank you. Your rating is saved.')).toBeInTheDocument();
+    const put = calls.find((c) => c.init.method === 'PUT')!;
+    expect(bodyOf(put.init)).toEqual({ score: 5, comment: 'Fast fix ' });
+    expect((put.init.headers as Record<string, string>)['X-CSRF-Token']).toBe('csrf-123');
+    expect(screen.getByRole('button', { name: 'Update rating' })).toBeInTheDocument();
+  });
+
+  it('shows the saved rating and no form while the ticket is open', async () => {
+    mockApi((url) => {
+      if (url === '/api/portal/me') return { status: 200, body: ME };
+      if (url === '/api/portal/tickets/7')
+        return {
+          status: 200,
+          body: {
+            ...ticket('closed', [{ id: 1, body: 'Hi', author_type: 'customer', author_name: 'Dana Ruiz' }]),
+            rating: { score: 2, comment: 'Slow' },
+          },
+        };
+      return undefined;
+    });
+    renderApp('/tickets/7');
+    expect(await screen.findByRole('radio', { name: 'Poor' })).toBeChecked();
+    expect(screen.getByLabelText(/Anything to add/)).toHaveValue('Slow');
+    expect(screen.getByRole('button', { name: 'Update rating' })).toBeInTheDocument();
+  });
+
+  it('does not offer a rating on an open ticket', async () => {
+    mockApi((url) => {
+      if (url === '/api/portal/me') return { status: 200, body: ME };
+      if (url === '/api/portal/tickets/7')
+        return {
+          status: 200,
+          body: ticket('waiting_on_us', [{ id: 1, body: 'Hi', author_type: 'customer', author_name: 'Dana Ruiz' }]),
+        };
+      return undefined;
+    });
+    renderApp('/tickets/7');
+    expect(await screen.findByLabelText('Add a reply')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'How did we do?' })).not.toBeInTheDocument();
+  });
 });

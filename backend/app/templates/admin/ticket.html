@@ -92,6 +92,16 @@
     </form>
   </section>
 
+  {% if rating %}
+  {% set r, rated_by = rating %}
+  <section class="card stack" id="rating">
+    <h2>Rating</h2>
+    <p class="big-number">{{ rating_labels[r.score] }}</p>
+    <p class="hint">{{ r.score }} of 5, from {{ rated_by or "a former contact" }} · {{ r.updated_at.strftime("%Y-%m-%d %H:%M") }} UTC</p>
+    {% if r.comment %}<p class="message-body">{{ r.comment }}</p>{% endif %}
+  </section>
+  {% endif %}
+
   <section class="card stack" id="time">
     <h2>Time</h2>
     <p class="big-number">{{ hours_text(minutes_total) }}</p>

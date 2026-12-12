@@ -14,6 +14,7 @@ import qrcode.image.svg
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, BeforeValidator, Field
 from sqlalchemy import select
+from sqlalchemy.dialects.mysql import insert as mysql_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.admin_auth import LOCKOUT_MINUTES, MAX_FAILED_LOGINS, utcnow, verify_totp
@@ -29,6 +30,7 @@ from app.models import (
     Department,
     Ticket,
     TicketMessage,
+    TicketRating,
 )
 from app.portal_auth import (
     PASSWORD_STAGE_MINUTES,
@@ -54,7 +56,7 @@ from app.security import (
     token_hash,
     verify_password,
 )
-from app.support import hours_by_department, mark_waiting
+from app.support import TICKET_CLOSED, hours_by_department, mark_waiting
 
 router = APIRouter(prefix="/api/portal", dependencies=[Depends(portal_request)])
 
@@ -97,6 +99,11 @@ class NewTicket(BaseModel):
 
 class NewMessage(BaseModel):
     body: Stripped = Field(min_length=1, max_length=20000)
+
+
+class NewRating(BaseModel):
+    score: int = Field(ge=1, le=5)
+    comment: Stripped = Field(default="", max_length=1000)
 
 
 def _no_store(response: Response) -> None:
@@ -598,7 +605,86 @@ async def get_ticket(
                 ],
             }
         )
-    return {"ticket": _ticket_summary(ticket), "messages": messages}
+    rating = (
+        await session.execute(select(TicketRating).where(TicketRating.ticket_id == ticket.id))
+    ).scalar_one_or_none()
+    return {
+        "ticket": _ticket_summary(ticket),
+        "messages": messages,
+        "rating": _rating(rating),
+    }
+
+
+def _rating(rating: TicketRating | None) -> dict[str, Any] | None:
+    if rating is None:
+        return None
+    return {"score": rating.score, "comment": rating.comment}
+
+
+async def upsert_rating(
+    session: AsyncSession,
+    ticket_id: int,
+    user_id: int,
+    score: int,
+    comment: str,
+    now: datetime,
+) -> None:
+    """Insert or replace a ticket's rating, keeping its first created_at.
+    One upsert on the unique ticket_id: a locking read for a missing row
+    would take a gap lock that a first rating on another ticket can
+    deadlock with."""
+    upsert = mysql_insert(TicketRating).values(
+        ticket_id=ticket_id,
+        customer_user_id=user_id,
+        score=score,
+        comment=comment,
+        created_at=now,
+        updated_at=now,
+    )
+    await session.execute(
+        upsert.on_duplicate_key_update(
+            customer_user_id=upsert.inserted.customer_user_id,
+            score=upsert.inserted.score,
+            comment=upsert.inserted.comment,
+            updated_at=upsert.inserted.updated_at,
+        )
+    )
+
+
+@router.put("/tickets/{ticket_id}/rating")
+async def rate_ticket(
+    ticket_id: int,
+    payload: NewRating,
+    request: Request,
+    response: Response,
+    customer: Customer = Depends(require_customer),
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> dict[str, Any]:
+    """Rate the help on a resolved or closed ticket. One rating per ticket;
+    rating again replaces it. Locking the ticket keeps two contacts' ratings
+    from racing."""
+    _no_store(response)
+    await _user_limit(customer.user.id, "message", MESSAGES_PER_HOUR)
+    ticket = await _department_ticket(session, customer, ticket_id, lock=True)
+    if ticket.status not in TICKET_CLOSED:
+        await session.rollback()
+        raise HTTPException(
+            status_code=409, detail="You can rate a ticket once it is resolved or closed."
+        )
+    now = utcnow()
+    await upsert_rating(session, ticket.id, customer.user.id, payload.score, payload.comment, now)
+    rating = TicketRating(score=payload.score, comment=payload.comment)
+    await audit(
+        session,
+        request,
+        settings,
+        "ticket_rated",
+        customer.user.id,
+        f"ticket:{ticket.id} score:{payload.score}",
+    )
+    await session.commit()
+    return {"rating": _rating(rating)}
 
 
 @router.post("/tickets/{ticket_id}/messages", status_code=201)

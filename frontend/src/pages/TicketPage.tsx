@@ -1,12 +1,22 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
-import { api, ApiError, formatWhen, uploadAll, type TicketMessage, type TicketSummary } from '../api';
+import {
+  api,
+  ApiError,
+  formatWhen,
+  uploadAll,
+  type TicketMessage,
+  type TicketRating,
+  type TicketSummary,
+} from '../api';
 import { AttachmentList, FilePicker } from '../Attachments';
+import { RatingForm } from '../RatingForm';
 import { StatusBadge } from './TicketsPage';
 
 interface TicketDetail {
   ticket: TicketSummary;
   messages: TicketMessage[];
+  rating?: TicketRating | null;
 }
 
 export function TicketPage() {
@@ -133,6 +143,9 @@ export function TicketPage() {
                 Send reply
               </button>
             </form>
+          )}
+          {(data.ticket.status === 'resolved' || data.ticket.status === 'closed') && (
+            <RatingForm ticketId={data.ticket.id} rating={data.rating ?? null} />
           )}
         </>
       )}

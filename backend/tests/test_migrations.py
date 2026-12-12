@@ -10,6 +10,7 @@ from tests.conftest import (
     EMAIL_TABLES,
     PORTAL_TABLES,
     QUOTE_TABLES,
+    RATING_TABLES,
     TABLES,
     TOOLS_TABLES,
     run_alembic,
@@ -65,12 +66,26 @@ def test_portal_downgrade_keeps_phase_1_tables_and_rows(migrated: None) -> None:
         run_alembic("downgrade", "20261210_0001")
         remaining = _tables()
         assert not (
-            set(PORTAL_TABLES + TOOLS_TABLES + EMAIL_TABLES + QUOTE_TABLES + ATTACHMENT_TABLES)
+            set(
+                PORTAL_TABLES
+                + TOOLS_TABLES
+                + EMAIL_TABLES
+                + QUOTE_TABLES
+                + ATTACHMENT_TABLES
+                + RATING_TABLES
+            )
             & remaining
         )
         assert (
             set(TABLES)
-            - set(PORTAL_TABLES + TOOLS_TABLES + EMAIL_TABLES + QUOTE_TABLES + ATTACHMENT_TABLES)
+            - set(
+                PORTAL_TABLES
+                + TOOLS_TABLES
+                + EMAIL_TABLES
+                + QUOTE_TABLES
+                + ATTACHMENT_TABLES
+                + RATING_TABLES
+            )
             <= remaining
         )
         with engine.connect() as conn:
@@ -96,7 +111,10 @@ def test_ticket_tools_migration_keeps_rows_and_backfills_the_clock(migrated: Non
     engine = create_engine(os.environ["DATABASE_URL_SYNC"])
     try:
         run_alembic("downgrade", "20261211_0002")
-        assert not (set(TOOLS_TABLES + EMAIL_TABLES + QUOTE_TABLES + ATTACHMENT_TABLES) & _tables())
+        assert not (
+            set(TOOLS_TABLES + EMAIL_TABLES + QUOTE_TABLES + ATTACHMENT_TABLES + RATING_TABLES)
+            & _tables()
+        )
         assert "priority" not in _columns("tickets")
         with engine.begin() as conn:
             conn.exec_driver_sql("DELETE FROM departments")
@@ -143,4 +161,45 @@ def test_ticket_tools_migration_keeps_rows_and_backfills_the_clock(migrated: Non
         with engine.begin() as conn:
             conn.exec_driver_sql("DELETE FROM tickets WHERE department_id = 900")
             conn.exec_driver_sql("DELETE FROM departments WHERE id = 900")
+        engine.dispose()
+
+
+def test_ratings_migration_round_trips_and_keeps_tickets(migrated: None) -> None:
+    engine = create_engine(os.environ["DATABASE_URL_SYNC"])
+    try:
+        run_alembic("upgrade", "head")
+        with engine.begin() as conn:
+            conn.exec_driver_sql(
+                "INSERT INTO departments (id, name, department_type, location, hosting,"
+                " admin_notes) VALUES (910, 'Rated FD', 'volunteer', '', 'unknown', '')"
+            )
+            conn.exec_driver_sql(
+                "INSERT INTO tickets (id, department_id, subject, status)"
+                " VALUES (911, 910, 'Done', 'closed')"
+            )
+            conn.exec_driver_sql("INSERT INTO ticket_ratings (ticket_id, score) VALUES (911, 5)")
+            with pytest.raises(Exception):
+                with conn.begin_nested():
+                    conn.exec_driver_sql(
+                        "INSERT INTO ticket_ratings (ticket_id, score) VALUES (911, 4)"
+                    )
+        run_alembic("downgrade", "20261212_0006")
+        assert not (set(RATING_TABLES) & _tables())
+        with engine.connect() as conn:
+            assert (
+                conn.exec_driver_sql("SELECT COUNT(*) FROM tickets WHERE id = 911").scalar_one()
+                == 1
+            )
+        run_alembic("upgrade", "head")
+        assert set(RATING_TABLES) <= _tables()
+        with engine.begin() as conn:
+            with pytest.raises(Exception):
+                with conn.begin_nested():
+                    conn.exec_driver_sql(
+                        "INSERT INTO ticket_ratings (ticket_id, score) VALUES (911, 6)"
+                    )
+    finally:
+        with engine.begin() as conn:
+            conn.exec_driver_sql("DELETE FROM tickets WHERE id = 911")
+            conn.exec_driver_sql("DELETE FROM departments WHERE id = 910")
         engine.dispose()
