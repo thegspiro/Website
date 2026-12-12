@@ -20,7 +20,8 @@ const MIN_TEXT = 4;
  */
 export function HelpSuggestions({ text }: { text: string }) {
   const [found, setFound] = useState<Suggestion[]>([]);
-  const draft = text.trim().slice(0, MAX_SUGGESTION_TEXT);
+  // By code point, like the API's limit, so an emoji is never cut in half.
+  const draft = Array.from(text.trim()).slice(0, MAX_SUGGESTION_TEXT).join('');
   const tooShort = draft.length < MIN_TEXT;
   const suggestions = tooShort ? [] : found;
 

@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { bodyOf, ME, mockApi, renderApp } from './test/helpers';
@@ -53,6 +53,22 @@ describe('help suggestions on a new ticket', () => {
     expect(screen.queryByText('These guides might help')).not.toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled();
+  });
+
+  it('never cuts an emoji in half at the length limit', async () => {
+    const calls = mockApi((url) => {
+      if (url === '/api/portal/me') return { status: 200, body: ME };
+      if (url === '/api/portal/help-suggestions') return { status: 200, body: { suggestions: [] } };
+      return undefined;
+    });
+    renderApp('/tickets/new');
+    const body = await screen.findByLabelText('What do you need help with?');
+    fireEvent.change(body, { target: { value: `${'a'.repeat(1999)}🔥🔥 more` } });
+    await waitFor(() => expect(calls.some((c) => c.url === '/api/portal/help-suggestions')).toBe(true), WAIT);
+    const sent = bodyOf(calls.find((c) => c.url === '/api/portal/help-suggestions')!.init) as { text: string };
+    // Subject is empty, so the draft starts with the body.
+    expect(sent.text).toBe(`${'a'.repeat(1999)}🔥`);
+    expect(Array.from(sent.text)).toHaveLength(2000);
   });
 
   it('does not ask for very short drafts', async () => {
