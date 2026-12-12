@@ -179,8 +179,9 @@ scripts/install.sh
 
 ## Deploy (Unraid, any Linux Docker host, or a cloud VM)
 
-Needs Docker with Compose v2. On Unraid, use the Compose Manager plugin or run
-the commands over SSH.
+Needs Docker with Compose v2. On Unraid, follow [docs/unraid.md](docs/unraid.md),
+which keeps the data in `appdata` folders. Before going live, work through
+[docs/launch-checklist.md](docs/launch-checklist.md).
 
 1. In Cloudflare Zero Trust, create a tunnel for this site (Networks >
    Tunnels > Create a tunnel > Cloudflared). Copy its token. Under Public
