@@ -1,11 +1,11 @@
 # Runtime dependencies, pinned with == like The Logbook's backend. Versions
 # shared with The Logbook match its backend/requirements.txt.
-fastapi==0.165.1
+fastapi==0.166.0
 starlette==1.10.0
 uvicorn[standard]==0.56.0
 pydantic==2.14.4
 pydantic-settings==2.16.4
-sqlalchemy==2.1.9
+sqlalchemy==2.1.10
 greenlet==3.5.6
 alembic==1.20.1
 # Held at 1.2.0 for aiomysql 0.3.2, as in The Logbook (see its KNOWN_LIMITATIONS.md).
