@@ -51,8 +51,8 @@ def test_sender_name_must_be_one_line() -> None:
 
 
 def test_subjects_cannot_carry_extra_headers() -> None:
-    assert mail._one_line("Hello\r\nBcc: x@y.z") == "Hello Bcc: x@y.z"
-    assert len(mail._one_line("x" * 500)) == 150
+    assert mail.one_line("Hello\r\nBcc: x@y.z") == "Hello Bcc: x@y.z"
+    assert len(mail.one_line("x" * 500)) == 150
 
 
 # Sending --------------------------------------------------------------------
@@ -238,3 +238,95 @@ async def test_dashboard_says_when_email_is_off(client) -> None:  # noqa: ANN001
     await _sign_in(client, secret)
     page = await client.get("/admin")
     assert "Email is off" in page.text
+
+
+@integration
+async def test_new_notices_can_be_saved_while_a_batch_is_sending(  # noqa: ANN001
+    db, mail_on: Settings
+) -> None:
+    import os
+
+    from sqlalchemy import create_engine, text
+
+    now = utcnow().replace(microsecond=0) + timedelta(seconds=1)
+    async with get_sessionmaker()() as session:
+        await mail.queue_email(session, mail_on, "first@example.org", "S", "B", "test")
+        await session.commit()
+    inserted: list[bool] = []
+
+    def sender(settings: Settings, row: EmailOutbox) -> None:
+        # Another connection adds a notice mid-send. With a transaction (and
+        # its gap locks) still open this would wait and time out.
+        engine = create_engine(os.environ["DATABASE_URL_SYNC"])
+        try:
+            with engine.begin() as conn:
+                conn.execute(text("SET SESSION innodb_lock_wait_timeout = 2"))
+                conn.execute(
+                    text(
+                        "INSERT INTO email_outbox (to_addr, subject, body_text, kind, attempts,"
+                        " last_error) VALUES ('second@example.org', 'S', 'B', 'test', 0, '')"
+                    )
+                )
+            inserted.append(True)
+        finally:
+            engine.dispose()
+
+    async with get_sessionmaker()() as session:
+        assert await mail.send_pending(session, mail_on, now, sender) == (1, 0)
+    assert inserted == [True]
+    assert [r.to_addr for r in await _outbox()] == ["first@example.org", "second@example.org"]
+
+
+@integration
+async def test_a_contact_disabled_after_queueing_gets_nothing(  # noqa: ANN001
+    client, mail_on: Settings
+) -> None:
+    from app.models import CustomerUser
+
+    me, dept_id = await _signed_in_customer(client)
+    async with get_sessionmaker()() as session:
+        contact = (await session.execute(select(CustomerUser))).scalar_one()
+        await mail.queue_email(
+            session, mail_on, contact.email, "S", "B", "support_replied", customer=contact
+        )
+        await session.commit()
+        contact.is_active = False
+        await session.commit()
+    sent: list[str] = []
+    now = utcnow().replace(microsecond=0) + timedelta(seconds=1)
+    async with get_sessionmaker()() as session:
+        result = await mail.send_pending(
+            session, mail_on, now, lambda s, row: sent.append(row.to_addr)
+        )
+    assert result == (0, 0) and sent == []
+    [row] = await _outbox()
+    assert row.gave_up_at is not None and "can no longer sign in" in row.last_error
+
+
+@integration
+async def test_only_the_primary_contact_stands_in_for_the_opener(db) -> None:  # noqa: ANN001
+    from app.models import CustomerUser
+    from app.security import hash_password
+    from tests.test_portal import _make_department
+
+    dept_id = await _make_department()
+    async with get_sessionmaker()() as session:
+        secondary = CustomerUser(
+            department_id=dept_id,
+            name="Lee",
+            email="lee@example.org",
+            role="",
+            phone="",
+            is_primary=False,
+            password_hash=hash_password("a long customer password"),
+            totp_enabled=True,
+            failed_logins=0,
+            is_active=True,
+        )
+        session.add(secondary)
+        await session.commit()
+        assert await mail.contact_for_department(session, dept_id) is None
+        secondary.is_primary = True
+        await session.commit()
+        found = await mail.contact_for_department(session, dept_id)
+        assert found is not None and found.email == "lee@example.org"

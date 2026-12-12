@@ -419,6 +419,10 @@ class EmailOutbox(Base):
     __table_args__ = (Index("ix_email_outbox_due", "sent_at", "gave_up_at", "next_attempt_at"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # Set for email to a department contact; checked again before sending.
+    customer_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("customer_users.id", ondelete="CASCADE"), nullable=True
+    )
     to_addr: Mapped[str] = mapped_column(String(254))
     subject: Mapped[str] = mapped_column(String(200))
     body_text: Mapped[str] = mapped_column(Text)

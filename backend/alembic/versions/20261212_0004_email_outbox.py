@@ -25,6 +25,12 @@ def upgrade() -> None:
     op.create_table(
         "email_outbox",
         sa.Column("id", sa.Integer(), primary_key=True),
+        sa.Column(
+            "customer_user_id",
+            sa.Integer(),
+            sa.ForeignKey("customer_users.id", ondelete="CASCADE"),
+            nullable=True,
+        ),
         sa.Column("to_addr", sa.String(254), nullable=False),
         sa.Column("subject", sa.String(200), nullable=False),
         sa.Column("body_text", sa.Text(), nullable=False),
