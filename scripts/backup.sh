@@ -25,7 +25,8 @@
 # holding db.sql.gz, attachments.tgz and SHA256SUMS. Folders older than
 # BACKUP_KEEP_DAYS (default 14) are removed after a good backup.
 #
-# Backups and restores take the lock /backups/.lock, so they never overlap.
+# Backups and restores take the lock /backups/.lock, so they never overlap
+# (it needs GNU mv -T, which the mysql:8.0 image has).
 # It names the container that took it, so a lock left by a stopped container
 # can be told from a live one; a lock older than six hours is treated as left
 # by a crash.
@@ -59,20 +60,36 @@ is_name() {
 # The container's hostname is its short id unless compose sets one.
 me=$(cat /etc/hostname 2>/dev/null || echo unknown)
 
-# The lock is a folder (mkdir is atomic on every filesystem, shares
-# included) holding a file that names the holder's container. Both are open
-# to every user, unlike the backups themselves, so a lock left by a previous
-# BACKUP_UID can still be read and cleared; they hold only a container id.
+# The lock is the folder /backups/.lock holding a file that names the
+# holder's container. It is built under a private name and renamed into
+# place, and renamed away again before it is deleted, so it is never seen
+# without its owner: a rename fails onto a folder that is not empty, which a
+# live lock never is. The folder is readable by every user and writable
+# only by its creator; renaming it needs write access to /backups alone, so
+# a lock left by a previous BACKUP_UID can still be read and cleared.
 take_lock() {
-    mkdir -m 0777 "$backups/.lock" 2>/dev/null || return 1
-    trap 'clear_lock' EXIT
-    trap 'exit 1' INT TERM
-    (umask 022 && printf '%s\n' "$me" >"$backups/.lock/owner") || true
+    tmp="$backups/.lock.new.$me.$$"
+    rm -rf "$tmp"
+    mkdir -m 0755 "$tmp" 2>/dev/null || return 1
+    if ! (umask 022 && printf '%s\n' "$me" >"$tmp/owner"); then
+        rm -rf "$tmp"
+        return 1
+    fi
+    if mv -T "$tmp" "$backups/.lock" 2>/dev/null; then
+        trap 'clear_lock' EXIT
+        trap 'exit 1' INT TERM
+        return 0
+    fi
+    rm -rf "$tmp"
+    return 1
 }
 
 clear_lock() {
-    rm -f "$backups/.lock/owner"
-    rmdir "$backups/.lock" 2>/dev/null || true
+    old="$backups/.lock.old.$me.$$"
+    if mv -T "$backups/.lock" "$old" 2>/dev/null; then
+        # Another user's leftover folder may not be removable; prune retries.
+        rm -rf "$old" 2>/dev/null || true
+    fi
 }
 
 lock() {
@@ -90,16 +107,17 @@ unlock() {
     trap - EXIT INT TERM
 }
 
-# Prints nothing when there is no lock, the holder's container id, or
-# "unknown" for a lock with no readable owner.
+# Prints nothing when there is no lock (an empty folder is not a lock: a
+# rename replaces it), the holder's container id, or "unknown" when the
+# owner cannot be read.
 lock_owner() {
     [ -d "$backups/.lock" ] || return 0
-    owner=$(cat "$backups/.lock/owner" 2>/dev/null) || owner=
-    if [ -z "$owner" ]; then
-        # Just taken: the owner is written right after the folder.
-        sleep 2
-        owner=$(cat "$backups/.lock/owner" 2>/dev/null) || owner=
+    if ! contents=$(ls -A "$backups/.lock" 2>/dev/null); then
+        echo unknown
+        return 0
     fi
+    [ -n "$contents" ] || return 0
+    owner=$(cat "$backups/.lock/owner" 2>/dev/null) || owner=
     printf '%s\n' "${owner:-unknown}"
 }
 
@@ -183,6 +201,9 @@ prune() {
     # Leftovers from a backup that was interrupted.
     find "$backups" -mindepth 1 -maxdepth 1 -type d -name '.partial-*' -mmin +360 \
         -exec rm -rf {} +
+    # Lock folders being built or retired by a run that was stopped.
+    find "$backups" -mindepth 1 -maxdepth 1 -type d \( -name '.lock.new.*' -o -name '.lock.old.*' \) \
+        -mmin +60 -exec rm -rf {} + 2>/dev/null || true
 }
 
 due() {
