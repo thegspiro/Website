@@ -30,7 +30,8 @@
 # It names the container that took it, so a lock left by a stopped container
 # can be told from a live one; a lock older than six hours is treated as left
 # by a crash. Clearing such a lock happens inside /backups/.lock.recover, one
-# run at a time.
+# run at a time. That guard is only left behind if a run is killed outright
+# while clearing a dead lock; the log then says to remove it by hand.
 set -eu
 # Backups hold every ticket and account: readable by their owner only.
 umask 077
@@ -68,6 +69,15 @@ me=$(cat /etc/hostname 2>/dev/null || echo unknown)
 # live lock never is. The folder is readable by every user and writable
 # only by its creator; renaming it needs write access to /backups alone, so
 # a lock left by a previous BACKUP_UID can still be read and cleared.
+# On INT or TERM: drop the recovery guard if this run holds it, then exit,
+# which also releases the backup lock through the EXIT trap.
+on_signal() {
+    if [ "${guard_held:-}" = 1 ]; then
+        rmdir "$backups/.lock.recover" 2>/dev/null || true
+    fi
+    exit 1
+}
+
 take_lock() {
     tmp="$backups/.lock.new.$me.$$"
     rm -rf "$tmp"
@@ -78,7 +88,7 @@ take_lock() {
     fi
     if mv -T "$tmp" "$backups/.lock" 2>/dev/null; then
         trap 'clear_lock' EXIT
-        trap 'exit 1' INT TERM
+        trap 'on_signal' INT TERM
         return 0
     fi
     rm -rf "$tmp"
@@ -123,14 +133,19 @@ stale_by_age() {
 # that is not its own.
 recover_lock() {
     guard="$backups/.lock.recover"
+    trap 'on_signal' INT TERM
     if ! mkdir "$guard" 2>/dev/null; then
-        # The guard is held for a moment; one older than ten minutes was
-        # left by a run killed inside it.
-        [ -n "$(find "$backups" -maxdepth 1 -name .lock.recover -mmin +10 2>/dev/null)" ] ||
-            return 1
-        rmdir "$guard" 2>/dev/null || true
-        mkdir "$guard" 2>/dev/null || return 1
+        # Never removed by another run: removing a guard by name could remove
+        # a fresh one. It is held for a moment and dropped on a signal, so it
+        # is only left behind if a run is killed outright inside it.
+        if [ -n "$(find "$backups" -maxdepth 1 -name .lock.recover -mmin +10 2>/dev/null)" ]; then
+            log "a run clearing a dead lock was killed and left $guard;" \
+                "when no backup or restore is running, remove it with: rmdir $guard"
+        fi
+        trap - INT TERM
+        return 1
     fi
+    guard_held=1
     recovered=1
     if [ "$1" = age ]; then
         if stale_by_age; then
@@ -144,6 +159,8 @@ recover_lock() {
         if take_lock; then recovered=0; fi
     fi
     rmdir "$guard" 2>/dev/null || true
+    guard_held=
+    [ "$recovered" = 0 ] || trap - INT TERM
     return "$recovered"
 }
 
