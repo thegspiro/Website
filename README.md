@@ -165,7 +165,7 @@ hidden (404, no footer link) until two things are true:
 page, whether it is live, and the fields still to fill in. The Support
 Services Agreement is signed per customer, so it isn't a web page.
 
-### Our Story and "One place" pages
+### Our Story, "One place" and Accessibility pages
 
 These are Markdown files in [`backend/content/`](backend/content/). Edit them
 and redeploy; links in them are used as written.

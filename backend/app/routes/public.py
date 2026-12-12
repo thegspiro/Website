@@ -61,6 +61,7 @@ SITEMAP_PATHS = (
     "/changelog",
     "/quote",
     "/contact",
+    "/accessibility",
     "/help/",
 )
 
@@ -147,6 +148,11 @@ async def features(request: Request, session: AsyncSession = Depends(get_session
 @router.get("/our-story", response_class=HTMLResponse)
 async def our_story(request: Request) -> Response:
     return render(request, "story.html", {"body": local_markdown("our-story")})
+
+
+@router.get("/accessibility", response_class=HTMLResponse)
+async def accessibility(request: Request) -> Response:
+    return render(request, "accessibility.html", {"body": local_markdown("accessibility")})
 
 
 @router.get("/one-place", response_class=HTMLResponse)
