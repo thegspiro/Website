@@ -68,6 +68,21 @@ portal.
 These are Markdown files in [`backend/content/`](backend/content/). Edit them
 and redeploy; links in them are used as written.
 
+### Screenshots and icons
+
+The pictures on Home and Features are screenshots of The Logbook's demo
+department (made-up data) from the app's training guides, saved in
+`backend/app/static/img/screens/`. When those guides get new images, refresh
+them from a checkout of the-logbook (needs Pillow 13 with WebP) and redeploy:
+
+```sh
+python3 scripts/refresh_screenshots.py /path/to/the-logbook
+```
+
+The list of source files is at the top of the script; the page tests fail if
+a page names a picture that is not there. Icons come from Lucide and live in
+one sprite, `backend/app/static/img/icons.svg`.
+
 ## Layout
 
 ```text
@@ -216,5 +231,6 @@ proxies `/api` and `/static` to an API on `127.0.0.1:8077`.
 
 ## Credits
 
-The logo and favicon in `backend/app/static/img/` are copied from The
-Logbook's repository, which is MIT licensed.
+The logo, favicon and screenshots in `backend/app/static/img/` are copied from
+The Logbook's repository, which is MIT licensed. The icons are from
+[Lucide](https://lucide.dev) (ISC License).
