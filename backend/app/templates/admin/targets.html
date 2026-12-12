@@ -1,0 +1,18 @@
+{% extends "admin/layout.html" %}
+{% block title %}Response targets · Admin · The Logbook{% endblock %}
+{% block admin %}
+<h1>Response targets</h1>
+<p>How many hours you aim to respond within while a department is waiting on you. The clock starts when they open a ticket or reply, and restarts when you reply. Leave a box empty for no target; tickets at that priority never show as overdue.</p>
+<form class="form" method="post" action="/admin/targets" novalidate>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="version" value="{{ version }}">
+  {% for p in priorities %}
+  <div class="field{% if errors.get(p) %} has-error{% endif %}">
+    <label for="target-{{ p }}">{{ priority_labels[p] }} <span class="hint">(hours)</span></label>
+    <input id="target-{{ p }}" name="{{ p }}" type="number" min="1" max="720" step="1" value="{{ values.get(p, '') }}"{% if errors.get(p) %} aria-invalid="true" aria-describedby="target-{{ p }}-error"{% endif %}>
+    {% if errors.get(p) %}<p class="field-error" id="target-{{ p }}-error">{{ errors[p] }}</p>{% endif %}
+  </div>
+  {% endfor %}
+  <button class="button" type="submit">Save targets</button>
+</form>
+{% endblock %}

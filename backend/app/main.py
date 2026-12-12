@@ -17,7 +17,15 @@ from app.config import get_settings
 from app.db import dispose_engine, get_sessionmaker
 from app.help_site import current_release, resolve_file
 from app.ratelimit import close_redis, get_redis
-from app.routes import admin, admin_customers, help, portal_api, portal_app, public
+from app.routes import (
+    admin,
+    admin_customers,
+    admin_support,
+    help,
+    portal_api,
+    portal_app,
+    public,
+)
 from app.web import APP_DIR, render
 
 # Turnstile's widget is the only third-party script, and only the two form
@@ -50,6 +58,7 @@ def _site_paths() -> set[str]:
         help.router,
         admin.router,
         admin_customers.router,
+        admin_support.router,
         portal_app.router,
     ):
         for route in router.routes:
@@ -92,6 +101,7 @@ def create_app() -> FastAPI:
     app.include_router(help.router)
     app.include_router(admin.router)
     app.include_router(admin_customers.router)
+    app.include_router(admin_support.router)
     app.include_router(portal_api.router)
     app.include_router(portal_app.router)
 

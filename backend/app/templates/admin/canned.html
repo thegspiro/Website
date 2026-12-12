@@ -1,0 +1,44 @@
+{% extends "admin/layout.html" %}
+{% from "_macros.html" import text_field, textarea_field %}
+{% block title %}Saved replies · Admin · The Logbook{% endblock %}
+{% block admin %}
+<h1>Saved replies</h1>
+<p>Start a ticket reply from one of these with <strong>Use</strong> on the ticket page, then edit it before sending.</p>
+{% for r in replies %}
+<details class="card stack"{% if editing == r.id %} open{% endif %}>
+  <summary><strong>{{ r.title }}</strong></summary>
+  <form class="form" method="post" action="/admin/canned/{{ r.id }}" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="version" value="{{ canned_version(r) }}">
+    {% set v = values if editing == r.id else {"title": r.title, "body": r.body} %}
+    {% set e = errors if editing == r.id else {} %}
+    <div class="field{% if e.get('title') %} has-error{% endif %}">
+      <label for="title-{{ r.id }}">Title</label>
+      <input id="title-{{ r.id }}" name="title" type="text" maxlength="120" required value="{{ v.get('title', '') }}"{% if e.get('title') %} aria-invalid="true" aria-describedby="title-{{ r.id }}-error"{% endif %}>
+      {% if e.get('title') %}<p class="field-error" id="title-{{ r.id }}-error">{{ e.title }}</p>{% endif %}
+    </div>
+    <div class="field{% if e.get('body') %} has-error{% endif %}">
+      <label for="body-{{ r.id }}">Reply</label>
+      <textarea id="body-{{ r.id }}" name="body" maxlength="5000" required{% if e.get('body') %} aria-invalid="true" aria-describedby="body-{{ r.id }}-error"{% endif %}>{{ v.get('body', '') }}</textarea>
+      {% if e.get('body') %}<p class="field-error" id="body-{{ r.id }}-error">{{ e.body }}</p>{% endif %}
+    </div>
+    <button class="button secondary" type="submit">Save</button>
+  </form>
+  <form class="inline-form" method="post" action="/admin/canned/{{ r.id }}/delete">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button class="button secondary" type="submit">Delete</button>
+  </form>
+</details>
+{% else %}
+<p>None yet.</p>
+{% endfor %}
+<h2>Add a saved reply</h2>
+<form class="form" method="post" action="/admin/canned" novalidate>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  {% set v = values if editing is none else {} %}
+  {% set e = errors if editing is none else {} %}
+  {{ text_field("title", "Title", v, e, required=True, maxlength=120, hint="Only you see this, for example \"Ask for the backend log\"") }}
+  {{ textarea_field("body", "Reply", v, e) }}
+  <button class="button" type="submit">Add</button>
+</form>
+{% endblock %}

@@ -611,7 +611,9 @@ async def test_admin_department_forms(client) -> None:  # noqa: ANN001
     assert made.status_code == 303
     dept_url = made.headers["location"]
     detail = await client.get(dept_url)
-    version = _token(detail.text, "version")
+    # The details form's version; the plan form above it has its own.
+    details_form = detail.text.split(f'action="{dept_url}" ', 1)[1]
+    version = _token(details_form, "version")
 
     first = await client.post(
         f"{dept_url}/contacts",
