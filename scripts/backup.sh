@@ -29,7 +29,8 @@
 # (it needs GNU mv -T, which the mysql:8.0 image has).
 # It names the container that took it, so a lock left by a stopped container
 # can be told from a live one; a lock older than six hours is treated as left
-# by a crash.
+# by a crash. Clearing such a lock happens inside /backups/.lock.recover, one
+# run at a time.
 set -eu
 # Backups hold every ticket and account: readable by their owner only.
 umask 077
@@ -92,9 +93,15 @@ clear_lock() {
     # another parent needs write access to it, which a lock left by an
     # earlier backup user does not give. A symlink lock (the older format)
     # cannot replace a folder, so it moves inside the fresh one instead.
+    # It replaces a placeholder file there, and a rename onto a file fails
+    # for a folder, so this branch can never move a folder lock.
     dest="$old"
     if [ -L "$backups/.lock" ]; then
         dest="$old/lock"
+        if ! : >"$dest"; then
+            rmdir "$old" 2>/dev/null || true
+            return 1
+        fi
     fi
     if mv -T "$backups/.lock" "$dest" 2>/dev/null; then
         # Another user's leftover folder may not be removable; prune retries.
@@ -104,13 +111,45 @@ clear_lock() {
     fi
 }
 
+stale_by_age() {
+    [ -n "$(find "$backups" -maxdepth 1 -name .lock -mmin +360 2>/dev/null)" ]
+}
+
+# Clear a lock whose holder has stopped and take it. $1 is "age" (older
+# than six hours) or the container id that must still hold it. Recoveries
+# run one at a time inside the guard folder /backups/.lock.recover, and the
+# lock is checked again inside it, so the lock retired is the one found
+# dead and never one a live run took since: only a recovery removes a lock
+# that is not its own.
+recover_lock() {
+    guard="$backups/.lock.recover"
+    if ! mkdir "$guard" 2>/dev/null; then
+        # The guard is held for a moment; one older than ten minutes was
+        # left by a run killed inside it.
+        [ -n "$(find "$backups" -maxdepth 1 -name .lock.recover -mmin +10 2>/dev/null)" ] ||
+            return 1
+        rmdir "$guard" 2>/dev/null || true
+        mkdir "$guard" 2>/dev/null || return 1
+    fi
+    recovered=1
+    if [ "$1" = age ]; then
+        if stale_by_age; then
+            log "removing a lock left by a run that stopped more than six hours ago"
+            clear_lock
+            if take_lock; then recovered=0; fi
+        fi
+    elif [ -n "$1" ] && [ "$(lock_owner)" = "$1" ]; then
+        log "removing the lock left by container $1, which has stopped"
+        clear_lock
+        if take_lock; then recovered=0; fi
+    fi
+    rmdir "$guard" 2>/dev/null || true
+    return "$recovered"
+}
+
 lock() {
     take_lock && return 0
-    if [ -n "$(find "$backups" -maxdepth 1 -name .lock -mmin +360 2>/dev/null)" ]; then
-        log "removing a lock left by a run that stopped more than six hours ago"
-        clear_lock
-        take_lock && return 0
-    fi
+    stale_by_age && recover_lock age && return 0
     return 1
 }
 
@@ -300,16 +339,10 @@ restore() {
     if ! lock; then
         # Removed only if the stopped container the caller named still holds
         # it; if anything else took the lock since, the restore refuses.
-        if [ "${2:-}" != --stale-lock ] || [ -z "$stale" ] || [ "$(lock_owner)" != "$stale" ]; then
+        if [ "${2:-}" != --stale-lock ] || [ -z "$stale" ] || ! recover_lock "$stale"; then
             log "a backup or another restore is running; try again when it finishes"
             exit 4
         fi
-        log "removing the lock left by container $stale, which has stopped"
-        clear_lock
-        take_lock || {
-            log "a backup took the lock; try again when it finishes"
-            exit 4
-        }
     fi
     # Checked again under the lock: nothing can change the backup now.
     check "$name" || exit 4
