@@ -69,6 +69,8 @@ class Settings(BaseSettings):
     github_token: str = ""
     github_api_url: str = "https://api.github.com"
     content_sync_minutes: int = Field(default=60, ge=5, le=1440)
+    # Terms and Privacy pages; also need every [FILL-IN] field replaced.
+    legal_pages_enabled: bool = False
 
     # Where the /help builds are kept. Shared by the worker (writes) and the
     # API (reads) through a volume.
@@ -103,9 +105,15 @@ class Settings(BaseSettings):
             value.count("@") != 1 or any(c in value for c in ' <>,;\r\n"') or len(value) > 254
         ):
             raise ValueError("must be a plain email address, such as support@example.org")
+        return value
+
+    @field_validator("mail_from")
+    @classmethod
+    def _ascii_sender(cls, value: str) -> str:
+        # The From header and Message-ID are built from this address without
+        # SMTPUTF8, which Google Workspace sender addresses never need. Alert
+        # recipients (MAIL_NOTIFY_TO) may be any address, like a contact's.
         if not value.isascii():
-            # The From header is built without SMTPUTF8, which Google
-            # Workspace addresses never need.
             raise ValueError("must use only ASCII letters, such as support@example.org")
         return value
 

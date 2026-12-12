@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import io
 import os
 from datetime import timedelta
@@ -8,7 +9,7 @@ from pathlib import Path
 import pyotp
 import pytest
 from fastapi import UploadFile
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 
 from app.admin_auth import utcnow
 from app.attachments import (
@@ -21,7 +22,15 @@ from app.attachments import (
 )
 from app.config import get_settings
 from app.db import get_sessionmaker
-from app.models import Ticket, TicketAttachment, TicketMessage
+from app.models import (
+    CustomerSession,
+    CustomerUser,
+    Department,
+    Ticket,
+    TicketAttachment,
+    TicketMessage,
+)
+from app.portal_auth import Customer, still_signed_in
 from tests.test_admin import _make_admin, _sign_in, _token
 from tests.test_portal import PORTAL, _make_department, _signed_in_customer, _write
 
@@ -357,6 +366,16 @@ async def test_admin_files_need_a_reply_and_good_files(client) -> None:  # noqa:
     assert (messages, files) == (1, 0)
     assert set(_stored_files()) == before
 
+    # A refused file keeps the status that was chosen, not just the text.
+    resolved = await client.post(
+        f"/admin/tickets/{ticket_id}",
+        data={**await _reply_form(client, ticket_id), "body": "Done", "status": "resolved"},
+        files=[("files", ("tool.pdf", b"MZ\x90", "application/pdf"))],
+    )
+    assert resolved.status_code == 422
+    assert '<option value="resolved" selected>' in resolved.text
+    assert '<option value="waiting_on_customer" selected>' not in resolved.text
+
     # Choosing no file still sends a reply as before.
     plain = await client.post(
         f"/admin/tickets/{ticket_id}",
@@ -367,7 +386,134 @@ async def test_admin_files_need_a_reply_and_good_files(client) -> None:  # noqa:
 
 
 @integration
+async def test_upload_is_refused_once_the_contact_is_disabled(client) -> None:  # noqa: ANN001
+    me, dept_id = await _signed_in_customer(client)
+    ticket = await _open_ticket(client, me)
+    async with get_sessionmaker()() as session:
+        customer_session, user = (
+            await session.execute(
+                select(CustomerSession, CustomerUser).join(
+                    CustomerUser, CustomerUser.id == CustomerSession.user_id
+                )
+            )
+        ).one()
+        department = await session.get(Department, dept_id)
+        assert department is not None
+        customer = Customer(customer_session, user, department)
+        assert await still_signed_in(session, customer)
+        await session.commit()
+        # Disabled while the file was on its way: the upload is refused.
+        await session.execute(
+            update(CustomerUser).where(CustomerUser.id == user.id).values(is_active=False)
+        )
+        await session.commit()
+        assert not await still_signed_in(session, customer)
+        await session.rollback()
+    del ticket
+
+
+@integration
+async def test_upload_recheck_waits_for_a_disable_without_deadlock(
+    client,  # noqa: ANN001
+) -> None:
+    """A disable locks the contact, then deletes their sessions. A recheck
+    that starts in between waits for the contact and then sees the result,
+    instead of holding the session and deadlocking."""
+    me, dept_id = await _signed_in_customer(client)
+    async with get_sessionmaker()() as upload, get_sessionmaker()() as admin:
+        customer_session, user = (
+            await upload.execute(
+                select(CustomerSession, CustomerUser).join(
+                    CustomerUser, CustomerUser.id == CustomerSession.user_id
+                )
+            )
+        ).one()
+        department = await upload.get(Department, dept_id)
+        assert department is not None
+        customer = Customer(customer_session, user, department)
+        await upload.commit()
+        # The admin's disable has locked the contact.
+        await admin.execute(
+            select(CustomerUser).where(CustomerUser.id == user.id).with_for_update()
+        )
+        recheck = asyncio.create_task(still_signed_in(upload, customer))
+        await asyncio.sleep(0.3)
+        assert not recheck.done()
+        await admin.execute(
+            update(CustomerUser).where(CustomerUser.id == user.id).values(is_active=False)
+        )
+        await admin.execute(delete(CustomerSession).where(CustomerSession.user_id == user.id))
+        await admin.commit()
+        assert await asyncio.wait_for(recheck, timeout=10) is False
+        await upload.rollback()
+    del me
+
+
+@integration
 async def test_admin_download_needs_sign_in(client) -> None:  # noqa: ANN001
     response = await client.get("/admin/attachments/1")
     assert response.status_code == 303
     assert os.path.isdir(get_settings().attachments_dir)
+
+
+def test_every_request_body_has_a_limit() -> None:
+    from app.main import REQUEST_LIMIT, upload_limit
+
+    assert upload_limit("GET", "/contact") is None
+    assert upload_limit("POST", "/contact") == REQUEST_LIMIT
+    assert upload_limit("POST", "/api/portal/login") == REQUEST_LIMIT
+    assert upload_limit("PATCH", "/api/portal/anything") == REQUEST_LIMIT
+    assert upload_limit("POST", "/admin/tickets/3") > MAX_FILE_BYTES
+    assert upload_limit("POST", "/api/portal/tickets/1/messages/2/attachments") > MAX_FILE_BYTES
+
+
+async def test_oversized_requests_are_refused_without_talking_about_files(
+    client,
+) -> None:  # noqa: ANN001
+    big = "x" * (1024 * 1024 + 1)
+    page = await client.post(
+        "/contact",
+        content=f"name={big}".encode(),
+        headers={"content-type": "application/x-www-form-urlencoded"},
+    )
+    assert page.status_code == 413
+    assert "too much to send" in page.text and "files" not in page.text.lower()
+    api = await client.post(
+        "/api/portal/login",
+        content=('{"email":"' + big + '"}').encode(),
+        headers={**PORTAL, "content-type": "application/json"},
+    )
+    assert api.status_code == 413
+    assert api.json() == {"detail": "The request is too large."}
+
+
+async def test_streamed_oversized_requests_get_the_same_refusal(
+    client,
+) -> None:  # noqa: ANN001
+    """With no Content-Length the size shows only while the app reads the
+    body; the answer is still 413, not a 400 parsing error."""
+
+    def chunks(prefix: bytes, suffix: bytes):  # noqa: ANN202
+        async def gen():  # noqa: ANN202
+            yield prefix
+            for _ in range(17):
+                yield b"x" * 65536
+            yield suffix
+
+        return gen()
+
+    api = await client.post(
+        "/api/portal/login",
+        content=chunks(b'{"email":"', b'"}'),
+        headers={**PORTAL, "content-type": "application/json"},
+    )
+    assert "content-length" not in api.request.headers
+    assert api.status_code == 413
+    assert api.json() == {"detail": "The request is too large."}
+    page = await client.post(
+        "/contact",
+        content=chunks(b"name=", b""),
+        headers={"content-type": "application/x-www-form-urlencoded"},
+    )
+    assert page.status_code == 413
+    assert "too much to send" in page.text and "files" not in page.text.lower()

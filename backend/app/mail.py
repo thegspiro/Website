@@ -223,10 +223,22 @@ async def notify_ticket_auto_resolved(
     )
 
 
+def smtp_address(address: str) -> str:
+    """An internationalized domain in its ASCII (IDNA) form, so the relay
+    needs SMTPUTF8 only when the part before the @ is not ASCII."""
+    local, _, domain = address.rpartition("@")
+    if not local or domain.isascii():
+        return address
+    try:
+        return f"{local}@{domain.encode('idna').decode('ascii')}"
+    except UnicodeError:
+        return address
+
+
 def send_smtp(settings: Settings, row: EmailOutbox) -> None:
     message = EmailMessage()
     message["From"] = formataddr((settings.mail_from_name, settings.mail_from))
-    message["To"] = row.to_addr
+    message["To"] = smtp_address(row.to_addr)
     message["Subject"] = row.subject
     message["Message-ID"] = make_msgid(domain=settings.mail_from.rsplit("@", 1)[-1])
     message.set_content(row.body_text)

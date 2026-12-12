@@ -79,12 +79,19 @@ def test_only_us_number_formats_are_read() -> None:
     )
     assert errors == {}
     assert (items[0].quantity, items[0].unit_cents) == (Decimal("1000.5"), 1234560)
+    items, errors = parse_items(
+        {"item-0-description": "A", "item-0-quantity": ".5", "item-0-price": "$.50"}
+    )
+    assert errors == {}
+    assert (items[0].quantity, items[0].unit_cents) == (Decimal("0.5"), 50)
     for quantity, price in (
         ("1,5", "95"),
         ("1", "95,50"),
         ("1", "1,25,0"),
         ("$1", "1"),
         ("1", "$$1"),
+        (".", "1"),
+        ("1.", "1"),
     ):
         _, errors = parse_items(
             {"item-0-description": "A", "item-0-quantity": quantity, "item-0-price": price}

@@ -35,6 +35,7 @@ from app.portal_auth import (
     portal_request,
     require_customer,
     require_customer_link,
+    still_signed_in,
 )
 from app.ratelimit import get_redis, hit
 
@@ -68,6 +69,9 @@ async def portal_upload(
     upload = form.get("file")
     if not isinstance(upload, UploadFile) or not upload.filename:
         raise HTTPException(status_code=422, detail="Choose a file to attach.")
+    if not await still_signed_in(session, customer):
+        await session.rollback()
+        raise HTTPException(status_code=401, detail="Sign in to continue")
     message = (
         await session.execute(
             select(TicketMessage)

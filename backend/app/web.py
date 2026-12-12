@@ -23,6 +23,7 @@ templates = Jinja2Templates(directory=str(APP_DIR / "templates"))
 NAV = (
     ("/features", "Features"),
     ("/one-place", "One place for your data"),
+    ("/compare", "Compare"),
     ("/our-story", "Our story"),
     ("/pricing", "Support & pricing"),
     ("/help/", "Help"),
@@ -53,12 +54,19 @@ def render(
         "public_base_url": settings.public_base_url,
         "turnstile_site_key": settings.turnstile_site_key,
         "source_repo": settings.source_repo,
+        "legal_links": _legal_links(settings),
     }
     if context:
         ctx.update(context)
     return templates.TemplateResponse(
         request, template, ctx, status_code=status_code, headers=headers
     )
+
+
+def _legal_links(settings: Any) -> list[tuple[str, str]]:
+    from app.legal import live_pages  # app.legal imports this module
+
+    return live_pages(settings)
 
 
 def local_markdown(name: str) -> Markup:

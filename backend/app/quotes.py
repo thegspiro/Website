@@ -52,8 +52,9 @@ def line_total(quantity: Decimal, unit_cents: int) -> int:
 
 
 # US number format only: digits, optional thousands commas in the right
-# places, optional decimal point. "95,50" is refused rather than read as 9550.
-NUMBER_RE = re.compile(r"^(\d{1,3}(,\d{3})+|\d+)(\.\d+)?$")
+# places, optional decimal point; ".5" is fine. "95,50" is refused rather
+# than read as 9550.
+NUMBER_RE = re.compile(r"^(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)$")
 
 
 def _decimal(text: str, money: bool = False) -> Decimal | None:
