@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from app.db import get_sessionmaker
-from app.models import ContentItem, Release
+from app.models import ContentItem, Release, ResponseTarget
 from tests.helpers import HELP_CSP, SHA_A, clear_help, make_release
 
 pytestmark = pytest.mark.integration
@@ -24,10 +24,12 @@ PAGES = [
     "/features",
     "/our-story",
     "/one-place",
+    "/compare",
     "/install",
     "/faq",
     "/changelog",
     "/pricing",
+    "/support-policy",
 ]
 
 
@@ -81,7 +83,7 @@ async def test_home_shows_synced_content(client) -> None:  # noqa: ANN001
 STATIC = Path(__file__).resolve().parent.parent / "app" / "static"
 
 
-@pytest.mark.parametrize("path", ["/", "/features", "/one-place"])
+@pytest.mark.parametrize("path", ["/", "/features", "/one-place", "/compare"])
 async def test_page_pictures_exist_and_are_described(client, path: str) -> None:  # noqa: ANN001
     """Every screenshot and icon a page names is in the image folder.
 
@@ -101,6 +103,19 @@ async def test_page_pictures_exist_and_are_described(client, path: str) -> None:
     icons = (STATIC / "img" / "icons.svg").read_text("utf-8")
     for name in set(re.findall(r"icons\.svg#([a-z0-9-]+)", html)):
         assert f'<symbol id="{name}"' in icons, name
+
+
+async def test_compare_names_no_other_product(client) -> None:  # noqa: ANN001
+    """The comparison is with "other applications" in general: no product or
+    company is named, and the page says that products differ."""
+    html = (await client.get("/compare")).text
+    assert "Other applications" in html
+    assert "Products differ" in html
+    assert html.count("<tr>") == 1 + 7
+    nav = html.split("</nav>", 1)[0]
+    assert 'href="/compare"' in nav
+    # The table can scroll sideways, so keyboard users can reach it.
+    assert 'class="compare-scroll" tabindex="0" role="region"' in html
 
 
 async def test_our_story_renders_local_markdown(client) -> None:  # noqa: ANN001
@@ -180,3 +195,20 @@ async def test_static_assets(client) -> None:  # noqa: ANN001
 async def test_health(client) -> None:  # noqa: ANN001
     assert (await client.get("/healthz")).text == "ok"
     assert (await client.get("/readyz")).status_code == 200
+
+
+async def test_support_policy_shows_the_response_targets(client) -> None:  # noqa: ANN001
+    before = (await client.get("/support-policy")).text
+    assert "set out in your support plan" in before
+    assert "We aim to reply within" not in before
+    async with get_sessionmaker()() as session:
+        session.add_all(
+            [ResponseTarget(priority="P1", hours=4), ResponseTarget(priority="P2", hours=1)]
+        )
+        await session.commit()
+    after = (await client.get("/support-policy")).text
+    assert "We aim to reply within" in after
+    assert "4 hours" in after and "1 hour<" in after
+    # P3 and P4 have no target set.
+    assert after.count("As time allows") == 2
+    assert 'href="/support-policy"' in (await client.get("/pricing")).text

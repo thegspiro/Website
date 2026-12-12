@@ -105,6 +105,20 @@ export interface TicketMessage {
   attachments?: Attachment[];
 }
 
+export interface TicketRating {
+  score: number;
+  comment: string;
+}
+
+// Must match RATING_LABELS in backend/app/support.py.
+export const RATING_LABELS: [number, string][] = [
+  [5, 'Excellent'],
+  [4, 'Good'],
+  [3, 'Okay'],
+  [2, 'Poor'],
+  [1, 'Very poor'],
+];
+
 // Must match backend/app/attachments.py.
 export const MAX_FILES = 5;
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;

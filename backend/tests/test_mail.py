@@ -52,6 +52,18 @@ def test_mail_addresses_must_be_plain(value: str) -> None:
         Settings(mail_from=value)
 
 
+def test_international_domains_are_sent_in_ascii_form() -> None:
+    assert mail.smtp_address("help@münchen.example") == "help@xn--mnchen-3ya.example"
+    assert mail.smtp_address("josé@münchen.example") == "josé@xn--mnchen-3ya.example"
+    assert mail.smtp_address("chief@example.org") == "chief@example.org"
+
+
+def test_alert_address_may_be_international() -> None:
+    assert Settings(mail_notify_to="josé@example.org").mail_notify_to == "josé@example.org"
+    with pytest.raises(ValidationError):
+        Settings(mail_notify_to="Support <s@example.org>")
+
+
 def test_sender_name_must_be_one_line() -> None:
     with pytest.raises(ValidationError):
         Settings(mail_from_name="Support\r\nBcc: x@y.z")
