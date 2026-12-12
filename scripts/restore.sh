@@ -38,6 +38,24 @@ if [ "${2:-}" != "--yes" ]; then
     exit 2
 fi
 
+# Running containers of one of this project's services, one-off runs
+# included. Asks Docker by Compose's labels: `docker compose ps SERVICE`
+# fails on some Compose versions when the service has no container. The
+# project name is read from the stack's own containers, so a
+# COMPOSE_PROJECT_NAME override is followed.
+project=
+running_of() {
+    if [ -z "$project" ]; then
+        first=$(docker compose ps -a -q | head -n 1) || return 1
+        [ -n "$first" ] || return 1
+        project=$(docker inspect --format '{{ index .Config.Labels "com.docker.compose.project" }}' "$first") ||
+            return 1
+        [ -n "$project" ] || return 1
+    fi
+    docker ps -q --filter "label=com.docker.compose.project=$project" \
+        --filter "label=com.docker.compose.service=$1" --filter status=running
+}
+
 # One restore at a time on this host: a second one must not stop or start
 # the site while the first is working.
 hostlock="$root/.restore.lock"
@@ -51,7 +69,7 @@ trap 'exit 130' INT TERM
 
 # A restore whose wrapper was cut off (a lost connection) can still be
 # running in its container; nothing may start or stop while it works.
-busy=$(docker compose ps -a -q --status running restore) || {
+busy=$(running_of restore) || {
     echo "restore.sh: could not check for a running restore; nothing was changed." >&2
     exit 1
 }
@@ -73,7 +91,7 @@ restart() {
     exit 1
 }
 # A backup started by hand (docker compose run backup) is not stopped above.
-running=$(docker compose ps -a -q --status running backup) ||
+running=$(running_of backup) ||
     restart "could not list running backups"
 [ -z "$running" ] || restart "a backup is still running"
 
