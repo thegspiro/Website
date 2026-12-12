@@ -182,6 +182,39 @@ services:
     cpus: 1.0
     pids_limit: 256
 
+  # Daily database and attachments backups into BACKUP_DIR; see
+  # scripts/backup.sh. Connects as the site's own database user.
+  backup:
+    <<: *hardening
+    image: mysql:8.0
+    container_name: logbook-website-backup
+    entrypoint: ["sh", "/scripts/backup.sh"]
+    command: ["--every", "${BACKUP_EVERY_HOURS:-24}"]
+    # Root inside the container with every capability dropped, so it can write
+    # to a new volume or a host folder; set BACKUP_UID/GID to own files as
+    # someone else.
+    user: "${BACKUP_UID:-0}:${BACKUP_GID:-0}"
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-website}
+      MYSQL_USER: ${MYSQL_USER:-website}
+      MYSQL_PWD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      TZ: UTC
+    volumes:
+      - ./scripts:/scripts:ro
+      - attachments-data:/attachments:ro
+      - ${BACKUP_DIR:-backup-data}:/backups
+    networks:
+      - website-data
+    depends_on:
+      mysql:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=16m
+    mem_limit: 256m
+    pids_limit: 64
+
   tunnel:
     <<: *hardening
     # Pinned to the version The Logbook's docs site uses; update deliberately.
@@ -221,6 +254,8 @@ volumes:
     name: logbook-website-help
   attachments-data:
     name: logbook-website-attachments
+  backup-data:
+    name: logbook-website-backups
 
 networks:
   website-internal:
