@@ -20,8 +20,10 @@ from app.web import CONTENT_DIR, trusted_html
 
 PAGES = {"terms": "Terms of Service", "privacy": "Privacy Policy"}
 # A bracketed field starting with capital letters: [STATE], [BUSINESS NAME],
-# [RETENTION PERIOD, e.g. 3 years], [IF ANALYTICS ARE USED: ...].
-PLACEHOLDER_RE = re.compile(r"\[[A-Z][A-Z0-9 /]{2,}[^\]\n]*\]")
+# [RETENTION PERIOD, e.g. 3 years], [IF ANALYTICS ARE USED: ...]. Not a
+# Markdown link label such as [ACME Fire Systems](https://...), which is
+# followed by "(", "[" or ":".
+PLACEHOLDER_RE = re.compile(r"\[[A-Z][A-Z0-9 /]{2,}[^\]\n]*\](?![(\[:])")
 
 
 @lru_cache(maxsize=len(PAGES))

@@ -15,7 +15,8 @@ def test_fill_in_fields_are_found() -> None:
     text = (
         "By [BUSINESS NAME], [ENTITY TYPE]. Keep [RETENTION PERIOD, e.g. 3 years]. "
         "[IF ANALYTICS ARE USED: x.] [BUSINESS NAME] again; "
-        "a [link](https://x) and [lowercase] stay."
+        "a [link](https://x) and [lowercase] stay, as do link labels such as "
+        "[ACME Fire Systems](https://example.org), [MIT][1] and [ABC LLC]: refs."
     )
     assert legal.placeholders(text) == [
         "[BUSINESS NAME]",
@@ -46,6 +47,7 @@ def filled(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[None]:
 async def test_pages_stay_hidden_until_switched_on(client) -> None:  # noqa: ANN001
     for path in ("/terms", "/privacy"):
         assert (await client.get(path)).status_code == 404
+        assert (await client.head(path)).status_code == 404
     home = await client.get("/")
     assert 'href="/terms"' not in home.text
 
@@ -55,7 +57,9 @@ async def test_only_finished_pages_go_live(client, filled, monkeypatch) -> None:
     monkeypatch.setattr(get_settings(), "legal_pages_enabled", True)
     terms = await client.get("/terms")
     assert terms.status_code == 200 and "By Acme LLC." in terms.text
+    assert (await client.head("/terms")).status_code == 200
     assert (await client.get("/privacy")).status_code == 404
+    assert (await client.head("/privacy")).status_code == 404
     home = await client.get("/")
     assert '<a href="/terms">Terms of Service</a>' in home.text
     assert 'href="/privacy"' not in home.text
