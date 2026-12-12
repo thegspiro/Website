@@ -55,18 +55,38 @@ if ! docker compose run --rm --no-deps restore --check "$name"; then
 fi
 
 docker compose stop api worker backup
-# A backup started by hand (docker compose run backup) is not stopped above.
-if [ -n "$(docker compose ps -a -q --status running backup)" ]; then
+restart() {
     docker compose up -d
-    echo "restore.sh: a backup is still running; nothing was changed." >&2
-    echo "Run this again when it finishes." >&2
+    echo "restore.sh: $1; nothing was changed. Run this again when it finishes." >&2
     exit 1
-fi
+}
+# A backup started by hand (docker compose run backup) is not stopped above.
+running=$(docker compose ps -a -q --status running backup) ||
+    restart "could not list running backups"
+[ -z "$running" ] || restart "a backup is still running"
 
-# No backup is running now, so a lock left in BACKUP_DIR is from a backup
-# that was stopped part-way and can be removed.
+# A lock left in BACKUP_DIR by a backup that was stopped part-way names the
+# container that took it. If that container is no longer running, the
+# restore may remove the lock, but only while that same container holds it.
+stale=
+owner=$(docker compose run --rm --no-deps --entrypoint sh restore /scripts/backup.sh --lock-owner) ||
+    restart "could not read the backup lock"
+case $owner in
+    '') ;;
+    *[!0-9a-f]*)
+        restart "the backup lock is held by $owner"
+        ;;
+    *)
+        alive=$(docker ps -q --filter "id=$owner") || restart "could not check the backup lock"
+        [ -n "$alive" ] && restart "a backup (container $owner) holds the lock"
+        stale="--stale-lock $owner"
+        ;;
+esac
+
 set +e
-docker compose run --rm --no-deps restore --restore "$name" --stale-lock
+# $stale is two words, or nothing.
+# shellcheck disable=SC2086
+docker compose run --rm --no-deps restore --restore "$name" $stale
 status=$?
 set -e
 case $status in
