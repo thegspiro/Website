@@ -55,7 +55,7 @@
     <div class="field">
       <label for="status">Status after saving</label>
       <select id="status" name="status">
-        {% for s in statuses %}<option value="{{ s }}"{% if (ticket.status in ("new", "waiting_on_us") and s == "waiting_on_customer") or (ticket.status not in ("new", "waiting_on_us") and s == ticket.status) %} selected{% endif %}>{{ ticket_labels[s] }}</option>{% endfor %}
+        {% for s in statuses %}<option value="{{ s }}"{% if (chosen_status and s == chosen_status) or (not chosen_status and ((ticket.status in ("new", "waiting_on_us") and s == "waiting_on_customer") or (ticket.status not in ("new", "waiting_on_us") and s == ticket.status))) %} selected{% endif %}>{{ ticket_labels[s] }}</option>{% endfor %}
       </select>
     </div>
     <button class="button" type="submit">Save</button>
