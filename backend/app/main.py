@@ -1,7 +1,11 @@
 from __future__ import annotations
 
+import re
+import tempfile
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from pathlib import Path
+from urllib.parse import urlencode
 
 from fastapi import FastAPI, Request
 from fastapi.exception_handlers import request_validation_exception_handler
@@ -13,12 +17,41 @@ from sqlalchemy import text
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.admin_auth import NotSignedIn
+from app.attachments import MAX_FILE_BYTES, MAX_FILES_PER_MESSAGE, UploadLimit
 from app.config import get_settings
 from app.db import dispose_engine, get_sessionmaker
 from app.help_site import current_release, resolve_file
 from app.ratelimit import close_redis, get_redis
-from app.routes import admin, admin_customers, help, portal_api, portal_app, public
+from app.routes import (
+    admin,
+    admin_customers,
+    admin_quotes,
+    admin_support,
+    attachments,
+    help,
+    portal_api,
+    portal_app,
+    portal_quotes,
+    public,
+)
 from app.web import APP_DIR, render
+
+# Request bodies on the upload routes are capped as they arrive; every other
+# route keeps the server's defaults.
+PORTAL_UPLOAD = re.compile(r"^/api/portal/tickets/\d+/messages/\d+/attachments$")
+ADMIN_REPLY = re.compile(r"^/admin/tickets/\d+$")
+FORM_OVERHEAD = 256 * 1024
+
+
+def upload_limit(method: str, path: str) -> int | None:
+    if method != "POST":
+        return None
+    if PORTAL_UPLOAD.match(path):
+        return MAX_FILE_BYTES + FORM_OVERHEAD
+    if ADMIN_REPLY.match(path):
+        return MAX_FILES_PER_MESSAGE * MAX_FILE_BYTES + FORM_OVERHEAD
+    return None
+
 
 # Turnstile's widget is the only third-party script, and only the two form
 # pages load it.
@@ -36,7 +69,14 @@ SITE_CSP = (
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-    get_settings()  # fail fast on missing or malformed configuration
+    settings = get_settings()  # fail fast on missing or malformed configuration
+    try:
+        # Uploads are parsed into temporary files here when TMPDIR points at
+        # it (see docker-compose.yml), so large files don't fill a small /tmp.
+        Path(settings.attachments_dir, ".incoming").mkdir(parents=True, exist_ok=True)
+        tempfile.tempdir = None  # look at TMPDIR again now that it exists
+    except OSError as exc:
+        logger.error("attachments folder {} is not writable: {}", settings.attachments_dir, exc)
     yield
     await dispose_engine()
     await close_redis()
@@ -50,6 +90,8 @@ def _site_paths() -> set[str]:
         help.router,
         admin.router,
         admin_customers.router,
+        admin_support.router,
+        admin_quotes.router,
         portal_app.router,
     ):
         for route in router.routes:
@@ -87,12 +129,19 @@ def create_app() -> FastAPI:
         response.headers.setdefault("X-Frame-Options", "DENY")
         return response
 
+    app.add_middleware(UploadLimit, limit_for=upload_limit)
+
     app.mount("/static", StaticFiles(directory=str(APP_DIR / "static")), name="static")
     app.include_router(public.router)
     app.include_router(help.router)
     app.include_router(admin.router)
     app.include_router(admin_customers.router)
+    app.include_router(admin_support.router)
+    app.include_router(admin_quotes.router)
     app.include_router(portal_api.router)
+    app.include_router(portal_quotes.router)
+    app.include_router(attachments.portal_router)
+    app.include_router(attachments.download_router)
     app.include_router(portal_app.router)
 
     @app.get("/healthz", include_in_schema=False)
@@ -112,6 +161,13 @@ def create_app() -> FastAPI:
 
     @app.exception_handler(NotSignedIn)
     async def not_signed_in(request: Request, _: NotSignedIn) -> Response:
+        # Come back to the page asked for (such as a ticket linked from an
+        # email) once signed in; admin.safe_next decides what is allowed.
+        next_path = admin.safe_next(request.url.path) if request.method == "GET" else ""
+        if next_path:
+            return RedirectResponse(
+                f"/admin/login?{urlencode({'next': next_path})}", status_code=303
+            )
         return RedirectResponse("/admin/login", status_code=303)
 
     def is_api(request: Request) -> bool:

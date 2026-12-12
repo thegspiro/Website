@@ -1,14 +1,17 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
+from decimal import Decimal
 
 from sqlalchemy import (
     JSON,
     Boolean,
+    Date,
     DateTime,
     ForeignKey,
     Index,
     Integer,
+    Numeric,
     String,
     Text,
     func,
@@ -29,6 +32,13 @@ TICKET_STATUSES = ("new", "waiting_on_us", "waiting_on_customer", "resolved", "c
 # Statuses a customer reply moves back to "waiting_on_us"; a closed ticket
 # takes no more replies.
 TICKET_REOPENABLE = ("new", "waiting_on_us", "waiting_on_customer", "resolved")
+# Statuses in which the department is waiting on support, so the response
+# target applies.
+TICKET_AWAITING_SUPPORT = ("new", "waiting_on_us")
+# P1 is the most urgent. New tickets start at P3.
+TICKET_PRIORITIES = ("P1", "P2", "P3", "P4")
+DEFAULT_PRIORITY = "P3"
+# Admin-only grouping for the queue and reports; "" means not yet sorted.
 
 
 class Base(DeclarativeBase):
@@ -178,6 +188,12 @@ class Department(Base):
     hosting: Mapped[str] = mapped_column(String(32))
     # Seen by admins only, never returned by the portal API.
     admin_notes: Mapped[str] = mapped_column(Text, default="")
+    # The version of The Logbook the department runs, as last known.
+    logbook_version: Mapped[str] = mapped_column(String(40), default="", server_default="")
+    # Their support plan, in the admin's words, and when it renews. Shown to
+    # the department in the portal.
+    plan_name: Mapped[str] = mapped_column(String(100), default="", server_default="")
+    plan_renews_on: Mapped[date | None] = mapped_column(Date, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime, server_default=func.now(), onupdate=func.now()
@@ -263,6 +279,7 @@ class Ticket(Base):
     __table_args__ = (
         Index("ix_tickets_department_activity", "department_id", "last_activity_at"),
         Index("ix_tickets_status_activity", "status", "last_activity_at"),
+        Index("ix_tickets_waiting", "waiting_since"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -272,6 +289,15 @@ class Ticket(Base):
     )
     subject: Mapped[str] = mapped_column(String(200))
     status: Mapped[str] = mapped_column(String(24), default="new")
+    priority: Mapped[str] = mapped_column(String(2), default=DEFAULT_PRIORITY, server_default="P3")
+    category: Mapped[str] = mapped_column(String(32), default="", server_default="")
+    assignee_id: Mapped[int | None] = mapped_column(
+        ForeignKey("admin_users.id", ondelete="SET NULL"), nullable=True
+    )
+    # When the department started waiting on support (a new ticket or a
+    # customer reply); None while the ball is in the customer's court. The
+    # response due time is this plus the target for the ticket's priority.
+    waiting_since: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     last_activity_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
@@ -291,4 +317,189 @@ class TicketMessage(Base):
         ForeignKey("admin_users.id", ondelete="SET NULL"), nullable=True
     )
     body: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class TicketNote(Base):
+    """An internal note on a ticket. Kept apart from ticket_messages so that
+    nothing which lists a conversation for the portal can ever include one."""
+
+    __tablename__ = "ticket_notes"
+    __table_args__ = (Index("ix_ticket_notes_ticket", "ticket_id", "id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    ticket_id: Mapped[int] = mapped_column(ForeignKey("tickets.id", ondelete="CASCADE"))
+    admin_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("admin_users.id", ondelete="SET NULL"), nullable=True
+    )
+    body: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class CannedReply(Base):
+    """A saved reply an admin can start from."""
+
+    __tablename__ = "canned_replies"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    title: Mapped[str] = mapped_column(String(120), unique=True)
+    body: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, server_default=func.now(), onupdate=func.now()
+    )
+
+
+class TimeEntry(Base):
+    """Time spent on a ticket. Billable minutes count against the
+    department's purchased hours."""
+
+    __tablename__ = "time_entries"
+    __table_args__ = (Index("ix_time_entries_ticket", "ticket_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    ticket_id: Mapped[int] = mapped_column(ForeignKey("tickets.id", ondelete="CASCADE"))
+    admin_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("admin_users.id", ondelete="SET NULL"), nullable=True
+    )
+    minutes: Mapped[int] = mapped_column(Integer)
+    work_date: Mapped[date] = mapped_column(Date)
+    billable: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Admin-only; the portal shows totals, never these notes.
+    note: Mapped[str] = mapped_column(String(255), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class HourBlock(Base):
+    """Support hours a department has bought."""
+
+    __tablename__ = "hour_blocks"
+    __table_args__ = (Index("ix_hour_blocks_department", "department_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    department_id: Mapped[int] = mapped_column(ForeignKey("departments.id", ondelete="CASCADE"))
+    minutes: Mapped[int] = mapped_column(Integer)
+    purchased_on: Mapped[date] = mapped_column(Date)
+    note: Mapped[str] = mapped_column(String(255), default="")
+    created_by: Mapped[int | None] = mapped_column(
+        ForeignKey("admin_users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class TicketCategory(Base):
+    """A ticket category admins manage. Tickets store the key, which never
+    changes, so renaming a category relabels its tickets. Hidden categories
+    leave the picker but stay on the tickets that use them."""
+
+    __tablename__ = "ticket_categories"
+
+    key: Mapped[str] = mapped_column(String(32), primary_key=True)
+    label: Mapped[str] = mapped_column(String(60), unique=True)
+    sort_order: Mapped[int] = mapped_column(Integer)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class ResponseTarget(Base):
+    """How many hours support aims to respond within, per priority. A
+    priority without a row has no target and is never shown as overdue."""
+
+    __tablename__ = "response_targets"
+
+    priority: Mapped[str] = mapped_column(String(2), primary_key=True)
+    hours: Mapped[int] = mapped_column(Integer)
+
+
+class EmailOutbox(Base):
+    """Emails waiting to go out, and a short record of those that went.
+
+    Rows are added in the same transaction as the change they report and
+    sent by the worker. Only notices are stored here, never ticket text."""
+
+    __tablename__ = "email_outbox"
+    __table_args__ = (Index("ix_email_outbox_due", "sent_at", "gave_up_at", "next_attempt_at"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # Set for email to a department contact; checked again before sending.
+    customer_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("customer_users.id", ondelete="CASCADE"), nullable=True
+    )
+    to_addr: Mapped[str] = mapped_column(String(254))
+    subject: Mapped[str] = mapped_column(String(200))
+    body_text: Mapped[str] = mapped_column(Text)
+    kind: Mapped[str] = mapped_column(String(32))
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    last_error: Mapped[str] = mapped_column(String(255), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    next_attempt_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    gave_up_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+QUOTE_STATUSES = ("draft", "sent", "accepted", "declined", "withdrawn")
+QUOTE_ITEM_KINDS = ("service", "hours")
+
+
+class Quote(Base):
+    """A priced quote for one department. Drafts are only seen by admins;
+    once sent it is fixed, and the department accepts or declines it in the
+    portal. Money is whole cents."""
+
+    __tablename__ = "quotes"
+    __table_args__ = (Index("ix_quotes_department", "department_id", "id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    department_id: Mapped[int] = mapped_column(ForeignKey("departments.id", ondelete="CASCADE"))
+    title: Mapped[str] = mapped_column(String(200))
+    status: Mapped[str] = mapped_column(String(16), default="draft")
+    valid_until: Mapped[date | None] = mapped_column(Date, nullable=True)
+    note: Mapped[str] = mapped_column(Text, default="")
+    total_cents: Mapped[int] = mapped_column(Integer, default=0)
+    created_by: Mapped[int | None] = mapped_column(
+        ForeignKey("admin_users.id", ondelete="SET NULL"), nullable=True
+    )
+    decided_by: Mapped[int | None] = mapped_column(
+        ForeignKey("customer_users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, server_default=func.now(), onupdate=func.now()
+    )
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class QuoteItem(Base):
+    """One line of a quote. A line of kind "hours" is prepaid support time:
+    accepting the quote adds those hours to the department's balance."""
+
+    __tablename__ = "quote_items"
+    __table_args__ = (Index("ix_quote_items_quote", "quote_id", "position"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    quote_id: Mapped[int] = mapped_column(ForeignKey("quotes.id", ondelete="CASCADE"))
+    position: Mapped[int] = mapped_column(Integer)
+    kind: Mapped[str] = mapped_column(String(16), default="service")
+    description: Mapped[str] = mapped_column(String(255))
+    quantity: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    unit_cents: Mapped[int] = mapped_column(Integer)
+    line_cents: Mapped[int] = mapped_column(Integer)
+
+
+class TicketAttachment(Base):
+    """A file attached to a ticket message. The bytes are on disk under
+    ATTACHMENTS_DIR, named by storage_key; nothing here is a path."""
+
+    __tablename__ = "ticket_attachments"
+    __table_args__ = (Index("ix_ticket_attachments_message", "message_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    ticket_id: Mapped[int] = mapped_column(ForeignKey("tickets.id", ondelete="CASCADE"))
+    message_id: Mapped[int] = mapped_column(ForeignKey("ticket_messages.id", ondelete="CASCADE"))
+    storage_key: Mapped[str] = mapped_column(String(32), unique=True)
+    filename: Mapped[str] = mapped_column(String(160))
+    content_type: Mapped[str] = mapped_column(String(100))
+    size_bytes: Mapped[int] = mapped_column(Integer)
+    sha256: Mapped[str] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())

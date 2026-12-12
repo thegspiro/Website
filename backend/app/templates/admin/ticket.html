@@ -3,36 +3,144 @@
 {% block admin %}
 <p><a href="/admin/tickets">All tickets</a></p>
 <h1>{{ ticket.subject }}</h1>
-<dl class="details">
-  <dt>Ticket</dt><dd>#{{ ticket.id }}</dd>
-  <dt>Department</dt><dd><a href="/admin/departments/{{ dept.id }}">{{ dept.name }}</a></dd>
-  <dt>Opened (UTC)</dt><dd>{{ ticket.created_at.strftime("%Y-%m-%d %H:%M") }}</dd>
-  <dt>Status</dt><dd class="status status-{{ ticket.status }}">{{ ticket_labels[ticket.status] }}</dd>
-</dl>
-
-<h2>Conversation</h2>
-{% for m, customer_name, admin_email in messages %}
-<article class="card stack thread-message{% if m.author_type == 'admin' %} from-support{% endif %}">
-  <p class="hint">{% if m.author_type == "admin" %}Support ({{ admin_email or "former admin" }}){% else %}{{ customer_name or "Former contact" }}{% endif %} · {{ m.created_at.strftime("%Y-%m-%d %H:%M") }} UTC</p>
-  <p class="message-body">{{ m.body }}</p>
-</article>
-{% endfor %}
-
-<h2>Reply</h2>
+<p class="badge-row">
+  <span class="badge prio prio-{{ ticket.priority }}">{{ priority_labels[ticket.priority] }}</span>
+  <span class="badge status-badge status-{{ ticket.status }}">{{ ticket_labels[ticket.status] }}</span>
+  {% if due %}<span class="badge {% if due < now_utc %}overdue{% else %}due{% endif %}">{% if due < now_utc %}Overdue since{% else %}Respond by{% endif %} {{ due.strftime("%Y-%m-%d %H:%M") }} UTC</span>{% endif %}
+  <span class="hint">#{{ ticket.id }} · <a href="/admin/departments/{{ dept.id }}">{{ dept.name }}</a> · opened {{ ticket.created_at.strftime("%Y-%m-%d %H:%M") }} UTC</span>
+</p>
 {% if problem %}<div class="notice" role="alert">{{ problem }}</div>{% endif %}
-<form class="form" method="post" action="/admin/tickets/{{ ticket.id }}">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-  <input type="hidden" name="version" value="{{ version }}">
-  <div class="field">
-    <label for="body">Reply to the department <span class="hint">(optional; leave empty to change the status only)</span></label>
-    <textarea id="body" name="body" maxlength="20000">{{ body }}</textarea>
-  </div>
-  <div class="field">
-    <label for="status">Status after saving</label>
-    <select id="status" name="status">
-      {% for s in statuses %}<option value="{{ s }}"{% if (ticket.status in ("new", "waiting_on_us") and s == "waiting_on_customer") or (ticket.status not in ("new", "waiting_on_us") and s == ticket.status) %} selected{% endif %}>{{ ticket_labels[s] }}</option>{% endfor %}
+
+<div class="ticket-layout">
+<div class="ticket-main">
+  <h2>Conversation</h2>
+  {% for m, customer_name, admin_email in messages %}
+  <article class="card stack thread-message{% if m.author_type == 'admin' %} from-support{% endif %}">
+    <p class="hint">{% if m.author_type == "admin" %}Support ({{ admin_email or "former admin" }}){% else %}{{ customer_name or "Former contact" }}{% endif %} · {{ m.created_at.strftime("%Y-%m-%d %H:%M") }} UTC</p>
+    <p class="message-body">{{ m.body }}</p>
+    {% if attachments.get(m.id) %}
+    <ul class="attachment-list" aria-label="Attached files">
+      {% for a in attachments[m.id] %}
+      <li><a href="/admin/attachments/{{ a.id }}">{{ a.filename }}</a> <span class="hint">{{ size_text(a.size_bytes) }}</span></li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </article>
+  {% endfor %}
+
+  <h2 id="reply">Reply</h2>
+  {% if canned %}
+  <form method="get" action="/admin/tickets/{{ ticket.id }}#reply" class="canned-picker">
+    <label for="canned">Start from a saved reply</label>
+    <select id="canned" name="canned">
+      {% for c in canned %}<option value="{{ c.id }}">{{ c.title }}</option>{% endfor %}
     </select>
-  </div>
-  <button class="button" type="submit">Save</button>
-</form>
+    <button class="button secondary" type="submit">Use</button>
+    <a href="/admin/canned">Manage</a>
+  </form>
+  {% else %}
+  <p class="hint">Tip: <a href="/admin/canned">save replies you send often</a> to start from them here.</p>
+  {% endif %}
+  <form class="form" method="post" action="/admin/tickets/{{ ticket.id }}" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="version" value="{{ version }}">
+    <div class="field">
+      <label for="body">Reply to the department <span class="hint">(optional; leave empty to change the status only)</span></label>
+      <textarea id="body" name="body" maxlength="20000">{{ body }}</textarea>
+    </div>
+    <div class="field">
+      <label for="files">Attach files <span class="hint">(up to {{ max_files }}, 10 MB each: {{ allowed_files }}; needs a reply)</span></label>
+      <input id="files" name="files" type="file" multiple accept=".png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.log,.csv,.docx,.xlsx">
+    </div>
+    <div class="field">
+      <label for="status">Status after saving</label>
+      <select id="status" name="status">
+        {% for s in statuses %}<option value="{{ s }}"{% if (ticket.status in ("new", "waiting_on_us") and s == "waiting_on_customer") or (ticket.status not in ("new", "waiting_on_us") and s == ticket.status) %} selected{% endif %}>{{ ticket_labels[s] }}</option>{% endfor %}
+      </select>
+    </div>
+    <button class="button" type="submit">Save</button>
+  </form>
+</div>
+
+<aside class="ticket-side" aria-label="Ticket tools">
+  <section class="card stack" id="details">
+    <h2>Details</h2>
+    <form method="post" action="/admin/tickets/{{ ticket.id }}/details">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="version" value="{{ details_version }}">
+      <div class="field">
+        <label for="priority">Priority</label>
+        <select id="priority" name="priority">
+          {% for p, label in priorities.items() %}<option value="{{ p }}"{% if p == ticket.priority %} selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="category">Category <a class="hint" href="/admin/categories">(manage)</a></label>
+        <select id="category" name="category">
+          <option value="">Not sorted</option>
+          {% for c, label in categories.items() %}<option value="{{ c }}"{% if c == ticket.category %} selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="assignee">Handled by</label>
+        <select id="assignee" name="assignee">
+          <option value="">Nobody yet</option>
+          {% for a in admins %}<option value="{{ a.id }}"{% if a.id == ticket.assignee_id %} selected{% endif %}>{{ a.email }}{% if not a.is_active %} (disabled){% endif %}</option>{% endfor %}
+        </select>
+      </div>
+      <button class="button secondary" type="submit">Save details</button>
+    </form>
+  </section>
+
+  <section class="card stack" id="time">
+    <h2>Time</h2>
+    <p class="big-number">{{ hours_text(minutes_total) }}</p>
+    <p class="hint">{{ hours_text(minutes_billable) }} billable, counted against the department's hours</p>
+    {% if time_entries %}
+    <ul class="mini-list">
+      {% for e, email in time_entries %}
+      <li><strong>{{ hours_text(e.minutes) }}</strong> on {{ e.work_date.isoformat() }}{% if not e.billable %} <span class="hint">(not billed)</span>{% endif %}{% if e.note %} · {{ e.note }}{% endif %} <span class="hint">{{ email or "former admin" }}</span></li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    {% set tf = time_form or {"minutes": "", "work_date": today, "note": "", "billable": True} %}
+    <form method="post" action="/admin/tickets/{{ ticket.id }}/time">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="field">
+        <label for="minutes">Minutes spent</label>
+        <input id="minutes" name="minutes" type="number" min="1" max="1440" step="1" required value="{{ tf.get('minutes', '') }}">
+      </div>
+      <div class="field">
+        <label for="work_date">Date</label>
+        <input id="work_date" name="work_date" type="text" inputmode="numeric" value="{{ tf.get('work_date', '') }}" required>
+      </div>
+      <div class="field">
+        <label for="time_note">What you did <span class="hint">(optional; not shown to the department)</span></label>
+        <input id="time_note" name="note" type="text" maxlength="255" value="{{ tf.get('note', '') }}">
+      </div>
+      <div class="field"><label><input type="checkbox" name="billable"{% if tf.get('billable') %} checked{% endif %}> Billable</label></div>
+      <button class="button secondary" type="submit">Log time</button>
+    </form>
+  </section>
+
+  <section class="card stack internal" id="notes">
+    <h2>Internal notes</h2>
+    <p class="hint">Only admins see these. The department never does.</p>
+    {% for n, email in notes %}
+    <article class="note">
+      <p class="hint">{{ email or "former admin" }} · {{ n.created_at.strftime("%Y-%m-%d %H:%M") }} UTC</p>
+      <p class="message-body">{{ n.body }}</p>
+    </article>
+    {% endfor %}
+    <form method="post" action="/admin/tickets/{{ ticket.id }}/notes">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="field">
+        <label for="note_body">Add a note</label>
+        <textarea id="note_body" name="body" maxlength="10000" rows="3"></textarea>
+      </div>
+      <button class="button secondary" type="submit">Add note</button>
+    </form>
+  </section>
+</aside>
+</div>
 {% endblock %}

@@ -36,6 +36,7 @@ os.environ.update(
         "COOKIE_SECURE": "false",
         "TRUST_CLOUDFLARE_HEADERS": "true",
         "HELP_DIR": tempfile.mkdtemp(prefix="help-"),
+        "ATTACHMENTS_DIR": tempfile.mkdtemp(prefix="attachments-"),
         "TURNSTILE_SECRET_KEY": "",
         "FORM_RATE_LIMIT_PER_HOUR": "3",
         "LOGIN_RATE_LIMIT_PER_15MIN": "20",
@@ -43,6 +44,16 @@ os.environ.update(
 )
 
 TABLES = (
+    "ticket_attachments",
+    "quote_items",
+    "quotes",
+    "email_outbox",
+    "ticket_notes",
+    "time_entries",
+    "hour_blocks",
+    "canned_replies",
+    "response_targets",
+    "ticket_categories",
     "ticket_messages",
     "tickets",
     "customer_audit_log",
@@ -59,6 +70,24 @@ TABLES = (
     "releases",
     "content_items",
 )
+# Tables each migration adds, in the order TABLES lists them.
+ATTACHMENT_TABLES = TABLES[:1]
+QUOTE_TABLES = TABLES[1:3]
+EMAIL_TABLES = TABLES[3:4]
+TOOLS_TABLES = TABLES[4:10]
+PORTAL_TABLES = TABLES[10:17]
+
+
+def starting_categories() -> tuple[tuple[str, str], ...]:
+    """The categories the ticket tools migration fills in, read from it."""
+    import importlib.util
+
+    path = BACKEND / "alembic" / "versions" / "20261211_0003_ticket_tools.py"
+    spec = importlib.util.spec_from_file_location("ticket_tools_migration", path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.STARTING_CATEGORIES
 
 
 def run_alembic(*args: str) -> None:
@@ -89,6 +118,15 @@ async def db(migrated: None) -> AsyncIterator[None]:
         await session.execute(text("SET FOREIGN_KEY_CHECKS = 0"))
         for table in TABLES:
             await session.execute(text(f"DELETE FROM {table}"))
+        # Every test starts with the categories a fresh install has.
+        for order, (key, label) in enumerate(starting_categories(), start=1):
+            await session.execute(
+                text(
+                    "INSERT INTO ticket_categories (`key`, label, sort_order, is_active)"
+                    " VALUES (:key, :label, :order, 1)"
+                ),
+                {"key": key, "label": label, "order": order},
+            )
         await session.execute(text("SET FOREIGN_KEY_CHECKS = 1"))
         await session.commit()
     await get_redis().flushdb()

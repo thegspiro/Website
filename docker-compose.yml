@@ -10,7 +10,7 @@
 #   the site, and no port is published on the host.
 # - website-data (internal): api and worker <-> mysql and redis. The database
 #   has no route to the internet or the LAN.
-# - website-egress: api (Turnstile checks), worker (GitHub) and the tunnel
+# - website-egress: api (Turnstile checks), worker (GitHub, email) and the tunnel
 #   (Cloudflare) reach the internet here.
 x-hardening: &hardening
   restart: unless-stopped
@@ -41,6 +41,14 @@ x-app-env: &app-env
   PORTAL_SESSION_HOURS: ${PORTAL_SESSION_HOURS:-12}
   PORTAL_INVITE_DAYS: ${PORTAL_INVITE_DAYS:-7}
   HELP_DIR: /data/help
+  ATTACHMENTS_DIR: /data/attachments
+  SMTP_HOST: ${SMTP_HOST:-}
+  SMTP_PORT: ${SMTP_PORT:-587}
+  SMTP_USERNAME: ${SMTP_USERNAME:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  MAIL_FROM: ${MAIL_FROM:-}
+  MAIL_FROM_NAME: ${MAIL_FROM_NAME:-The Logbook support}
+  MAIL_NOTIFY_TO: ${MAIL_NOTIFY_TO:-}
 
 services:
   mysql:
@@ -117,9 +125,13 @@ services:
     <<: *hardening
     image: logbook-website:${WEBSITE_IMAGE_TAG:-local}
     container_name: logbook-website-api
-    environment: *app-env
+    environment:
+      <<: *app-env
+      # Uploads are spooled next to where they end up, not in the small /tmp.
+      TMPDIR: /data/attachments/.incoming
     volumes:
       - help-data:/data/help:ro
+      - attachments-data:/data/attachments
     networks:
       - website-internal
       - website-data
@@ -207,6 +219,8 @@ volumes:
     name: logbook-website-mysql
   help-data:
     name: logbook-website-help
+  attachments-data:
+    name: logbook-website-attachments
 
 networks:
   website-internal:

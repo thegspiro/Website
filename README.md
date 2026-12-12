@@ -63,6 +63,87 @@ the status. Your replies show in the portal as "The Logbook support", never
 with your admin email. The department's private notes are never sent to the
 portal.
 
+### Ticket and customer tools
+
+- **Ticket page:** set priority (P1 Urgent to P4 Low, new tickets start at P3),
+  a category, and who handles it. Add internal notes, which only admins see and
+  the portal never receives. Log time in minutes, billable or not, and start a
+  reply from a saved reply with **Use**.
+- **Categories** (admin menu): add, rename or hide ticket categories. A fresh
+  install starts with Install, Upgrade, Something broken, How do I…, Moving
+  records in, Training and Other. Renaming relabels every ticket in that
+  category; hiding takes it out of the ticket page's list, and tickets already
+  in it keep it. Nothing is deleted.
+- **Response targets** (admin menu): hours to respond within, per priority.
+  The clock runs while a ticket is new or waiting on you, and restarts when you
+  reply. Leave a priority blank for no target. Overdue tickets are flagged in
+  the list, on the ticket and on the dashboard.
+- **Department page:** record their plan, renewal date and Logbook version,
+  and add hours they bought. Billable time logged on their tickets counts
+  against those hours. The portal's department page shows the plan, the hours
+  left and a usage bar, but never your time notes or invoice notes.
+- **Dashboard:** "Support at a glance" shows tickets waiting by priority,
+  overdue and unassigned counts, and the departments with the fewest hours left.
+
+### Quotes
+
+On a department's page, choose **Write a quote**. Add up to 8 lines, each a
+service or prepaid support hours, with a quantity and a price each. Save it
+as a draft, check what the department will see, then press **Send**.
+
+- The department sees the quote under **Quotes** in the portal and accepts or
+  declines it. When email is on, their primary contact gets a link.
+- Accepting adds the hours lines to the department's support hours, and you
+  get an email.
+- A sent quote can't be changed. Withdraw it and use **Copy to a new draft**.
+- A quote past its valid-until date can no longer be accepted.
+
+Amounts are in US dollars and stored as whole cents.
+
+### Ticket attachments
+
+Both sides can attach files to a ticket message: up to 5 per message,
+10 MB each. Allowed are images (PNG, JPG, GIF, WebP), PDF, text and log
+files, CSV, and Word or Excel (.docx, .xlsx). A file is refused when its
+contents don't match its extension.
+
+- In the portal, contacts choose files when they open a ticket or reply.
+- On the admin ticket page, choose files under the reply box; a reply needs
+  some text when it has files.
+- Files download (never open in the page) for your admins and for the
+  ticket's own department only.
+- Files are kept in the `logbook-website-attachments` volume, not in MySQL.
+  They are not scanned for viruses, so open them with the usual care.
+
+### Email (Google Workspace)
+
+Email is off until `SMTP_HOST` and `MAIL_FROM` are set in `.env`. With
+Google Workspace:
+
+1. In the support mailbox's Google Account, turn on 2-Step Verification and
+   create an app password (Security > App passwords).
+2. Set `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=587`, `SMTP_USERNAME` and
+   `MAIL_FROM` to the support address, and `SMTP_PASSWORD` to the app
+   password. Optionally set `MAIL_NOTIFY_TO` to send alerts somewhere else.
+3. `docker compose up -d`.
+
+What gets sent:
+
+- **To you:** a new ticket goes to `MAIL_NOTIFY_TO` (or `MAIL_FROM`). A
+  department's reply goes to whoever handles the ticket, or to the same
+  address when nobody does.
+- **To the department:** when you reply, the contact who opened the ticket
+  gets a notice with a link to the portal. If that contact can no longer sign
+  in, the primary contact gets it instead.
+
+Notices never include the message itself, so ticket details never end up
+sitting in an inbox.
+
+Emails are saved with the change they report, and the worker sends them
+within a minute. A failed send is retried with a growing delay, up to 8
+tries. The admin dashboard shows how many are waiting, any that could not be
+sent, and the last error.
+
 ### Our Story and "One place" pages
 
 These are Markdown files in [`backend/content/`](backend/content/). Edit them
@@ -157,10 +238,18 @@ redirects above. The docs stack can then be stopped.
 
 ### Backups
 
-Everything that matters is in MySQL; `/help` is rebuilt from GitHub.
+Everything that matters is in MySQL and the ticket attachments volume;
+`/help` is rebuilt from GitHub.
 
 ```sh
 docker compose exec -T mysql sh -c 'exec mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --single-transaction "$MYSQL_DATABASE"' > website-$(date +%F).sql
+```
+
+Copy the attachments volume alongside it:
+
+```sh
+docker run --rm -v logbook-website-attachments:/data:ro -v "$PWD":/backup alpine \
+  tar -czf /backup/attachments-$(date +%F).tgz -C /data --exclude=./.incoming .
 ```
 
 Restore into a running stack:
@@ -175,6 +264,12 @@ docker compose exec -T mysql sh -c 'exec mysql -uroot -p"$MYSQL_ROOT_PASSWORD" "
 git pull
 docker compose up -d --build
 ```
+
+The ticket tools upgrade (migration `20261211_0003`) only adds columns and
+tables and keeps every existing ticket. Tickets already waiting on you start
+their response clock from their last activity. Rolling it back
+(`alembic downgrade 20261211_0002`) deletes notes, time, hours, saved replies
+and targets, so back up first.
 
 ### Server commands
 

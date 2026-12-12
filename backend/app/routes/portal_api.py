@@ -17,9 +17,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.admin_auth import LOCKOUT_MINUTES, MAX_FAILED_LOGINS, utcnow, verify_totp
+from app.attachments import attachments_by_message
 from app.config import Settings, get_settings
 from app.db import get_session
+from app.mail import notify_customer_replied, notify_ticket_opened
 from app.models import (
+    DEFAULT_PRIORITY,
     TICKET_REOPENABLE,
     CustomerInvite,
     CustomerUser,
@@ -51,6 +54,7 @@ from app.security import (
     token_hash,
     verify_password,
 )
+from app.support import hours_by_department, mark_waiting
 
 router = APIRouter(prefix="/api/portal", dependencies=[Depends(portal_request)])
 
@@ -432,12 +436,20 @@ async def department(
         )
     ).scalars()
     dept = customer.department
+    bought, used = (await hours_by_department(session, [dept.id])).get(dept.id, (0, 0))
     return {
         "department": {
             "name": dept.name,
             "department_type": dept.department_type,
             "location": dept.location,
             "hosting": dept.hosting,
+        },
+        # Totals only: the admin's time-entry notes are never sent here.
+        "plan": {
+            "name": dept.plan_name,
+            "renews_on": dept.plan_renews_on.isoformat() if dept.plan_renews_on else None,
+            "minutes_bought": bought,
+            "minutes_used": used,
         },
         "contacts": [
             {
@@ -511,25 +523,28 @@ async def create_ticket(
         opened_by=customer.user.id,
         subject=payload.subject,
         status="new",
+        priority=DEFAULT_PRIORITY,
+        waiting_since=now,
         created_at=now,
         last_activity_at=now,
     )
     session.add(ticket)
     await session.flush()
-    session.add(
-        TicketMessage(
-            ticket_id=ticket.id,
-            author_type="customer",
-            customer_user_id=customer.user.id,
-            body=payload.body,
-            created_at=now,
-        )
+    first = TicketMessage(
+        ticket_id=ticket.id,
+        author_type="customer",
+        customer_user_id=customer.user.id,
+        body=payload.body,
+        created_at=now,
     )
+    session.add(first)
     await audit(
         session, request, settings, "ticket_opened", customer.user.id, f"ticket:{ticket.id}"
     )
+    await notify_ticket_opened(session, settings, ticket, customer.department)
     await session.commit()
-    return {"id": ticket.id}
+    # message_id lets the portal attach files to the first message.
+    return {"id": ticket.id, "message_id": first.id}
 
 
 async def _department_ticket(
@@ -563,6 +578,7 @@ async def get_ticket(
             .order_by(TicketMessage.id)
         )
     ).all()
+    files = await attachments_by_message(session, ticket.id)
     messages = []
     for message, customer_name in rows:
         if message.author_type == "admin":
@@ -576,6 +592,10 @@ async def get_ticket(
                 "author_name": author,
                 "body": message.body,
                 "created_at": message.created_at.isoformat() + "Z",
+                "attachments": [
+                    {"id": a.id, "filename": a.filename, "size": a.size_bytes}
+                    for a in files.get(message.id, [])
+                ],
             }
         )
     return {"ticket": _ticket_summary(ticket), "messages": messages}
@@ -609,7 +629,9 @@ async def add_message(
     )
     session.add(message)
     ticket.status = "waiting_on_us"
+    mark_waiting(ticket, now)
     ticket.last_activity_at = now
     await audit(session, request, settings, "ticket_reply", customer.user.id, f"ticket:{ticket.id}")
+    await notify_customer_replied(session, settings, ticket, customer.department)
     await session.commit()
     return {"id": message.id, "status": ticket.status}

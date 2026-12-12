@@ -257,9 +257,89 @@ dl.details dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .stack { margin-bottom: 1.25rem; }
 .thread-message.from-support { border-left: 4px solid var(--brand); }
 .message-body { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+.attachment-list { list-style: none; margin: 0; padding: 0.5rem 0 0; border-top: 1px solid var(--border); display: grid; gap: 0.25rem; }
 .copy-field { width: 100%; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .status-waiting_on_us { color: var(--link); }
 
+/* Admin ticket tools */
+.badge-row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.badge {
+  display: inline-block;
+  border-radius: 999px;
+  padding: 0.1rem 0.6rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+  white-space: nowrap;
+  border: 1px solid transparent;
+  background: #e2e8f0;
+  color: #0f172a;
+}
+/* Badges carry their own light colours in both themes so contrast stays AAA. */
+.prio-P1.badge { background: #fee2e2; color: #7f1d1d; border-color: #fca5a5; }
+.prio-P2.badge { background: #ffedd5; color: #7c2d12; border-color: #fdba74; }
+.prio-P3.badge { background: #e2e8f0; color: #0f172a; border-color: #cbd5e1; }
+.prio-P4.badge { background: #f8fafc; color: #334155; border-color: #cbd5e1; }
+.badge.due { background: #f1f5f9; color: #0f172a; border-color: #94a3b8; }
+.badge.overdue { background: #7f1d1d; color: #ffffff; }
+.ticket-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr); gap: 1.5rem; align-items: start; }
+.ticket-side .card h2 { margin-top: 0; font-size: 1.15rem; }
+.ticket-side .field { margin-bottom: 0.75rem; }
+.ticket-side .internal { border-top: 4px solid #b45309; }
+.ticket-side .note { border-bottom: 1px solid var(--border); padding-bottom: 0.5rem; margin-bottom: 0.5rem; }
+.big-number { font-size: 1.9rem; font-weight: 800; margin: 0; line-height: 1.1; }
+.big-number.over { color: var(--danger-text); }
+.mini-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.35rem; font-size: 0.95rem; }
+.canned-picker { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-bottom: 0.75rem; }
+.filter-bar { display: flex; flex-wrap: wrap; gap: 0.75rem 1rem; align-items: flex-end; margin-bottom: 1rem; }
+.filter-bar .field { margin: 0; }
+.filter-bar .check-field label { font-weight: 400; display: flex; gap: 0.4rem; align-items: center; padding-bottom: 0.5rem; }
+.plan-panel { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 1rem; margin-bottom: 1rem; }
+.plan-panel .card h2 { margin-top: 0; }
+.bar { display: block; width: 100%; height: 0.7rem; margin: 0.4rem 0; }
+.bar-track { fill: var(--border); }
+.bar-fill { fill: #475569; }
+.bar.prio-P1 .bar-fill { fill: #991b1b; }
+.bar.prio-P2 .bar-fill { fill: #c2410c; }
+.bar.prio-P3 .bar-fill { fill: #475569; }
+.bar.prio-P4 .bar-fill { fill: #94a3b8; }
+.bar.ok .bar-fill { fill: #15803d; }
+.bar.low .bar-fill { fill: #b45309; }
+.bar.over .bar-fill { fill: #991b1b; }
+.glance-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
+.glance-grid h3 { margin-top: 0; }
+.bars { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.5rem; }
+.bars li { display: grid; grid-template-columns: minmax(6rem, 9rem) 1fr auto; gap: 0.6rem; align-items: center; }
+.bars .bar { margin: 0; }
+.tiles { display: grid; gap: 0.75rem; align-content: start; }
+.tile {
+  display: block;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.75rem 1rem;
+  text-decoration: none;
+  color: var(--text);
+  background: var(--surface-2);
+}
+.tile strong { display: block; font-size: 2rem; line-height: 1.1; }
+.tile.alert { border-color: var(--danger-border); background: var(--danger-bg); color: var(--danger-text); }
+@media (max-width: 52rem) {
+  .ticket-layout { grid-template-columns: 1fr; }
+}
+.ticket-side .mini-list { margin-bottom: 1rem; }
+.canned-picker select { font: inherit; padding: 0.45rem 0.6rem; border: 1px solid var(--input-border); border-radius: 6px; background: var(--input-bg); color: var(--text); }
+.visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.inline-edit { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.inline-edit input[type="text"] { font: inherit; padding: 0.4rem 0.6rem; border: 1px solid var(--input-border); border-radius: 6px; background: var(--input-bg); color: var(--text); min-width: 12rem; }
+.inline-edit .field-error { flex-basis: 100%; }
+.quote-items { border: 0; padding: 0; margin: 0 0 1rem; }
+.quote-items legend { font-weight: 600; margin-bottom: 0.25rem; }
+.quote-items input, .quote-items select { font: inherit; width: 100%; padding: 0.4rem 0.5rem; border: 1px solid var(--input-border); border-radius: 6px; background: var(--input-bg); color: var(--text); }
+.quote-items td:first-child { width: 50%; }
+.quote-total { font-weight: 800; font-size: 1.1rem; }
+.badge.quote-draft { background: #f1f5f9; color: #0f172a; border-color: #94a3b8; }
+.badge.quote-sent { background: #fef3c7; color: #78350f; border-color: #fcd34d; }
+.badge.quote-accepted { background: #dcfce7; color: #14532d; border-color: #86efac; }
+.badge.quote-declined, .badge.quote-withdrawn { background: #e2e8f0; color: #1e293b; border-color: #cbd5e1; }
 /* Pictures: icons, screenshots and the module tour */
 .icon { width: 1.25em; height: 1.25em; vertical-align: -0.25em; flex: none; }
 .screen { display: block; width: 100%; height: auto; }

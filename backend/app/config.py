@@ -67,8 +67,48 @@ class Settings(BaseSettings):
     # Where the /help builds are kept. Shared by the worker (writes) and the
     # API (reads) through a volume.
     help_dir: str = "/data/help"
+    # Ticket attachments, on a volume the API can write. Back it up with the
+    # database.
+    attachments_dir: str = "/data/attachments"
     help_keep_releases: int = Field(default=3, ge=1, le=20)
     help_build_timeout_seconds: int = Field(default=900, ge=60, le=7200)
+
+    # Email (Google Workspace or any SMTP server). Email is off until
+    # SMTP_HOST and MAIL_FROM are both set. For Google Workspace use
+    # smtp.gmail.com, port 587, the support mailbox as SMTP_USERNAME and an
+    # app password as SMTP_PASSWORD.
+    smtp_host: str = ""
+    smtp_port: int = Field(default=587, ge=1, le=65535)
+    smtp_username: str = ""
+    smtp_password: str = ""
+    smtp_timeout_seconds: int = Field(default=20, ge=5, le=120)
+    # The address emails come from (the support mailbox) and its display name.
+    mail_from: str = ""
+    mail_from_name: str = Field(default="The Logbook support", max_length=80)
+    # Where new-ticket and reply alerts go when nobody handles the ticket.
+    # Empty means MAIL_FROM.
+    mail_notify_to: str = ""
+
+    @field_validator("mail_from", "mail_notify_to")
+    @classmethod
+    def _plain_address(cls, value: str) -> str:
+        value = value.strip()
+        if value and (
+            value.count("@") != 1 or any(c in value for c in ' <>,;\r\n"') or len(value) > 254
+        ):
+            raise ValueError("must be a plain email address, such as support@example.org")
+        if not value.isascii():
+            # The From header is built without SMTPUTF8, which Google
+            # Workspace addresses never need.
+            raise ValueError("must use only ASCII letters, such as support@example.org")
+        return value
+
+    @field_validator("mail_from_name")
+    @classmethod
+    def _one_line_name(cls, value: str) -> str:
+        if "\r" in value or "\n" in value:
+            raise ValueError("must be one line")
+        return value
 
     @field_validator("secret_key", "encryption_key")
     @classmethod

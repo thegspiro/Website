@@ -1,0 +1,51 @@
+{% extends "admin/layout.html" %}
+{% block title %}Categories · Admin · The Logbook{% endblock %}
+{% block admin %}
+<h1>Categories</h1>
+<p>Sort tickets by the kind of help asked for. Renaming a category relabels every ticket in it. Hiding one takes it out of the ticket page's list; tickets already in it keep it.</p>
+{% if categories %}
+<table class="admin-table">
+  <thead><tr><th scope="col">Name</th><th scope="col">Tickets</th><th scope="col">Shown</th><th scope="col">Actions</th></tr></thead>
+  <tbody>
+  {% for c in categories %}{% set version = category_version(c) %}
+  <tr>
+    <td>
+      <form class="inline-edit" method="post" action="/admin/categories/{{ c.key }}" novalidate>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="version" value="{{ version }}">
+        {% set e = errors if editing == c.key else {} %}
+        <label class="visually-hidden" for="label-{{ c.key }}">Name of {{ c.label }}</label>
+        <input id="label-{{ c.key }}" name="label" type="text" maxlength="60" required value="{{ values.get('label', c.label) if editing == c.key else c.label }}"{% if e.get('label') %} aria-invalid="true" aria-describedby="label-{{ c.key }}-error"{% endif %}>
+        <button class="button secondary" type="submit">Rename</button>
+        {% if e.get('label') %}<p class="field-error" id="label-{{ c.key }}-error">{{ e.label }}</p>{% endif %}
+      </form>
+    </td>
+    <td>{{ counts.get(c.key, 0) }}</td>
+    <td>{% if c.is_active %}<span class="badge due">Shown</span>{% else %}<span class="badge">Hidden</span>{% endif %}</td>
+    <td>
+      <form class="inline-form" method="post" action="/admin/categories/{{ c.key }}/active">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="version" value="{{ version }}">
+        <input type="hidden" name="active" value="{{ '0' if c.is_active else '1' }}">
+        <button class="button secondary" type="submit">{{ "Hide" if c.is_active else "Show" }}</button>
+      </form>
+    </td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}<p>None yet.</p>{% endif %}
+
+<h2>Add a category</h2>
+<form class="form" method="post" action="/admin/categories" novalidate>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  {% set e = errors if editing is none else {} %}
+  <div class="field{% if e.get('label') %} has-error{% endif %}">
+    <label for="new-label">Name</label>
+    <p class="hint" id="new-label-hint">For example "Radio programming". 2 to 60 characters.</p>
+    <input id="new-label" name="label" type="text" maxlength="60" required value="{{ values.get('label', '') if editing is none else '' }}" aria-describedby="new-label-hint{% if e.get('label') %} new-label-error{% endif %}"{% if e.get('label') %} aria-invalid="true"{% endif %}>
+    {% if e.get('label') %}<p class="field-error" id="new-label-error">{{ e.label }}</p>{% endif %}
+  </div>
+  <button class="button" type="submit">Add category</button>
+</form>
+{% endblock %}

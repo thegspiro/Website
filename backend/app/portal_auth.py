@@ -15,6 +15,7 @@ session's CSRF token in `X-CSRF-Token`.
 from __future__ import annotations
 
 import hmac
+import re
 from datetime import timedelta
 from urllib.parse import urlsplit
 
@@ -30,6 +31,8 @@ from app.security import client_ip, ip_hash, new_token, token_hash
 
 PORTAL_HEADER = "logbook-portal"
 PASSWORD_STAGE_MINUTES = 10
+# The one portal call that takes a file instead of JSON.
+UPLOAD_PATH = re.compile(r"^/api/portal/tickets/\d+/messages/\d+/attachments$")
 
 
 def cookie_name(settings: Settings) -> str:
@@ -106,8 +109,10 @@ async def portal_request(request: Request, settings: Settings = Depends(get_sett
     ):
         raise HTTPException(status_code=403, detail="Request not allowed")
     if request.method not in ("GET", "HEAD"):
-        content_type = request.headers.get("content-type", "")
-        if content_type.split(";")[0].strip().lower() != "application/json":
+        content_type = request.headers.get("content-type", "").split(";")[0].strip().lower()
+        if content_type == "multipart/form-data" and UPLOAD_PATH.match(request.url.path):
+            return
+        if content_type != "application/json":
             raise HTTPException(status_code=415, detail="Send JSON")
 
 
@@ -181,6 +186,25 @@ async def require_customer(
     _: None = Depends(portal_request),
     session: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
+) -> Customer:
+    return await _signed_in_customer(request, session, settings)
+
+
+async def require_customer_link(
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> Customer:
+    """For plain links (file downloads): GET only, so no portal header. The
+    session cookie is SameSite=Strict and the response is a download, so
+    another site can neither send the cookie nor read the file."""
+    if request.method not in ("GET", "HEAD"):
+        raise HTTPException(status_code=405)
+    return await _signed_in_customer(request, session, settings)
+
+
+async def _signed_in_customer(
+    request: Request, session: AsyncSession, settings: Settings
 ) -> Customer:
     loaded = await load_session(session, request, settings, "full")
     if loaded is None:
