@@ -203,11 +203,18 @@ class UploadLimit:
     """Refuse request bodies over a route's limit, counting bytes as they
     arrive, so neither a missing Content-Length nor a false one lets a client
     fill the disk. `limit_for(method, path)` gives the limit in bytes, or
-    None for routes this does not apply to."""
+    None for routes this does not apply to. `is_upload(path)` says whether
+    the refusal should talk about files; other routes get a plain message."""
 
-    def __init__(self, app: ASGIApp, limit_for: Callable[[str, str], int | None]) -> None:
+    def __init__(
+        self,
+        app: ASGIApp,
+        limit_for: Callable[[str, str], int | None],
+        is_upload: Callable[[str], bool] = lambda path: True,
+    ) -> None:
         self.app = app
         self.limit_for = limit_for
+        self.is_upload = is_upload
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         limit = None
@@ -217,8 +224,9 @@ class UploadLimit:
             await self.app(scope, receive, send)
             return
         declared = dict(scope.get("headers") or []).get(b"content-length")
+        upload = self.is_upload(str(scope["path"]))
         if declared is not None and declared.isdigit() and int(declared) > limit:
-            await _too_large(send, scope)
+            await _too_large(send, scope, upload)
             return
         received = 0
 
@@ -234,7 +242,7 @@ class UploadLimit:
         try:
             await self.app(scope, limited, send)
         except _TooLarge:
-            await _too_large(send, scope)
+            await _too_large(send, scope, upload)
 
 
 class _TooLarge(Exception):
@@ -251,13 +259,28 @@ Remove the large file and save again.</p></div></main></body></html>
 """
 
 
-async def _too_large(send: Callable[[Message], Awaitable[None]], scope: Scope) -> None:
-    if str(scope.get("path", "")).startswith("/api/"):
+TOO_LARGE_REQUEST_PAGE = """<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Too much to send</title>
+<link rel="stylesheet" href="/static/css/site.css"></head>
+<body><main id="main"><div class="wrap"><h1>That was too much to send</h1>
+<p>Nothing was sent. Use your browser's Back button, shorten what you typed,
+and send it again.</p></div></main></body></html>
+"""
+
+
+async def _too_large(
+    send: Callable[[Message], Awaitable[None]], scope: Scope, upload: bool = True
+) -> None:
+    api = str(scope.get("path", "")).startswith("/api/")
+    if api and upload:
         body = b'{"detail":"The upload is too large. Files can be up to 10 MB."}'
         content_type = b"application/json"
+    elif api:
+        body = b'{"detail":"The request is too large."}'
+        content_type = b"application/json"
     else:
-        # Admin pages are plain HTML forms, so answer with a page.
-        body = TOO_LARGE_PAGE.encode()
+        # Admin and public pages are plain HTML forms, so answer with a page.
+        body = (TOO_LARGE_PAGE if upload else TOO_LARGE_REQUEST_PAGE).encode()
         content_type = b"text/html; charset=utf-8"
     await send(
         {
