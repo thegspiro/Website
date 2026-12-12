@@ -67,6 +67,9 @@ async def test_good_files_are_stored() -> None:
     assert path.read_bytes() == PNG
     text = await store_upload(settings, _upload("log.txt", "naïve ✓\n".encode()))
     assert text.content_type.startswith("text/plain")
+    # A character split across the 64 KB read boundary is still fine.
+    split = b"a" * (64 * 1024 - 1) + "✓".encode() * 10
+    assert (await store_upload(settings, _upload("long.log", split))).size_bytes == len(split)
 
 
 @pytest.mark.parametrize(
@@ -75,6 +78,9 @@ async def test_good_files_are_stored() -> None:
         ("setup.exe", b"MZ" + b"\x00" * 10, "attach images"),
         ("photo.png", b"MZ" + b"\x00" * 10, "don't match"),
         ("notes.txt", b"abc\x00def", "don't match"),
+        ("late.log", b"a" * 70000 + b"\x00", "don't match"),
+        ("bad.csv", b"a,b\n" * 20000 + b"\xff\xfe", "don't match"),
+        ("cut.txt", b"short \xe2\x9c", "don't match"),
         ("sheet.xlsx", b"%PDF-", "don't match"),
         ("photo.webp", b"RIFF\x00\x00\x00\x00WAVE", "don't match"),
         ("empty.pdf", b"", "empty"),
@@ -123,6 +129,9 @@ async def test_upload_limit_counts_the_bytes_that_arrive() -> None:
     assert sneaky[0]["status"] == 413
     declared = await _asgi(app, [b""], [(b"content-length", b"11")])
     assert declared[0]["status"] == 413
+    # Pages get an HTML answer, the API gets JSON.
+    assert (b"content-type", b"text/html; charset=utf-8") in declared[0]["headers"]
+    assert b"Nothing was sent" in declared[1]["body"]
 
 
 # Portal ---------------------------------------------------------------------

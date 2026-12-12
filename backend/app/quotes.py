@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
@@ -50,9 +51,19 @@ def line_total(quantity: Decimal, unit_cents: int) -> int:
     return int((quantity * unit_cents).quantize(Decimal(1), rounding=ROUND_HALF_UP))
 
 
-def _decimal(text: str) -> Decimal | None:
+# US number format only: digits, optional thousands commas in the right
+# places, optional decimal point. "95,50" is refused rather than read as 9550.
+NUMBER_RE = re.compile(r"^(\d{1,3}(,\d{3})+|\d+)(\.\d+)?$")
+
+
+def _decimal(text: str, money: bool = False) -> Decimal | None:
+    text = text.strip()
+    if money and text.startswith("$"):
+        text = text[1:]
+    if not NUMBER_RE.match(text):
+        return None
     try:
-        value = Decimal(text.replace(",", "").replace("$", "").strip())
+        value = Decimal(text.replace(",", ""))
     except InvalidOperation:
         return None
     return value if value.is_finite() else None
@@ -79,12 +90,12 @@ def parse_items(form: dict[str, str]) -> tuple[list[ItemInput], dict[str, str]]:
             errors[prefix + "kind"] = "Choose what kind of item this is"
         quantity = _decimal(quantity_text or "1")
         if quantity is None or quantity <= 0 or quantity > MAX_QUANTITY:
-            errors[prefix + "quantity"] = "Enter a quantity from 0.01 to 10000"
+            errors[prefix + "quantity"] = "Enter a quantity from 0.01 to 10000, such as 1.5"
         elif quantity != quantity.quantize(Decimal("0.01")):
             errors[prefix + "quantity"] = "Use at most two decimal places"
-        price = _decimal(price_text)
+        price = _decimal(price_text, money=True)
         if price is None or price < 0 or price * 100 > MAX_UNIT_CENTS:
-            errors[prefix + "price"] = "Enter a price in dollars, such as 95 or 95.50"
+            errors[prefix + "price"] = "Enter a price in dollars, such as 95, 95.50 or 1,250"
         elif price != price.quantize(Decimal("0.01")):
             errors[prefix + "price"] = "Use whole cents"
         if not any(k.startswith(prefix) for k in errors):
@@ -114,8 +125,16 @@ def replace_items(
     return rows
 
 
-async def quote_items(session: AsyncSession, quote_id: int) -> list[QuoteItem]:
+async def quote_items(
+    session: AsyncSession, quote_id: int, *, locking: bool = False
+) -> list[QuoteItem]:
+    """The quote's lines. Pass locking=True after locking the quote in a
+    request that changes it: on MySQL's REPEATABLE READ a plain read could
+    return lines from before an edit that committed while waiting for the
+    lock, and the stale-page check would miss it."""
     query = select(QuoteItem).where(QuoteItem.quote_id == quote_id).order_by(QuoteItem.position)
+    if locking:
+        query = query.with_for_update().execution_options(populate_existing=True)
     return list((await session.execute(query)).scalars())
 
 

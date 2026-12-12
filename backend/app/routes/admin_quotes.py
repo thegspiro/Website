@@ -79,6 +79,17 @@ def _parse_quote(form: dict[str, str]) -> tuple[dict[str, object], list[ItemInpu
     return {"title": title, "valid_until": valid_until, "note": note}, items, errors
 
 
+def _same_as_saved(
+    quote: Quote, items: list[QuoteItem], fields: dict[str, object], submitted: list[ItemInput]
+) -> bool:
+    saved = [(i.kind, i.description, i.quantity, i.unit_cents) for i in items]
+    sent = [(i.kind, i.description, i.quantity, i.unit_cents) for i in submitted]
+    return (
+        fields == {"title": quote.title, "valid_until": quote.valid_until, "note": quote.note}
+        and saved == sent
+    )
+
+
 async def _get_quote(session: AsyncSession, quote_id: int, lock: bool = False) -> Quote:
     query = select(Quote).where(Quote.id == quote_id)
     if lock:
@@ -207,7 +218,7 @@ async def save_quote(
     await check_csrf(request, auth[0])
     quote = await _get_quote(session, quote_id, lock=True)
     form = await _form_dict(request)
-    existing = await quote_items(session, quote.id)
+    existing = await quote_items(session, quote.id, locking=True)
     await _refuse_if_stale(session, form.get("version", ""), quote_version(quote, existing))
     dept = await _get_department(session, quote.department_id)
     if quote.status != "draft":
@@ -239,12 +250,27 @@ async def send_quote(
     await check_csrf(request, auth[0])
     quote = await _get_quote(session, quote_id, lock=True)
     form = await _form_dict(request)
-    items = await quote_items(session, quote.id)
+    items = await quote_items(session, quote.id, locking=True)
     await _refuse_if_stale(session, form.get("version", ""), quote_version(quote, items))
     dept = await _get_department(session, quote.department_id)
     if quote.status != "draft":
         await session.rollback()
         raise HTTPException(status_code=409, detail="Only a draft can be sent.")
+    # Send is a button in the editor, so the boxes come with it: refuse if
+    # they differ from the saved draft rather than send what wasn't seen.
+    fields, submitted, errors = _parse_quote(form)
+    if errors or not _same_as_saved(quote, items, fields, submitted):
+        return await _quote_page(
+            request,
+            session,
+            auth,
+            dept,
+            quote,
+            values=form,
+            errors=errors,
+            problem="You changed the draft. Save it, check the summary, then send.",
+            status_code=409,
+        )
     if not items:
         return await _quote_page(
             request, session, auth, dept, quote, problem="Add an item first.", status_code=422
@@ -278,7 +304,7 @@ async def withdraw_quote(
     await check_csrf(request, auth[0])
     quote = await _get_quote(session, quote_id, lock=True)
     form = await _form_dict(request)
-    items = await quote_items(session, quote.id)
+    items = await quote_items(session, quote.id, locking=True)
     await _refuse_if_stale(session, form.get("version", ""), quote_version(quote, items))
     if quote.status != "sent":
         await session.rollback()
@@ -335,6 +361,10 @@ async def delete_quote(
 ) -> Response:
     await check_csrf(request, auth[0])
     quote = await _get_quote(session, quote_id, lock=True)
+    form = await _form_dict(request)
+    items = await quote_items(session, quote.id, locking=True)
+    # Only delete the draft this page showed, not one revised since.
+    await _refuse_if_stale(session, form.get("version", ""), quote_version(quote, items))
     if quote.status != "draft":
         await session.rollback()
         raise HTTPException(status_code=409, detail="Only a draft can be deleted.")

@@ -839,6 +839,9 @@ async def ticket_reply(
     settings: Settings = Depends(get_settings),
 ) -> Response:
     """Reply to the customer and/or change the status, in one step."""
+    # The form may carry files: free the database connection used for the
+    # sign-in check while the body arrives.
+    await session.commit()
     await check_csrf(request, auth[0])
     form = await request.form()
     new_status = str(form.get("status") or "")

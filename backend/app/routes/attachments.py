@@ -60,7 +60,10 @@ async def portal_upload(
     response.headers["Cache-Control"] = "no-store"
     if not await hit(get_redis(), f"upload:{customer.user.id}", UPLOADS_PER_HOUR, 3600):
         raise HTTPException(status_code=429, detail="Too many files. Try again in an hour.")
-    # Parsed here, after sign-in is checked, rather than as a parameter.
+    # Parsed here, after sign-in is checked, rather than as a parameter. End
+    # the sign-in read first so no database connection is held while a slow
+    # client sends the file.
+    await session.commit()
     form = await request.form(max_files=1, max_fields=1)
     upload = form.get("file")
     if not isinstance(upload, UploadFile) or not upload.filename:

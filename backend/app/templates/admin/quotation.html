@@ -51,7 +51,11 @@
     <textarea id="note" name="note" maxlength="5000"{{ aria('note') }}>{{ values.get('note', '') }}</textarea>
     {{ err('note') }}
   </div>
-  <button class="button" type="submit">{% if quote %}Save draft{% else %}Create draft{% endif %}</button>
+  <div class="badge-row">
+    <button class="button" type="submit">{% if quote %}Save draft{% else %}Create draft{% endif %}</button>
+    {% if quote %}<button class="button secondary" type="submit" formaction="/admin/quotations/{{ quote.id }}/send">Send to {{ dept.name }}</button>{% endif %}
+  </div>
+  {% if quote %}<p class="hint">Send only sends the saved draft. If you changed anything above, save it and check the summary first.</p>{% endif %}
 </form>
 {% endif %}
 
@@ -74,13 +78,9 @@
 
   <div class="badge-row">
     {% if quote.status == "draft" %}
-    <form class="inline-form" method="post" action="/admin/quotations/{{ quote.id }}/send">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <input type="hidden" name="version" value="{{ version }}">
-      <button class="button" type="submit">Send to {{ dept.name }}</button>
-    </form>
     <form class="inline-form" method="post" action="/admin/quotations/{{ quote.id }}/delete">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="version" value="{{ version }}">
       <button class="button secondary" type="submit">Delete draft</button>
     </form>
     {% endif %}

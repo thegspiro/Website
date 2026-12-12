@@ -134,7 +134,7 @@ async def decide_quote(
 ) -> dict[str, Any]:
     _no_store(response)
     quote = await _department_quote(session, customer, quote_id, lock=True)
-    items = await quote_items(session, quote.id)
+    items = await quote_items(session, quote.id, locking=True)
     now = utcnow()
     if quote.status != "sent":
         await session.rollback()
