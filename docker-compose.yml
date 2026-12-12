@@ -193,7 +193,7 @@ services:
     command: ["--every", "${BACKUP_EVERY_HOURS:-24}"]
     # Root inside the container with every capability dropped, so it can write
     # to a new volume or a host folder; set BACKUP_UID/GID to own files as
-    # someone else.
+    # someone else, with BACKUP_DIR a host folder that user owns.
     user: "${BACKUP_UID:-0}:${BACKUP_GID:-0}"
     environment:
       MYSQL_DATABASE: ${MYSQL_DATABASE:-website}
@@ -210,6 +210,9 @@ services:
     depends_on:
       mysql:
         condition: service_healthy
+      # The first backup waits for the site's tables to exist.
+      migrate:
+        condition: service_completed_successfully
     read_only: true
     tmpfs:
       - /tmp:rw,noexec,nosuid,nodev,size=16m
@@ -224,7 +227,14 @@ services:
     restart: "no"
     image: mysql:8.0
     entrypoint: ["sh", "/scripts/backup.sh"]
-    user: "${BACKUP_UID:-0}:${BACKUP_GID:-0}"
+    # Root with only the capabilities needed to replace attachments owned by
+    # the API's user (10001), keep their owners, and read backups made as
+    # BACKUP_UID.
+    user: "0:0"
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
     environment:
       MYSQL_DATABASE: ${MYSQL_DATABASE:-website}
       MYSQL_USER: ${MYSQL_USER:-website}

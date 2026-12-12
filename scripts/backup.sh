@@ -8,13 +8,20 @@
 #   sh backup.sh [--now]         one backup now
 #   sh backup.sh --every HOURS   keep running; back up when the last good
 #                                backup is older than HOURS (checked hourly)
+#   sh backup.sh --check NAME    check that backup NAME is complete and can
+#                                be restored, changing nothing
 #   sh backup.sh --restore NAME  restore backup NAME into the database and
 #                                /attachments-rw (use scripts/restore.sh)
 #
 # Each backup is a folder named by its UTC time, e.g. 20261212T040000Z,
 # holding db.sql.gz, attachments.tgz and SHA256SUMS. Folders older than
 # BACKUP_KEEP_DAYS (default 14) are removed after a good backup.
+#
+# Backups and restores take the lock folder /backups/.lock, so they never
+# overlap; a lock older than six hours is treated as left by a crash.
 set -eu
+# Backups hold every ticket and account: readable by their owner only.
+umask 077
 
 backups=/backups
 keep_days=${BACKUP_KEEP_DAYS:-14}
@@ -39,28 +46,91 @@ is_name() {
     esac
 }
 
+lock() {
+    if mkdir "$backups/.lock" 2>/dev/null; then
+        trap 'rmdir "$backups/.lock" 2>/dev/null || true' EXIT
+        trap 'exit 1' INT TERM
+        return 0
+    fi
+    if [ -n "$(find "$backups" -maxdepth 1 -name .lock -mmin +360 2>/dev/null)" ]; then
+        log "removing a lock left by a run that stopped more than six hours ago"
+        rmdir "$backups/.lock" 2>/dev/null || rm -rf "$backups/.lock"
+        mkdir "$backups/.lock" 2>/dev/null || return 1
+        trap 'rmdir "$backups/.lock" 2>/dev/null || true' EXIT
+        trap 'exit 1' INT TERM
+        return 0
+    fi
+    return 1
+}
+
+unlock() {
+    rmdir "$backups/.lock" 2>/dev/null || true
+    trap - EXIT INT TERM
+}
+
+writable() {
+    probe="$backups/.write-test.$$"
+    if ! (: >"$probe") 2>/dev/null; then
+        log "cannot write to /backups as uid $(id -u); give BACKUP_DIR to that user" \
+            "(BACKUP_UID/BACKUP_GID) or leave BACKUP_UID unset"
+        return 1
+    fi
+    rm -f "$probe"
+}
+
+schema_ready() {
+    # The site's tables exist once migrations have recorded a revision.
+    rev=$(mysql -h mysql -u "$MYSQL_USER" -N -B -e "SELECT version_num FROM alembic_version" \
+        "$MYSQL_DATABASE" 2>/dev/null) || rev=
+    [ -n "$rev" ]
+}
+
+discard() {
+    rm -rf "$work"
+    log "$1"
+    return 1
+}
+
+# Every step is checked explicitly: this runs as `backup_once || ...`, where
+# the shell ignores set -e inside the function.
 backup_once() {
+    if ! lock; then
+        log "another backup or a restore is running; skipping"
+        return 1
+    fi
+    backup_steps
+    status=$?
+    unlock
+    return "$status"
+}
+
+backup_steps() {
+    if ! schema_ready; then
+        log "the database has no site tables yet (migrations have not run); skipping"
+        return 1
+    fi
     name=$(date -u +%Y%m%dT%H%M%SZ)
     work="$backups/.partial-$name"
     rm -rf "$work"
-    mkdir -p "$work"
+    mkdir "$work" || discard "cannot create $work" || return 1
     log "starting $name"
     # Written to a file first: a pipe would hide a mysqldump failure.
-    if ! mysqldump -h mysql -u "$MYSQL_USER" --single-transaction --no-tablespaces \
-        --default-character-set=utf8mb4 "$MYSQL_DATABASE" >"$work/db.sql"; then
-        rm -rf "$work"
-        log "database dump failed"
+    mysqldump -h mysql -u "$MYSQL_USER" --single-transaction --no-tablespaces \
+        --default-character-set=utf8mb4 "$MYSQL_DATABASE" >"$work/db.sql" ||
+        discard "database dump failed" || return 1
+    gzip "$work/db.sql" || discard "compressing the database dump failed" || return 1
+    gzip -t "$work/db.sql.gz" || discard "the compressed dump does not read back" || return 1
+    tar -czf "$work/attachments.tgz" -C /attachments --exclude=./.incoming . ||
+        discard "attachments archive failed" || return 1
+    (cd "$work" && sha256sum db.sql.gz attachments.tgz >SHA256SUMS) ||
+        discard "writing checksums failed" || return 1
+    (cd "$work" && sha256sum -c --status SHA256SUMS) ||
+        discard "the backup does not match its checksums" || return 1
+    mv "$work" "$backups/$name" || discard "publishing $name failed" || return 1
+    touch "$backups/last-success" || {
+        log "could not record $name as the last good backup"
         return 1
-    fi
-    gzip "$work/db.sql"
-    if ! tar -czf "$work/attachments.tgz" -C /attachments --exclude=./.incoming .; then
-        rm -rf "$work"
-        log "attachments archive failed"
-        return 1
-    fi
-    (cd "$work" && sha256sum db.sql.gz attachments.tgz >SHA256SUMS)
-    mv "$work" "$backups/$name"
-    touch "$backups/last-success"
+    }
     log "finished $name ($(du -sk "$backups/$name" | cut -f1) KB)"
     prune
 }
@@ -80,28 +150,105 @@ due() {
     [ -z "$(find "$backups" -maxdepth 1 -name last-success -mmin -"$1" 2>/dev/null)" ]
 }
 
-restore() {
+# Checks that change nothing, so restore.sh can run them before stopping
+# the site.
+check() {
     name=$1
     if ! is_name "$name" || [ ! -d "$backups/$name" ]; then
         log "no backup named $name in BACKUP_DIR"
-        exit 1
+        return 1
+    fi
+    for f in db.sql.gz attachments.tgz SHA256SUMS; do
+        [ -s "$backups/$name/$f" ] || {
+            log "backup $name has no $f"
+            return 1
+        }
+    done
+    (cd "$backups/$name" && sha256sum -c --quiet SHA256SUMS) >&2 || {
+        log "backup $name does not match its checksums"
+        return 1
+    }
+    if ! { gzip -t "$backups/$name/db.sql.gz" &&
+        tar -tzf "$backups/$name/attachments.tgz" >/dev/null; }; then
+        log "backup $name cannot be read back"
+        return 1
     fi
     if [ ! -d /attachments-rw ]; then
         log "restore needs the attachments at /attachments-rw; use scripts/restore.sh"
-        exit 1
+        return 1
     fi
-    (cd "$backups/$name" && sha256sum -c SHA256SUMS) >&2
+    probe=/attachments-rw/.restore-test.$$
+    if ! (: >"$probe") 2>/dev/null; then
+        log "cannot write to the attachments folder; see docs/unraid.md for its owner"
+        return 1
+    fi
+    rm -f "$probe"
+    mysql -h mysql -u "$MYSQL_USER" -e "SELECT 1" "$MYSQL_DATABASE" >/dev/null || {
+        log "cannot reach the database"
+        return 1
+    }
+    log "backup $name is complete and can be restored"
+}
+
+sql() {
+    mysql -h mysql -u "$MYSQL_USER" --default-character-set=utf8mb4 -N -B "$MYSQL_DATABASE" "$@"
+}
+
+# Empties the database first, so tables the backup did not have yet (from a
+# later migration) do not keep newer rows; migrations recreate them empty.
+drop_all_tables() {
+    tables=$(sql -e "SELECT CONCAT('\`', REPLACE(table_name, '\`', '\`\`'), '\`')
+        FROM information_schema.tables
+        WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE'") || return 1
+    [ -z "$tables" ] && return 0
+    list=$(printf '%s\n' "$tables" | paste -sd, -)
+    sql -e "SET FOREIGN_KEY_CHECKS = 0; DROP TABLE $list; SET FOREIGN_KEY_CHECKS = 1;"
+}
+
+# Sign-ins in the backup may since have been ended or the account disabled;
+# everyone signs in again after a restore.
+end_sign_ins() {
+    for t in admin_sessions customer_sessions; do
+        found=$(sql -e "SELECT COUNT(*) FROM information_schema.tables
+            WHERE table_schema = DATABASE() AND table_name = '$t'") || return 1
+        if [ "$found" = 1 ]; then
+            sql -e "DELETE FROM $t" || return 1
+        fi
+    done
+}
+
+restore() {
+    name=$1
+    check "$name" || exit 1
+    lock || {
+        log "a backup is running; try again when it finishes"
+        exit 1
+    }
     log "restoring database from $name"
-    gzip -dc "$backups/$name/db.sql.gz" |
-        mysql -h mysql -u "$MYSQL_USER" --default-character-set=utf8mb4 "$MYSQL_DATABASE"
+    drop_all_tables || {
+        log "emptying the database failed; nothing was imported"
+        exit 3
+    }
+    gzip -dc "$backups/$name/db.sql.gz" | sql || {
+        log "importing the database failed; the database may be partly restored"
+        exit 3
+    }
+    end_sign_ins || {
+        log "ending old sign-ins failed"
+        exit 3
+    }
     log "restoring attachments from $name"
-    find /attachments-rw -mindepth 1 -maxdepth 1 ! -name .incoming -exec rm -rf {} +
-    tar -xzf "$backups/$name/attachments.tgz" -C /attachments-rw
+    if ! { find /attachments-rw -mindepth 1 -maxdepth 1 ! -name .incoming -exec rm -rf {} + &&
+        tar -xzf "$backups/$name/attachments.tgz" -C /attachments-rw; }; then
+        log "restoring attachments failed"
+        exit 3
+    fi
     log "restored $name"
 }
 
 case ${1:-} in
     '' | --now)
+        writable || exit 2
         backup_once
         ;;
     --every)
@@ -111,6 +258,7 @@ case ${1:-} in
             exit 2
         fi
         is_number "$keep_days" || { log "BACKUP_KEEP_DAYS must be a whole number"; exit 2; }
+        writable || exit 2
         log "backing up every $hours hours, keeping $keep_days days"
         while :; do
             if due $((hours * 60)); then
@@ -118,6 +266,9 @@ case ${1:-} in
             fi
             sleep 3600
         done
+        ;;
+    --check)
+        check "${2:-}"
         ;;
     --restore)
         restore "${2:-}"
