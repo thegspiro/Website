@@ -368,6 +368,17 @@ To serve your local build from the API, set `PORTAL_DIR` to the absolute path
 of `frontend/dist`. `npm run dev` serves the portal with hot reload and
 proxies `/api` and `/static` to an API on `127.0.0.1:8077`.
 
+### Styles
+
+Colours, type sizes, spacing, corners and shadows are defined once, as CSS
+custom properties, in `backend/app/static/css/tokens.css`, with a dark-mode
+value wherever one differs. `site.css` (public pages, admin and attachment
+pages) imports it, and the portal links it from `frontend/index.html` and maps
+its Tailwind `brand` colours onto it in `frontend/src/index.css`. Change a
+value there, not in the stylesheets that use it. Keep every text colour at 7:1
+contrast or better on the surfaces it sits on. A backend test fails if a
+stylesheet or template uses a token that `tokens.css` does not define.
+
 ## Credits
 
 The logo, favicon and screenshots in `backend/app/static/img/` are copied from

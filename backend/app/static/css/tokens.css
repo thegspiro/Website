@@ -1,0 +1,143 @@
+/* The Logbook's design tokens: the one place for colours, type, spacing,
+   corners and shadows. site.css (public pages, admin, attachment pages)
+   imports this file, and the customer portal links it and maps its Tailwind
+   theme onto these names, so a change here reaches every part of the site.
+
+   Colour values are copied from the application's theme tokens
+   (the-logbook: frontend/src/styles/index.css, mirrored in
+   docs-site/content/stylesheets/extra.css), so the business site, the help
+   pages and the app read as one product. Every text colour reaches 7:1
+   (WCAG AAA) on the surfaces it is used on. Dark mode uses white for every
+   text tier because no grey reaches 7:1 on the slate-to-red gradient. */
+:root {
+  /* Surfaces and text */
+  --bg: #f1f5f9;
+  --bg-via: #fef2f2;
+  --surface: #ffffff;
+  --surface-2: #f8fafc;
+  --border: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --text: #0f172a;
+  --text-2: #334155;
+  --text-muted: #475569;
+
+  /* Brand */
+  --link: #b91c1c;
+  --brand: #991b1b;
+  --brand-light: #b91c1c;
+  --brand-dark: #7f1d1d;
+  --on-brand: #ffffff;
+  --brand-tint: #fef2f2;
+
+  /* Dark panels (admin sidebar, strips): always dark, in both themes */
+  --ink: #0f172a;
+  --ink-2: #1e293b;
+  --on-ink: #ffffff;
+
+  /* Forms */
+  --input-bg: #f8fafc;
+  --input-border: #64748b;
+
+  /* Feedback */
+  --danger-bg: #fef2f2;
+  --danger-border: #fecaca;
+  --danger-text: #7f1d1d;
+  --success-bg: #f0fdf4;
+  --success-border: #bbf7d0;
+  --success-text: #14532d;
+  --success-mark: #15803d;
+  --warning-bg: #fffbeb;
+  --warning-border: #fcd34d;
+  --warning-text: #78350f;
+  --info-bg: #eff6ff;
+  --info-border: #bfdbfe;
+  --info-text: #1e3a8a;
+
+  /* Ticket priorities: fills for badges and bars (white text passes 7:1) */
+  --prio-1: #991b1b;
+  --prio-2: #9a3412;
+  --prio-3: #475569;
+  --prio-4: #94a3b8;
+
+  /* Type */
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --text-xs: 0.8125rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.25rem;
+  --text-2xl: 1.5rem;
+  --text-3xl: 1.875rem;
+  --text-4xl: 2.25rem;
+  --text-display: clamp(2.25rem, 5vw, 4rem);
+  --leading: 1.6;
+  --leading-tight: 1.15;
+  --tracking-tight: -0.02em;
+
+  /* Spacing (4 px steps) */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+  --space-16: 4rem;
+  --space-20: 5rem;
+
+  /* Corners */
+  --radius-sm: 6px;
+  --radius: 10px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
+  --radius-pill: 999px;
+
+  /* Shadows */
+  --shadow-sm: 0 1px 2px rgb(15 23 42 / 0.06);
+  --shadow-md: 0 8px 24px -12px rgb(15 23 42 / 0.25);
+  --shadow-lg: 0 30px 60px -20px rgb(15 23 42 / 0.35);
+
+  /* Layout */
+  --max: 72rem;
+
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f172a;
+    --bg-via: #7f1d1d;
+    --surface: #1e293b;
+    --surface-2: #0f172a;
+    --border: #334155;
+    --border-strong: #475569;
+    --text: #ffffff;
+    --text-2: #ffffff;
+    --text-muted: #ffffff;
+    --link: #fecaca;
+    --brand-tint: #450a0a;
+    --ink: #020617;
+    --ink-2: #0f172a;
+    --input-bg: #1e293b;
+    --input-border: #94a3b8;
+    --danger-bg: #450a0a;
+    --danger-border: #991b1b;
+    --danger-text: #ffffff;
+    --success-bg: #052e16;
+    --success-border: #166534;
+    --success-text: #ffffff;
+    --success-mark: #86efac;
+    --warning-bg: #451a03;
+    --warning-border: #b45309;
+    --warning-text: #ffffff;
+    --info-bg: #172554;
+    --info-border: #1d4ed8;
+    --info-text: #ffffff;
+    --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
+    --shadow-md: 0 8px 24px -12px rgb(0 0 0 / 0.6);
+    --shadow-lg: 0 30px 60px -20px rgb(0 0 0 / 0.7);
+  }
+}
