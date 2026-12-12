@@ -32,6 +32,7 @@ from app.routes import (
     help,
     portal_api,
     portal_app,
+    portal_export,
     portal_quotes,
     public,
 )
@@ -150,6 +151,7 @@ def create_app() -> FastAPI:
     app.include_router(admin_legal.router)
     app.include_router(portal_api.router)
     app.include_router(portal_quotes.router)
+    app.include_router(portal_export.router)
     app.include_router(attachments.portal_router)
     app.include_router(attachments.download_router)
     app.include_router(portal_app.router)

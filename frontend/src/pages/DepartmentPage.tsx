@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, ApiError, type DepartmentInfo } from '../api';
+import { DepartmentExport } from '../DepartmentExport';
 
 const DEPARTMENT_TYPES: Record<string, string> = {
   volunteer: 'Volunteer',
@@ -130,6 +131,7 @@ export function DepartmentPage() {
           To change these details or add a contact, open a ticket or <a href="/contact">contact support</a>.
         </p>
       </section>
+      <DepartmentExport />
     </div>
   );
 }
