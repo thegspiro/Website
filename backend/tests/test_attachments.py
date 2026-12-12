@@ -454,3 +454,66 @@ async def test_admin_download_needs_sign_in(client) -> None:  # noqa: ANN001
     response = await client.get("/admin/attachments/1")
     assert response.status_code == 303
     assert os.path.isdir(get_settings().attachments_dir)
+
+
+def test_every_request_body_has_a_limit() -> None:
+    from app.main import REQUEST_LIMIT, upload_limit
+
+    assert upload_limit("GET", "/contact") is None
+    assert upload_limit("POST", "/contact") == REQUEST_LIMIT
+    assert upload_limit("POST", "/api/portal/login") == REQUEST_LIMIT
+    assert upload_limit("PATCH", "/api/portal/anything") == REQUEST_LIMIT
+    assert upload_limit("POST", "/admin/tickets/3") > MAX_FILE_BYTES
+    assert upload_limit("POST", "/api/portal/tickets/1/messages/2/attachments") > MAX_FILE_BYTES
+
+
+async def test_oversized_requests_are_refused_without_talking_about_files(
+    client,
+) -> None:  # noqa: ANN001
+    big = "x" * (1024 * 1024 + 1)
+    page = await client.post(
+        "/contact",
+        content=f"name={big}".encode(),
+        headers={"content-type": "application/x-www-form-urlencoded"},
+    )
+    assert page.status_code == 413
+    assert "too much to send" in page.text and "files" not in page.text.lower()
+    api = await client.post(
+        "/api/portal/login",
+        content=('{"email":"' + big + '"}').encode(),
+        headers={**PORTAL, "content-type": "application/json"},
+    )
+    assert api.status_code == 413
+    assert api.json() == {"detail": "The request is too large."}
+
+
+async def test_streamed_oversized_requests_get_the_same_refusal(
+    client,
+) -> None:  # noqa: ANN001
+    """With no Content-Length the size shows only while the app reads the
+    body; the answer is still 413, not a 400 parsing error."""
+
+    def chunks(prefix: bytes, suffix: bytes):  # noqa: ANN202
+        async def gen():  # noqa: ANN202
+            yield prefix
+            for _ in range(17):
+                yield b"x" * 65536
+            yield suffix
+
+        return gen()
+
+    api = await client.post(
+        "/api/portal/login",
+        content=chunks(b'{"email":"', b'"}'),
+        headers={**PORTAL, "content-type": "application/json"},
+    )
+    assert "content-length" not in api.request.headers
+    assert api.status_code == 413
+    assert api.json() == {"detail": "The request is too large."}
+    page = await client.post(
+        "/contact",
+        content=chunks(b"name=", b""),
+        headers={"content-type": "application/x-www-form-urlencoded"},
+    )
+    assert page.status_code == 413
+    assert "too much to send" in page.text and "files" not in page.text.lower()

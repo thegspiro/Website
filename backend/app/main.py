@@ -37,21 +37,28 @@ from app.routes import (
 )
 from app.web import APP_DIR, render
 
-# Request bodies on the upload routes are capped as they arrive; every other
-# route keeps the server's defaults.
+# Request bodies are capped as they arrive. The upload routes allow their
+# files; every other request with a body (forms, the portal's JSON) gets 1 MB,
+# far above any real form, so nobody can fill memory or the disk with one.
 PORTAL_UPLOAD = re.compile(r"^/api/portal/tickets/\d+/messages/\d+/attachments$")
 ADMIN_REPLY = re.compile(r"^/admin/tickets/\d+$")
 FORM_OVERHEAD = 256 * 1024
+REQUEST_LIMIT = 1024 * 1024
+NO_BODY_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+
+
+def is_upload_path(path: str) -> bool:
+    return bool(PORTAL_UPLOAD.match(path) or ADMIN_REPLY.match(path))
 
 
 def upload_limit(method: str, path: str) -> int | None:
-    if method != "POST":
+    if method in NO_BODY_METHODS:
         return None
-    if PORTAL_UPLOAD.match(path):
+    if method == "POST" and PORTAL_UPLOAD.match(path):
         return MAX_FILE_BYTES + FORM_OVERHEAD
-    if ADMIN_REPLY.match(path):
+    if method == "POST" and ADMIN_REPLY.match(path):
         return MAX_FILES_PER_MESSAGE * MAX_FILE_BYTES + FORM_OVERHEAD
-    return None
+    return REQUEST_LIMIT
 
 
 # Turnstile's widget is the only third-party script, and only the two form
@@ -131,7 +138,7 @@ def create_app() -> FastAPI:
         response.headers.setdefault("X-Frame-Options", "DENY")
         return response
 
-    app.add_middleware(UploadLimit, limit_for=upload_limit)
+    app.add_middleware(UploadLimit, limit_for=upload_limit, is_upload=is_upload_path)
 
     app.mount("/static", StaticFiles(directory=str(APP_DIR / "static")), name="static")
     app.include_router(public.router)
