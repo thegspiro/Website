@@ -3,26 +3,36 @@
 {% block title %}The Logbook: one place for your department's records{% endblock %}
 {% block main %}
 <section class="hero">
-  <div class="wrap hero-grid">
-    <div>
-      <h1>One place for your department's records</h1>
-      <p class="lead">A free, open-source platform for fire and EMS departments. Training, shifts, apparatus, inventory, meetings and elections in one system your department runs and owns.</p>
-      <div class="actions">
-        <a class="button" href="/install">Install it free</a>
-        <a class="button secondary" href="/pricing">Get help setting it up</a>
-      </div>
-      {% if latest or stats %}
-      <p class="hero-meta">
-        {% if latest %}Latest release: <a href="/changelog">{{ latest.name }}</a>{% endif %}
-        {% if latest and stats %} · {% endif %}
-        {% if stats %}<a href="{{ stats.html_url }}">Open source on GitHub</a>{% endif %}
-      </p>
-      {% endif %}
+  <div class="wrap">
+    <p class="eyebrow-pill">Free and open source · MIT License</p>
+    <h1>One place for your department's records</h1>
+    <p class="lead">A free, open-source platform for fire and EMS departments. Training, shifts, apparatus, inventory, meetings and elections in one system your department runs and owns.</p>
+    <div class="actions">
+      <a class="button large" href="/install">Install it free</a>
+      <a class="button secondary large" href="/pricing">Get help setting it up</a>
     </div>
-    <figure class="hero-shot">
-      <div class="frame">{{ screen("dashboard", "The Logbook's dashboard for a member of the demo Oakville Fire Department: items that need them, quick actions to log training, take a shift or clock in, and the next 30 days of shifts", eager=True) }}</div>
-      <img class="phone" src="/static/img/screens/dashboard-phone.webp" width="390" height="844" alt="The same dashboard on a phone" decoding="async">
+    {% if latest or stats %}
+    <p class="hero-meta">
+      {% if latest %}Latest release: <a href="/changelog">{{ latest.name }}</a>{% endif %}
+      {% if latest and stats %} · {% endif %}
+      {% if stats %}<a href="{{ stats.html_url }}">Open source on GitHub</a>{% endif %}
+    </p>
+    {% endif %}
+    <figure class="browser">
+      <div class="browser-bar" aria-hidden="true"><span></span><span></span><span></span></div>
+      {{ screen("dashboard", "The Logbook's dashboard for a member of the demo Oakville Fire Department: items that need them, quick actions to log training, take a shift or clock in, and the next 30 days of shifts", sizes="(min-width: 64rem) 64rem, 100vw", eager=True) }}
     </figure>
+  </div>
+</section>
+
+<section class="facts" aria-label="At a glance">
+  <div class="wrap">
+    <ul>
+      <li>{{ icon("server") }} Runs on your own server</li>
+      <li>{{ icon("credit-card") }} No per-member fees</li>
+      <li>{{ icon("code") }} Open source, MIT License</li>
+      <li>{{ icon("lock") }} Your data stays yours</li>
+    </ul>
   </div>
 </section>
 
@@ -53,8 +63,9 @@
 
 <section class="section alt">
   <div class="wrap">
-    <h2>What's inside</h2>
-    <ul class="tour-grid">
+    <p class="eyebrow">What's inside</p>
+    <h2 class="section-title">Every module reads the same records</h2>
+    <ul class="tour-grid bento">
       {% for name, icon_name, title, text, alt in tour %}
       <li class="tour-card">
         {{ detail(name, alt, sizes="(min-width: 72rem) 23rem, (min-width: 40rem) 50vw, 100vw") }}
@@ -109,18 +120,13 @@
 
 <section class="section">
   <div class="wrap">
-    <h2>Free to run, with help when you want it</h2>
-    <div class="grid">
-      <div class="card">
-        <span class="card-icon">{{ icon("wrench") }}</span>
-        <h3>Do it yourself</h3>
-        <p>Install on Unraid, any Docker host or a cloud server with the guides in <a href="/help/">Help</a>. Ask questions on GitHub at no cost.</p>
+    <div class="cta-band">
+      <div>
+        <h2>Want a hand getting started?</h2>
+        <p>Remote install, setup for your department's rules, officer training and upgrades, quoted for your department's size. Or install it yourself with the guides in <a href="/help/">Help</a>.</p>
       </div>
-      <div class="card">
-        <span class="card-icon">{{ icon("headset") }}</span>
-        <h3>Get a hand</h3>
-        <p>Remote install, setup for your department's rules, training for officers, and upgrades handled for you. Every engagement is quoted for your department's size and needs.</p>
-        <p><a class="button" href="/quote">Request a quote</a></p>
+      <div class="actions">
+        <a class="button large" href="/quote">Request a quote</a>
       </div>
     </div>
   </div>
