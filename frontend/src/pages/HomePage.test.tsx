@@ -89,9 +89,23 @@ describe('home', () => {
     renderApp('/');
     const open = await screen.findByRole('region', { name: 'Open tickets' });
     expect(within(open).getByText('1+')).toBeInTheDocument();
-    expect(within(open).getByText('Nothing waiting on you')).toBeInTheDocument();
+    // Older tickets are not loaded, so Home must not give an all-clear.
+    expect(within(open).queryByText('Nothing waiting on you')).not.toBeInTheDocument();
+    expect(within(open).getByText('None waiting on you in your 1 latest tickets')).toBeInTheDocument();
     expect(screen.getByText('No prepaid hours.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'See all quotes' })).toHaveAttribute('href', '/quotes');
+  });
+
+  it('marks the waiting count as a lower bound when there are older tickets', async () => {
+    routes({
+      '/api/portal/tickets?page=1': {
+        status: 200,
+        body: { tickets: [ticket(1, 'Help upgrading', 'waiting_on_customer')], page: 1, has_next: true },
+      },
+    });
+    renderApp('/');
+    const open = await screen.findByRole('region', { name: 'Open tickets' });
+    expect(within(open).getByText('1+ waiting on you')).toBeInTheDocument();
   });
 
   it('shows the error when the summary cannot load', async () => {

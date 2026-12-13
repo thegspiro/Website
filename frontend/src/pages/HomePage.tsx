@@ -147,8 +147,11 @@ export function HomePage() {
                 </p>
                 {waitingOnYou > 0 ? (
                   <p className="mt-1 inline-block rounded-full border border-amber-300 bg-amber-50 px-3 py-0.5 text-sm font-semibold text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100">
-                    {waitingOnYou} waiting on you
+                    {waitingOnYou}
+                    {more} waiting on you
                   </p>
+                ) : more ? (
+                  <p className="hint">None waiting on you in your {data.tickets.tickets.length} latest tickets</p>
                 ) : (
                   <p className="hint">Nothing waiting on you</p>
                 )}

@@ -15,7 +15,7 @@ export function TicketRow({ ticket }: { ticket: TicketSummary }) {
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-4">
       <span aria-hidden="true" className={`size-2.5 shrink-0 rounded-full ${DOT[ticket.status]}`} />
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
         <Link to={`/tickets/${ticket.id}`} className="font-semibold">
           {ticket.subject}
         </Link>
