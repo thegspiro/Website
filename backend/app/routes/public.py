@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+from html import escape
 from typing import Any
 
 from fastapi import APIRouter, Depends, Request
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from loguru import logger
 from pydantic import ValidationError
 from sqlalchemy import select
@@ -13,7 +14,8 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from app.config import Settings, get_settings
 from app.db import get_session
 from app.forms import ContactForm, QuoteForm, errors_by_field
-from app.legal import PAGES, is_live, legal_html
+from app.help_site import current_release
+from app.legal import PAGES, is_live, legal_html, live_pages
 from app.mail import notify_new_request
 from app.models import ContactMessage, ContentItem, QuoteRequest, Release
 from app.ratelimit import get_redis, hit
@@ -41,6 +43,73 @@ async def _latest_release(session: AsyncSession) -> Release | None:
         .limit(1)
     )
     return rows.scalar_one_or_none()
+
+
+# Pages listed in /sitemap.xml: the public pages people should find from a
+# search. Forms' thank-you page, admin, the portal and the API are left out.
+# The Terms and Privacy pages are added while they are live.
+SITEMAP_PATHS = (
+    "/",
+    "/features",
+    "/one-place",
+    "/our-story",
+    "/compare",
+    "/pricing",
+    "/support-policy",
+    "/install",
+    "/faq",
+    "/changelog",
+    "/quote",
+    "/contact",
+    "/help/",
+)
+
+
+@router.get("/robots.txt", include_in_schema=False)
+async def robots(settings: Settings = Depends(get_settings)) -> Response:
+    body = (
+        "User-agent: *\n"
+        "Disallow: /admin\n"
+        "Disallow: /portal\n"
+        "Disallow: /api/\n"
+        "Disallow: /thanks\n"
+        f"Sitemap: {settings.public_base_url}/sitemap.xml\n"
+    )
+    return PlainTextResponse(body, headers={"Cache-Control": "public, max-age=3600"})
+
+
+def _xml(body: str) -> Response:
+    return Response(
+        '<?xml version="1.0" encoding="UTF-8"?>\n' + body,
+        media_type="application/xml",
+        headers={"Cache-Control": "public, max-age=3600"},
+    )
+
+
+@router.get("/sitemap.xml", include_in_schema=False)
+async def sitemap(settings: Settings = Depends(get_settings)) -> Response:
+    """A sitemap index: this site's pages, and the Help guides' own sitemap
+    (built with them under /help/) while a Help build is published."""
+    sitemaps = [f"{settings.public_base_url}/sitemap-site.xml"]
+    release = current_release(settings)
+    if release is not None and (release.site / "sitemap.xml").is_file():
+        sitemaps.append(f"{settings.public_base_url}/help/sitemap.xml")
+    entries = "".join(f"  <sitemap><loc>{escape(url)}</loc></sitemap>\n" for url in sitemaps)
+    return _xml(
+        '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        f"{entries}</sitemapindex>\n"
+    )
+
+
+@router.get("/sitemap-site.xml", include_in_schema=False)
+async def site_sitemap(settings: Settings = Depends(get_settings)) -> Response:
+    urls = "".join(
+        f"  <url><loc>{escape(settings.public_base_url + path)}</loc></url>\n"
+        for path in (*SITEMAP_PATHS, *(path for path, _ in live_pages(settings)))
+    )
+    return _xml(
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' f"{urls}</urlset>\n"
+    )
 
 
 @router.get("/", response_class=HTMLResponse)

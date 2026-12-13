@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import text_field, textarea_field, field_error, described, form_guard %}
 {% block title %}Request a quote · The Logbook{% endblock %}
+{% block description %}Ask for a written quote for installing, moving records into or supporting The Logbook. Nothing is billed until you accept.{% endblock %}
 {% block head %}{% if turnstile_site_key %}<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>{% endif %}{% endblock %}
 {% block main %}
 <div class="page"><div class="wrap">

@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from app.config import get_settings
 from app.db import get_sessionmaker
 from app.models import ContentItem, Release, ResponseTarget
 from tests.helpers import HELP_CSP, SHA_A, clear_help, make_release
@@ -200,6 +201,59 @@ async def test_health(client) -> None:  # noqa: ANN001
     assert (await client.get("/readyz")).status_code == 200
 
 
+async def test_robots_and_sitemap(client) -> None:  # noqa: ANN001
+    base = get_settings().public_base_url
+    robots = await client.get("/robots.txt")
+    assert robots.status_code == 200
+    assert robots.headers["content-type"].startswith("text/plain")
+    for line in ("Disallow: /admin", "Disallow: /portal", "Disallow: /api/"):
+        assert line in robots.text
+    assert f"Sitemap: {base}/sitemap.xml" in robots.text
+
+    index = await client.get("/sitemap.xml")
+    assert index.status_code == 200
+    assert index.headers["content-type"].startswith("application/xml")
+    assert "<sitemapindex" in index.text
+    assert re.findall(r"<loc>([^<]+)</loc>", index.text) == [f"{base}/sitemap-site.xml"]
+
+    sitemap = await client.get("/sitemap-site.xml")
+    assert sitemap.status_code == 200
+    assert sitemap.headers["content-type"].startswith("application/xml")
+    locs = re.findall(r"<loc>([^<]+)</loc>", sitemap.text)
+    assert f"{base}/" in locs and f"{base}/pricing" in locs
+    assert not any("/admin" in loc or "/portal" in loc for loc in locs)
+    # Every listed page answers.
+    for loc in locs:
+        path = loc.removeprefix(base)
+        if path != "/help/":
+            assert (await client.get(path)).status_code == 200, path
+
+
+async def test_sitemap_index_includes_the_help_sitemap(  # noqa: ANN001
+    client, help_dir: Path
+) -> None:
+    base = get_settings().public_base_url
+    make_release(help_dir, SHA_A, {"index.html": "x"})
+    index = await client.get("/sitemap.xml")
+    assert re.findall(r"<loc>([^<]+)</loc>", index.text) == [f"{base}/sitemap-site.xml"]
+    make_release(help_dir, SHA_A, {"index.html": "x", "sitemap.xml": "<urlset/>"}, build=1)
+    index = await client.get("/sitemap.xml")
+    assert re.findall(r"<loc>([^<]+)</loc>", index.text) == [
+        f"{base}/sitemap-site.xml",
+        f"{base}/help/sitemap.xml",
+    ]
+    assert (await client.get("/help/sitemap.xml")).text == "<urlset/>"
+
+
+async def test_pages_have_link_preview_tags(client) -> None:  # noqa: ANN001
+    html = (await client.get("/pricing")).text
+    assert '<meta property="og:title" content="Support and pricing · The Logbook">' in html
+    description = re.search(r'<meta name="description" content="([^"]+)"', html)
+    assert description and "quoted" in description.group(1)
+    assert f'<meta property="og:description" content="{description.group(1)}">' in html
+    assert 'property="og:image" content="' in html
+
+
 async def test_support_policy_shows_the_response_targets(client) -> None:  # noqa: ANN001
     before = (await client.get("/support-policy")).text
     assert "set out in your support plan" in before
@@ -215,3 +269,49 @@ async def test_support_policy_shows_the_response_targets(client) -> None:  # noq
     # P3 and P4 have no target set.
     assert after.count("As time allows") == 2
     assert 'href="/support-policy"' in (await client.get("/pricing")).text
+
+
+async def test_menus_reach_every_page_without_script(client) -> None:  # noqa: ANN001
+    """The wide menu and the phone menu both list every page, open with
+    <details> (no script), and mark the current page, also on the Product
+    menu when one of its pages is open."""
+    from app.web import NAV
+
+    html = (await client.get("/features")).text
+    assert "<script" not in html
+    header = html.split("</header>", 1)[0]
+    wide = header.split('class="site-nav nav-wide"', 1)[1].split("</nav>", 1)[0]
+    phone = header.split('class="nav-phone-panel"', 1)[1].split("</nav>", 1)[0]
+    for href, _label in NAV:
+        assert f'href="{href}"' in wide, href
+        assert f'href="{href}"' in phone, href
+    assert '<details class="nav-group">' in wide
+    assert '<summary class="is-current">Product' in wide
+    assert wide.count('aria-current="page"') == 1
+    assert 'href="/quote"' in wide and 'href="/quote"' in phone
+    assert 'href="/portal/"' in phone
+
+    pricing = (await client.get("/pricing")).text.split("</header>", 1)[0]
+    assert '<summary class="is-current">' not in pricing
+    assert '<a href="/pricing" aria-current="page">' in pricing
+
+
+async def test_footer_groups_links(client) -> None:  # noqa: ANN001
+    footer = (await client.get("/")).text.split('<footer class="site-footer">', 1)[1]
+    for label in ("Product", "Get started", "More"):
+        assert f'<nav aria-label="{label}">' in footer
+    for href in ("/install", "/faq", "/changelog", "/support-policy", "/contact", "/portal/"):
+        assert f'href="{href}"' in footer, href
+
+
+async def test_home_and_pricing_are_visual(client) -> None:  # noqa: ANN001
+    home = (await client.get("/")).text
+    assert '<section class="facts" aria-label="At a glance">' in home
+    assert '<ul class="tour-grid bento">' in home
+    assert '<div class="cta-band">' in home
+    pricing = (await client.get("/pricing")).text
+    assert pricing.count('<li class="tier') == 4
+    assert pricing.count('<span class="step-icon">') == 3
+    # Each tier says how it is priced and leads somewhere.
+    for price in ("Free", "One-time, quoted", "By the hour, quoted", "Ongoing, quoted"):
+        assert f'<p class="tier-price">{price}</p>' in pricing

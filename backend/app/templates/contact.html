@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import text_field, textarea_field, form_guard %}
 {% block title %}Contact · The Logbook{% endblock %}
+{% block description %}Questions about The Logbook or our support? Send us a message.{% endblock %}
 {% block head %}{% if turnstile_site_key %}<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>{% endif %}{% endblock %}
 {% block main %}
 <div class="page"><div class="wrap">

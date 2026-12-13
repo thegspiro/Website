@@ -5,7 +5,7 @@
 
 # Build the customer portal (React). Only its static files reach the final
 # image; Node and node_modules stay in this stage.
-FROM node:22-slim AS portal
+FROM node:25-slim AS portal
 WORKDIR /build
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
