@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bodyOf, ME, mockApi, renderApp } from '../test/helpers';
@@ -11,6 +11,12 @@ const DETAILS = {
   otpauth_uri: 'otpauth://totp/x',
   qr_svg: '<svg xmlns="http://www.w3.org/2000/svg"></svg>',
   min_password_length: 12,
+};
+
+const DEPARTMENT = {
+  department: { name: 'Oakville Fire Department', department_type: 'Fire', location: '', hosting: '' },
+  plan: { name: '', renews_on: null, minutes_bought: 0, minutes_used: 0 },
+  contacts: [],
 };
 
 beforeEach(() => {
@@ -27,6 +33,8 @@ describe('invite', () => {
       if (url === '/api/portal/invite/complete') return { status: 200, body: ME };
       if (url.startsWith('/api/portal/tickets'))
         return { status: 200, body: { tickets: [], page: 1, has_next: false } };
+      if (url === '/api/portal/department') return { status: 200, body: DEPARTMENT };
+      if (url === '/api/portal/quotes') return { status: 200, body: { quotes: [] } };
       return undefined;
     });
     renderApp('/invite');
@@ -51,7 +59,8 @@ describe('invite', () => {
     await user.clear(screen.getByLabelText('Password again'));
     await user.type(screen.getByLabelText('Password again'), 'a long customer password');
     await user.click(screen.getByRole('button', { name: 'Finish setup' }));
-    expect(await screen.findByRole('heading', { name: 'Tickets' })).toBeInTheDocument();
+    // A new contact lands on the portal's home page.
+    expect(await screen.findByRole('heading', { name: 'Here’s where things stand' })).toBeInTheDocument();
     const complete = calls.find((c) => c.url === '/api/portal/invite/complete');
     expect(bodyOf(complete!.init)).toEqual({
       token: 'invite-token-abcdefghijklmnop',
@@ -91,7 +100,7 @@ describe('invite', () => {
     renderApp('/invite');
     await meAnswered;
     // The session check has finished and shows the other account in the header.
-    expect(await screen.findByRole('link', { name: ME.department.name })).toBeInTheDocument();
+    expect(await within(screen.getByRole('banner')).findByText(ME.department.name)).toBeInTheDocument();
     expect(await screen.findByRole('heading', { name: 'Welcome, Dana Ruiz' })).toBeInTheDocument();
     expect(screen.queryByText(/invite link is incomplete/)).not.toBeInTheDocument();
   });

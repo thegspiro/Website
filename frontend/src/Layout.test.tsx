@@ -60,8 +60,8 @@ describe('sign out', () => {
     await user.click(await screen.findByRole('button', { name: 'Sign out' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('signed in as Sam Lee (Elm Grove Rescue)');
     // The tab no longer shows the old department, and the page reloaded its data.
-    expect(screen.getByRole('link', { name: 'Elm Grove Rescue' })).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: ME.department.name })).not.toBeInTheDocument();
+    expect(screen.getByText('Elm Grove Rescue')).toBeInTheDocument();
+    expect(screen.queryByText(ME.department.name)).not.toBeInTheDocument();
     expect(calls.filter((c) => c.url.startsWith('/api/portal/tickets'))).toHaveLength(2);
     expect(tokens).toEqual(['csrf-123', 'csrf-other']);
   });
@@ -85,7 +85,7 @@ describe('sign out', () => {
     renderApp('/tickets');
     await user.click(await screen.findByRole('button', { name: 'Sign out' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('We could not sign you out');
-    expect(screen.getByRole('link', { name: ME.department.name })).toBeInTheDocument();
+    expect(screen.getByText(ME.department.name)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Sign out' }));
     await waitFor(() => expect(tokens).toEqual(['csrf-123', 'csrf-123']));
   });
