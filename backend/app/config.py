@@ -9,10 +9,32 @@ from __future__ import annotations
 
 import base64
 import binascii
+import ipaddress
+import re
 from functools import lru_cache
+from urllib.parse import urlsplit
 
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+MAX_URL_LENGTH = 2048
+
+
+def _is_ipv6(host: str) -> bool:
+    try:
+        ipaddress.IPv6Address(host)
+    except ValueError:
+        return False
+    return True
+
+
+# An address that is also a valid mailto: URI as written: no characters that
+# mailto: gives a meaning to (#, ?, %) or that need quoting, and a domain
+# with at least one dot.
+SECURITY_EMAIL_RE = re.compile(
+    r"[A-Za-z0-9.!$&'*+=^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?"
+    r"(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+"
+)
 
 
 class Settings(BaseSettings):
@@ -96,6 +118,34 @@ class Settings(BaseSettings):
     # Where new-ticket and reply alerts go when nobody handles the ticket.
     # Empty means MAIL_FROM.
     mail_notify_to: str = ""
+
+    # Where people report security problems, published at
+    # /.well-known/security.txt (RFC 9116): an email address or an https://
+    # page. Empty means the file is not served.
+    security_contact: str = ""
+
+    @field_validator("security_contact")
+    @classmethod
+    def _security_contact(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            return value
+        if any(c.isspace() or not c.isprintable() for c in value):
+            raise ValueError("must be an email address or an https:// address, on one line")
+        if value.startswith("https://"):
+            if len(value) > MAX_URL_LENGTH:
+                raise ValueError(f"must be at most {MAX_URL_LENGTH} characters")
+            try:
+                parts = urlsplit(value)
+                parts.port  # noqa: B018 - raises ValueError on a bad port
+            except ValueError as exc:
+                raise ValueError("must be a valid https:// address") from exc
+            if not parts.hostname or not ("." in parts.hostname or _is_ipv6(parts.hostname)):
+                raise ValueError("must be an https:// address with a host name")
+            return value
+        if not SECURITY_EMAIL_RE.fullmatch(value) or len(value) > 254:
+            raise ValueError("must be an email address, such as security@example.org")
+        return value
 
     @field_validator("mail_from", "mail_notify_to")
     @classmethod

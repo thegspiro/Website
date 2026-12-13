@@ -52,6 +52,7 @@ x-app-env: &app-env
   MAIL_FROM: ${MAIL_FROM:-}
   MAIL_FROM_NAME: ${MAIL_FROM_NAME:-The Logbook support}
   MAIL_NOTIFY_TO: ${MAIL_NOTIFY_TO:-}
+  SECURITY_CONTACT: ${SECURITY_CONTACT:-}
 
 services:
   mysql:
