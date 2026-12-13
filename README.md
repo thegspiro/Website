@@ -70,6 +70,14 @@ is sent in a POST body (never in a URL or access log), is not stored, and each
 contact may ask for suggestions 600 times an hour. If `/help` has not been
 built yet, or nothing matches well, no suggestions are shown.
 
+The department's primary contact can press **Download your data** on the
+portal's department page to get one JSON file with the department's details
+and plan totals, every contact, every ticket with its conversation, rating and
+attachment names (not the files), and the quotes sent to them. Admin notes,
+internal ticket notes, time-entry notes and draft quotes are never included.
+Each download is recorded in the customer audit log as `department_exported`,
+and each contact may download 10 times an hour.
+
 ### Ticket and customer tools
 
 - **Ticket page:** set priority (P1 Urgent to P4 Low, new tickets start at P3),
