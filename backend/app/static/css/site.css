@@ -674,8 +674,6 @@ h2 .card-icon { width: 2.2rem; height: 2.2rem; margin: 0 0.35rem 0 0; vertical-a
   .admin-menu { display: block; margin-left: auto; text-align: right; }
   .admin-menu[open] { flex-basis: 100%; margin-top: var(--space-3); }
   .admin-menu nav, .admin-menu .admin-user { text-align: left; }
-  /* Wide tables scroll sideways instead of widening the page. */
-  .admin-table { display: block; overflow-x: auto; }
 }
 
 .admin-signin { max-width: 28rem; margin: 0 auto; padding: var(--space-16) var(--space-4); }
@@ -708,6 +706,11 @@ h2 .card-icon { width: 2.2rem; height: 2.2rem; margin: 0 0.35rem 0 0; vertical-a
 .admin-table th { background: var(--surface-2); }
 .admin-table tr:last-child td { border-bottom: 0; }
 .admin-table tbody tr:hover { background: var(--surface-2); }
+/* Wide tables scroll sideways instead of widening the page. This comes after
+   the rule above so that its overflow wins on phones. */
+@media (max-width: 52rem) {
+  .admin-table { display: block; overflow-x: auto; }
+}
 
 /* Admin ticket: the conversation reads like a chat */
 .thread { display: grid; gap: var(--space-4); margin-bottom: var(--space-8); }

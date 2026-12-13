@@ -85,3 +85,22 @@ async def test_ticket_conversation_reads_like_a_chat(client) -> None:  # noqa: A
     html = (await client.get(f"/admin/tickets/{ticket_id}")).text
     assert '<div class="thread">' in html
     assert '<section class="composer" aria-labelledby="reply">' in html
+
+
+async def test_sidebar_counts_skip_a_made_up_cookie(db) -> None:  # noqa: ANN001
+    # A cookie that names no session must not trigger the count queries.
+    from starlette.requests import Request
+
+    from app.admin_auth import cookie_name
+    from app.admin_nav import admin_nav
+    from app.config import get_settings
+    from app.db import get_sessionmaker
+
+    settings = get_settings()
+    cookie = f"{cookie_name(settings)}=not-a-real-session".encode()
+    request = Request(
+        {"type": "http", "method": "GET", "path": "/admin/login", "headers": [(b"cookie", cookie)]}
+    )
+    async with get_sessionmaker()() as session:
+        await admin_nav(request, session, settings)
+    assert not hasattr(request.state, "admin_nav")
