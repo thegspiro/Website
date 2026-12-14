@@ -187,7 +187,7 @@ publishes `/.well-known/security.txt` (RFC 9116) so researchers know where to
 report a problem. `Expires` is always six months ahead. `/security.txt`
 redirects there. While the setting is empty both return 404.
 
-### Our Story and "One place" pages
+### Our Story, "One place" and Accessibility pages
 
 These are Markdown files in [`backend/content/`](backend/content/). Edit them
 and redeploy; links in them are used as written.

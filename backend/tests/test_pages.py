@@ -31,6 +31,7 @@ PAGES = [
     "/changelog",
     "/pricing",
     "/support-policy",
+    "/accessibility",
 ]
 
 
@@ -122,6 +123,18 @@ async def test_compare_names_no_other_product(client) -> None:  # noqa: ANN001
 async def test_our_story_renders_local_markdown(client) -> None:  # noqa: ANN001
     response = await client.get("/our-story")
     assert "It miscounted" in response.text
+
+
+async def test_accessibility_statement(client) -> None:  # noqa: ANN001
+    response = await client.get("/accessibility")
+    assert "<h1>Accessibility</h1>" in response.text
+    assert "WCAG" in response.text and "Known limitations" in response.text
+    assert 'href="/contact"' in response.text
+    # Linked from every page's footer and listed in the sitemap.
+    home = await client.get("/")
+    assert '<a href="/accessibility">Accessibility</a>' in home.text
+    sitemap = await client.get("/sitemap-site.xml")
+    assert "/accessibility</loc>" in sitemap.text
 
 
 async def test_unknown_page_is_404(client) -> None:  # noqa: ANN001

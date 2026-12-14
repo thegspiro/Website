@@ -1,0 +1,50 @@
+We want every member of a fire or EMS department to be able to use this
+site, the customer portal and the help guides, including people who use a
+screen reader, a keyboard, magnification or voice control.
+
+## Our goal
+
+We aim to meet the [Web Content Accessibility Guidelines (WCAG) 2.2](https://www.w3.org/TR/WCAG22/)
+at level AA. We have not had an outside audit yet, so we do not claim full
+conformance.
+
+## What we do
+
+- Pages use headings, lists, landmarks and labels that assistive technology
+  can read, and the page language is set.
+- A "Skip to content" link is the first thing on every page.
+- Everything works with a keyboard, and the focused item always has a
+  visible outline.
+- Body text is designed to meet the stricter AAA contrast level, and the
+  site follows your device's light or dark setting.
+- The public pages work without JavaScript, apart from the spam check on
+  forms when it is turned on.
+- Form fields have visible labels, and errors are announced and linked to
+  the field they describe.
+- Pictures that carry information have a text alternative; decorative ones
+  are hidden from screen readers.
+
+## Known limitations
+
+- **Signing in to the customer portal needs an authenticator app** for a
+  one-time code. This protects your department's records, but it can be
+  hard with some assistive technology. If it is a barrier for you, tell us
+  and we will work out another way with you.
+- **The help guides** at [/help](/help/) are built from The Logbook's own
+  documentation with a different toolkit, so they look and behave a little
+  differently from the rest of the site.
+- **Screenshots** in the guides and on this site have short descriptions,
+  not a full description of everything on screen. The steps beside them
+  say the same thing in words.
+- **Forms may show a spam check** that some assistive technology finds hard
+  to complete.
+
+## Tell us about a problem
+
+If something on this site is hard to use, [contact us](/contact) and say
+which page and what happened. Department contacts can also open a ticket in
+the [customer portal](/portal/). We read every report and will reply.
+
+The Logbook itself is open source. Accessibility problems in the
+application can also be reported on
+[GitHub](https://github.com/thegspiro/the-logbook/issues).
