@@ -1,16 +1,72 @@
-{% extends "base.html" %}
-{% block head %}<meta name="robots" content="noindex, nofollow">{% endblock %}
-{% block main %}
-<div class="page"><div class="wrap">
+{#- The admin workspace: its own page shell, not the public site's header and
+    footer. Signed in, a sidebar holds every admin page (a "Menu" panel on
+    phones, opened with <details>, so no script is needed). Signed out (sign-in
+    and authenticator pages), a small centred card. -#}
+{%- macro side_link(href, label, icon_name, count=None, exact=False) -%}
+{%- set on = (path == href) if exact else (path == href or path.startswith(href ~ "/")) -%}
+<a class="side-link{% if on %} is-current{% endif %}" href="{{ href }}"{% if on %} aria-current="page"{% endif %}>
+  <svg class="icon" aria-hidden="true" focusable="false"><use href="/static/img/icons.svg#{{ icon_name }}"></use></svg>
+  <span>{{ label }}</span>
+  {% if count %}<span class="side-count">{{ count }}<span class="visually-hidden"> waiting</span></span>{% endif %}
+</a>
+{%- endmacro -%}
+{%- macro admin_links() -%}
+{%- set nav = admin_nav or {} %}
+<nav aria-label="Admin">
+  {{ side_link("/admin", "Dashboard", "layout-dashboard", nav.get("requests"), exact=True) }}
+  {{ side_link("/admin/tickets", "Tickets", "ticket", nav.get("tickets")) }}
+  {{ side_link("/admin/departments", "Departments", "building-2") }}
+  <p class="side-heading">Settings</p>
+  {{ side_link("/admin/canned", "Saved replies", "message-square") }}
+  {{ side_link("/admin/categories", "Categories", "puzzle") }}
+  {{ side_link("/admin/targets", "Response targets", "clock") }}
+  {{ side_link("/admin/legal", "Legal pages", "file-text") }}
+  <p class="side-heading">Site</p>
+  <a class="side-link" href="/"><svg class="icon" aria-hidden="true" focusable="false"><use href="/static/img/icons.svg#door-open"></use></svg><span>Public site</span></a>
+</nav>
+<div class="admin-user">
+  <p>Signed in as {{ user.email }}</p>
+  <form method="post" action="/admin/logout">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button class="side-signout" type="submit">Sign out</button>
+  </form>
+</div>
+{%- endmacro -%}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>{% block title %}Admin · The Logbook{% endblock %}</title>
+  <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/css/site.css">
+</head>
+<body class="admin-body">
+  <a class="skip-link" href="#main">Skip to content</a>
   {% if user is defined and csrf_token is defined %}
-  <div class="admin-bar">
-    <nav aria-label="Admin"><p><a href="/admin">Requests</a> · <a href="/admin/tickets">Tickets</a> · <a href="/admin/departments">Departments</a> · <a href="/admin/canned">Saved replies</a> · <a href="/admin/categories">Categories</a> · <a href="/admin/targets">Response targets</a> · <a href="/admin/legal">Legal pages</a> · Signed in as {{ user.email }}</p></nav>
-    <form class="inline-form" method="post" action="/admin/logout">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <button class="button secondary" type="submit">Sign out</button>
-    </form>
+  <div class="admin-shell">
+    <aside class="admin-side">
+      <a class="admin-brand" href="/admin"><img src="/static/img/logo-128.png" alt="" width="28" height="28"> <span>Logbook admin</span></a>
+      {#- The same links twice: always shown on wide screens, in a "Menu"
+          panel on phones. CSS shows one or the other. -#}
+      <div class="admin-side-wide">{{ admin_links() }}</div>
+      <details class="admin-menu">
+        <summary><svg class="icon" aria-hidden="true" focusable="false"><use href="/static/img/icons.svg#menu"></use></svg> Menu</summary>
+        {{ admin_links() }}
+      </details>
+    </aside>
+    <main id="main" class="admin-main">
+      {% block admin %}{% endblock %}
+    </main>
   </div>
+  {% else %}
+  <main id="main" class="admin-signin">
+    <p class="admin-brand"><img src="/static/img/logo-128.png" alt="" width="36" height="36"> <span>The Logbook admin</span></p>
+    <div class="card">
+      {{ self.admin() }}
+    </div>
+  </main>
   {% endif %}
-  {% block admin %}{% endblock %}
-</div></div>
-{% endblock %}
+</body>
+</html>

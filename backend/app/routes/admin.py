@@ -28,6 +28,7 @@ from app.admin_auth import (
     utcnow,
     verify_totp,
 )
+from app.admin_nav import admin_nav
 from app.config import Settings, get_settings
 from app.db import get_session
 from app.mail import outbox_status
@@ -53,7 +54,7 @@ from app.support import PRIORITY_LABELS, hours_text, support_overview
 from app.web import render
 from app.worker import celery_app
 
-router = APIRouter(prefix="/admin")
+router = APIRouter(prefix="/admin", dependencies=[Depends(admin_nav)])
 
 LOGIN_COOKIE = "lb_admin_form"
 NO_STORE = {"Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow"}

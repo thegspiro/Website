@@ -13,7 +13,7 @@ It is planned to be served at `thelogbook.us`, with the documentation at
 | Help docs | `/help/` | Built from The Logbook's own `docs-site/` and served as files |
 | Forms | `/quote`, `/contact` | Stored in MySQL; CSRF token, honeypot, per-IP rate limit, optional Turnstile |
 | Customer portal | `/portal/` | React app for department contacts: sign in, a home page with support hours left, open tickets and quotes to answer, open tickets, read and add replies, see the department's details |
-| Admin | `/admin` | Password + authenticator code; quote requests, messages, departments and contacts, tickets, content-refresh status |
+| Admin | `/admin` | Password + authenticator code; its own workspace with a sidebar (counts of waiting tickets and new requests), a dashboard of number tiles and chat-style tickets; quote requests, messages, departments and contacts, tickets, content-refresh status |
 
 ### Content that stays current
 

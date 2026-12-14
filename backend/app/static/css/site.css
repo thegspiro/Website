@@ -346,7 +346,6 @@ dl.details { display: grid; grid-template-columns: minmax(8rem, 14rem) 1fr; gap:
 dl.details dt { font-weight: 600; }
 dl.details dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .stack { margin-bottom: 1.25rem; }
-.thread-message.from-support { border-left: 4px solid var(--brand); }
 .message-body { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
 .attachment-list { list-style: none; margin: 0; padding: 0.5rem 0 0; border-top: 1px solid var(--border); display: grid; gap: 0.25rem; }
 .copy-field { width: 100%; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
@@ -626,3 +625,127 @@ h2 .card-icon { width: 2.2rem; height: 2.2rem; margin: 0 0.35rem 0 0; vertical-a
 .steps .eyebrow { margin-top: var(--space-3); }
 .steps h3 { margin: var(--space-1) 0 var(--space-2); font-size: var(--text-xl); }
 .steps p:last-child { margin: 0; color: var(--text-2); }
+
+/* Admin workspace: a dark sidebar and a wide work area. The sidebar stays
+   dark in both colour schemes; its text is white on --ink. */
+.admin-body { background: var(--bg); }
+.admin-shell { display: flex; flex-wrap: wrap; min-height: 100vh; }
+.admin-side {
+  flex: 0 0 15rem;
+  background: var(--ink);
+  color: var(--on-ink);
+  padding: var(--space-5) var(--space-3);
+}
+.admin-main { flex: 999 1 36rem; min-width: 0; padding: var(--space-8) clamp(var(--space-4), 3vw, var(--space-10)) var(--space-16); }
+.admin-main > h1:first-child, .admin-main > p:first-child + h1 { margin-top: 0; }
+.admin-main h1 { font-size: var(--text-3xl); letter-spacing: var(--tracking-tight); line-height: var(--leading-tight); }
+.admin-brand { display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-2) var(--space-5); color: var(--on-ink); font-weight: 800; text-decoration: none; }
+.admin-side nav { display: grid; gap: 2px; }
+.side-link {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  color: var(--on-ink);
+  text-decoration: none;
+  font-weight: 600;
+}
+.side-link:hover { background: var(--ink-2); color: var(--on-ink); }
+.side-link.is-current { background: var(--brand); }
+.side-link .icon { width: 1.1rem; height: 1.1rem; vertical-align: 0; flex: none; }
+.side-link span:first-of-type { flex: 1; }
+.side-count { flex: none; min-width: 1.6rem; padding: 0 var(--space-2); border-radius: var(--radius-pill); background: #b91c1c; color: #ffffff; font-size: var(--text-xs); font-weight: 800; text-align: center; }
+.side-link.is-current .side-count { background: var(--brand-dark); }
+.side-heading { margin: var(--space-5) var(--space-3) var(--space-1); font-size: var(--text-xs); font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #cbd5e1; }
+.admin-side :focus-visible { outline-color: #fecaca; }
+.admin-user { margin-top: var(--space-6); padding: var(--space-4) var(--space-3) 0; border-top: 1px solid #334155; font-size: var(--text-sm); overflow-wrap: anywhere; }
+.admin-user p { margin: 0 0 var(--space-2); }
+.side-signout { background: none; border: 0; padding: var(--space-1) 0; color: #fecaca; font: inherit; font-weight: 700; cursor: pointer; text-decoration: underline; }
+.admin-menu { display: none; }
+.admin-menu > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border: 1px solid #475569; border-radius: var(--radius); font-weight: 700; }
+.admin-menu > summary::-webkit-details-marker { display: none; }
+.admin-menu > summary .icon { vertical-align: 0; }
+.admin-menu[open] > summary { margin-bottom: var(--space-3); }
+@media (max-width: 52rem) {
+  .admin-side { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; padding: var(--space-3) var(--space-4); }
+  .admin-brand { padding: 0; }
+  .admin-side-wide { display: none; }
+  .admin-menu { display: block; margin-left: auto; text-align: right; }
+  .admin-menu[open] { flex-basis: 100%; margin-top: var(--space-3); }
+  .admin-menu nav, .admin-menu .admin-user { text-align: left; }
+}
+
+.admin-signin { max-width: 28rem; margin: 0 auto; padding: var(--space-16) var(--space-4); }
+.admin-signin .admin-brand { color: var(--text); padding: 0 0 var(--space-4); justify-content: center; font-size: var(--text-lg); }
+.admin-signin h1 { margin-top: 0; font-size: var(--text-2xl); }
+
+/* Admin dashboard: number tiles across the top */
+.kpis { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); margin: var(--space-5) 0 var(--space-8); }
+.kpi {
+  display: block;
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  color: var(--text);
+  text-decoration: none;
+}
+.kpi:hover { border-color: var(--border-strong); color: var(--text); }
+.kpi .kpi-label { display: block; color: var(--text-muted); font-weight: 600; font-size: var(--text-sm); }
+.kpi strong { display: block; font-size: 2.25rem; line-height: 1.15; font-weight: 800; }
+.kpi.alert { background: var(--brand); border-color: var(--brand); color: var(--on-brand); }
+.kpi.alert .kpi-label { color: var(--on-brand); }
+.toolbar { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin: 0 0 var(--space-4); }
+.toolbar label { font-weight: 600; }
+.toolbar select { font: inherit; padding: 0.45rem 0.6rem; border: 1px solid var(--input-border); border-radius: var(--radius-sm); background: var(--input-bg); color: var(--text); }
+.toolbar .button { padding: 0.45rem 1rem; }
+.admin-main .card { border-radius: var(--radius-lg); }
+.admin-table { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); border-collapse: separate; border-spacing: 0; overflow: hidden; }
+.admin-table th { background: var(--surface-2); }
+.admin-table tr:last-child td { border-bottom: 0; }
+.admin-table tbody tr:hover { background: var(--surface-2); }
+/* Wide tables scroll sideways instead of widening the page. This comes after
+   the rule above so that its overflow wins on phones. */
+@media (max-width: 52rem) {
+  .admin-table { display: block; overflow-x: auto; }
+}
+
+/* Admin ticket: the conversation reads like a chat */
+.thread { display: grid; gap: var(--space-4); margin-bottom: var(--space-8); }
+.thread-message { display: flex; gap: var(--space-3); align-items: flex-start; }
+.thread-message .avatar {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  background: var(--border);
+  color: var(--text);
+  font-size: var(--text-xs);
+  font-weight: 800;
+}
+.thread-message .bubble {
+  max-width: 44rem;
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px var(--radius-lg) var(--radius-lg) var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+}
+.thread-message .bubble .hint { margin: 0 0 var(--space-1); font-size: var(--text-sm); }
+.thread-message.from-support { flex-direction: row-reverse; }
+.thread-message.from-support .avatar { background: var(--brand); color: var(--on-brand); }
+.thread-message.from-support .bubble { background: var(--brand-tint); border-color: var(--danger-border); border-radius: var(--radius-lg) 4px var(--radius-lg) var(--radius-lg); }
+.composer { background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); box-shadow: var(--shadow-md); padding: var(--space-5); }
+.composer h2 { margin-top: 0; }
+.composer .form { max-width: none; }
+.composer-actions { display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: flex-end; justify-content: space-between; }
+.composer-actions .field { margin: 0; }
+.ticket-side .card { padding: var(--space-4) var(--space-5); }
+.ticket-side .internal { border-top: 0; background: var(--warning-bg); border-color: var(--warning-border); }
+.ticket-side .internal h2, .ticket-side .internal .hint { color: var(--warning-text); }

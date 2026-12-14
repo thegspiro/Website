@@ -6,12 +6,13 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, Response
 
 from app.admin_auth import require_admin
+from app.admin_nav import admin_nav
 from app.config import Settings, get_settings
 from app.legal import PAGES, is_live, legal_html, legal_text, placeholders
 from app.routes.admin_customers import NO_STORE, Auth, _base_context
 from app.web import render
 
-router = APIRouter(prefix="/admin")
+router = APIRouter(prefix="/admin", dependencies=[Depends(admin_nav)])
 
 
 @router.get("/legal", response_class=HTMLResponse)

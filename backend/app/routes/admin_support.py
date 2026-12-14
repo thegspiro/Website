@@ -16,6 +16,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.admin_auth import audit, check_csrf, require_admin, utcnow
+from app.admin_nav import admin_nav
 from app.config import Settings, get_settings
 from app.db import get_session
 from app.forms import Text, errors_by_field
@@ -50,7 +51,7 @@ from app.support import (
 )
 from app.web import render
 
-router = APIRouter(prefix="/admin")
+router = APIRouter(prefix="/admin", dependencies=[Depends(admin_nav)])
 
 VERSION_RE = re.compile(r"^[0-9A-Za-z.\-+ ]{0,40}$")
 # ASCII digits only: str.isdigit() also accepts characters int() rejects.

@@ -14,6 +14,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.admin_auth import audit, check_csrf, require_admin, utcnow
+from app.admin_nav import admin_nav
 from app.config import Settings, get_settings
 from app.db import get_session
 from app.models import Department, Quote, QuoteItem
@@ -34,7 +35,7 @@ from app.routes.admin_customers import NO_STORE, Auth, _base_context, _form_dict
 from app.support import form_version
 from app.web import render
 
-router = APIRouter(prefix="/admin")
+router = APIRouter(prefix="/admin", dependencies=[Depends(admin_nav)])
 
 MAX_NOTE = 5000
 

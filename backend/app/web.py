@@ -63,6 +63,8 @@ def render(
         "turnstile_site_key": settings.turnstile_site_key,
         "source_repo": settings.source_repo,
         "legal_links": _legal_links(settings),
+        # Sidebar counts for admin pages, set by app.admin_nav.admin_nav.
+        "admin_nav": getattr(request.state, "admin_nav", None),
     }
     if context:
         ctx.update(context)
