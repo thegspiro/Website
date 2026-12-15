@@ -366,7 +366,7 @@ Integration tests need MySQL 8 and Redis. With Docker:
 
 ```sh
 docker run -d --name website-mysql -p 3307:3306 -e MYSQL_ROOT_PASSWORD=rootpw \
-  -e MYSQL_DATABASE=website_test -e MYSQL_USER=website -e MYSQL_PASSWORD=websitepw mysql:8.0
+  -e MYSQL_DATABASE=website_test -e MYSQL_USER=website -e MYSQL_PASSWORD=websitepw mysql:8.4
 docker run -d --name website-redis -p 6380:6379 redis:7-alpine
 export TEST_DATABASE_URL=mysql+aiomysql://website:websitepw@127.0.0.1:3307/website_test
 export TEST_REDIS_URL=redis://127.0.0.1:6380/0
