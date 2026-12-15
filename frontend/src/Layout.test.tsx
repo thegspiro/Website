@@ -7,6 +7,18 @@ afterEach(() => vi.unstubAllGlobals());
 
 const EMPTY = { tickets: [], page: 1, has_next: false };
 
+describe('portal footer', () => {
+  it('links back to the main site without naming a fixed domain', async () => {
+    mockApi((url) => {
+      if (url === '/api/portal/me') return { status: 200, body: ME };
+      if (url.startsWith('/api/portal/tickets')) return { status: 200, body: EMPTY };
+      return undefined;
+    });
+    renderApp('/tickets');
+    expect(await screen.findByRole('link', { name: 'Main site' })).toHaveAttribute('href', '/');
+  });
+});
+
 describe('sign out', () => {
   it('retries with the current CSRF token when another tab replaced the session', async () => {
     const user = userEvent.setup();

@@ -313,6 +313,8 @@ async def test_the_admin_ticket_page_shows_the_resolve_date(client) -> None:  # 
         f"Resolves automatically {state.resolves_on:%Y-%m-%d} if they do not reply"
         " · reminder not emailed" in page
     )
+    # A sentence-long badge, so it may wrap on a phone.
+    assert '<span class="badge badge-long due">Resolves automatically' in page
 
     await _run(now=utcnow() + timedelta(days=8))
     page = (await client.get(f"/admin/tickets/{ticket_id}")).text
