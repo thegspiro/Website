@@ -40,3 +40,12 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      # MySQL stays on its long-term-support line (8.4). A major jump such as
+      # 8.0 -> 26.10 cannot start on the old data folder and cannot be
+      # undone, so moving to the next LTS is done by hand, with CI and the
+      # backup harness on the same version. Redis majors likewise.
+      - dependency-name: mysql
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      - dependency-name: redis
+        update-types: [version-update:semver-major]

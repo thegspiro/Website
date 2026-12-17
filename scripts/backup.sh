@@ -1,6 +1,6 @@
 #!/bin/sh
 # Database and attachments backups. Runs inside the `backup` service of
-# docker-compose.yml (the mysql:8.0 image), which mounts:
+# docker-compose.yml (the mysql:8.4 image), which mounts:
 #   /backups      where backups go (BACKUP_DIR)
 #   /attachments  the ticket attachments volume, read-only
 # and connects to MySQL as the site's own database user.
@@ -26,7 +26,7 @@
 # BACKUP_KEEP_DAYS (default 14) are removed after a good backup.
 #
 # Backups and restores take the lock /backups/.lock, so they never overlap
-# (it needs GNU mv -T, which the mysql:8.0 image has).
+# (it needs GNU mv -T, which the mysql:8.4 image has).
 # It names the container that took it, so a lock left by a stopped container
 # can be told from a live one; a lock older than six hours is treated as left
 # by a crash. Clearing such a lock happens inside /backups/.lock.recover, one
