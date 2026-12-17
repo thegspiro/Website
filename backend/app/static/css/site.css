@@ -364,6 +364,8 @@ dl.details dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
   background: #e2e8f0;
   color: #0f172a;
 }
+/* A sentence-long badge wraps on narrow screens instead of widening the page. */
+.badge-long { white-space: normal; border-radius: 0.75rem; max-width: 100%; }
 /* Badges carry their own light colours in both themes so contrast stays AAA. */
 .prio-P1.badge { background: #fee2e2; color: #7f1d1d; border-color: #fca5a5; }
 .prio-P2.badge { background: #ffedd5; color: #7c2d12; border-color: #fdba74; }

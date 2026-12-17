@@ -102,7 +102,7 @@ export function Layout() {
       </main>
       <footer className="border-t border-slate-200 py-6 text-sm text-slate-600 dark:border-slate-800 dark:text-slate-300">
         <div className="mx-auto max-w-5xl px-4">
-          <a href="/">thelogbook.us</a> · <a href="/help/">Help</a> · <a href="/contact">Contact</a>
+          <a href="/">Main site</a> · <a href="/help/">Help</a> · <a href="/contact">Contact</a>
         </div>
       </footer>
     </div>
