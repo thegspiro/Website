@@ -112,6 +112,16 @@ jobs:
       - uses: actions/checkout@v7
       - name: Build the image
         run: docker build -f backend/Dockerfile -t logbook-website:ci .
+      - name: Worker and API import with the image's own packages
+        run: |
+          docker run --rm \
+            -e DATABASE_URL=mysql+aiomysql://ci:ci@mysql:3306/ci \
+            -e DATABASE_URL_SYNC=mysql+pymysql://ci:ci@mysql:3306/ci \
+            -e REDIS_URL=redis://redis:6379/0 \
+            -e SECRET_KEY="$(head -c 32 /dev/urandom | base64)" \
+            -e ENCRYPTION_KEY="$(head -c 32 /dev/urandom | base64)" \
+            logbook-website:ci \
+            python -c "import kombu.transport.redis, app.worker, app.main, app.cli"
       - name: Compose file is valid
         run: |
           cp .env.example .env
