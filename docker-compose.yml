@@ -128,6 +128,8 @@ services:
   api:
     <<: *hardening
     image: logbook-website:${WEBSITE_IMAGE_TAG:-local}
+    # Built by the migrate service; never look for it on Docker Hub.
+    pull_policy: never
     container_name: logbook-website-api
     environment:
       <<: *app-env
@@ -155,6 +157,8 @@ services:
   worker:
     <<: *hardening
     image: logbook-website:${WEBSITE_IMAGE_TAG:-local}
+    # Built by the migrate service; never look for it on Docker Hub.
+    pull_policy: never
     container_name: logbook-website-worker
     command:
       - celery
