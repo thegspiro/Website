@@ -12,7 +12,7 @@ RUN npm ci --no-audit --no-fund
 COPY frontend/ ./
 RUN npm run build
 
-FROM python:3.13-slim
+FROM python:3.15-slim
 
 # git: the worker clones The Logbook's repository to build /help.
 RUN apt-get update \
