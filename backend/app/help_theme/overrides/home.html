@@ -14,10 +14,13 @@
         department and running your own server.
       </p>
       {% if "material/search" in config.plugins %}
-        <label class="lb-help-hero__search" for="__search">
+        {#- A button, so it can be reached with Tab; it opens the theme's
+            search the way the help bar's search button does. -#}
+        <button type="button" class="lb-help-hero__search" data-lb-search>
           {% include ".icons/material/magnify.svg" %}
           <span>Search the guides</span>
-        </label>
+        </button>
+        <script>document.querySelector("[data-lb-search]").addEventListener("click",function(){var t=document.getElementById("__search"),q=document.querySelector(".md-search__input");if(t&&!t.checked){t.checked=true;t.dispatchEvent(new Event("change"))}if(q){q.focus()}})</script>
       {% endif %}
     </div>
   </section>
