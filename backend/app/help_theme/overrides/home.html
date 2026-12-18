@@ -1,0 +1,30 @@
+{#- The help home page (index.md opts in with "template: home.html"). Laid
+    over The Logbook's own home.html by the website: the product pitch lives
+    on the website's home page, so here a short heading and a search box lead
+    into the page's own "Start here" cards. -#}
+{% extends "main.html" %}
+
+{% block tabs %}
+  {{ super() }}
+  <section class="lb-help-hero">
+    <div class="md-grid lb-help-hero__inner">
+      <h1 class="lb-help-hero__title">How can we help?</h1>
+      <p class="lb-help-hero__lead">
+        Step-by-step guides for using The Logbook, setting it up for your
+        department and running your own server.
+      </p>
+      {% if "material/search" in config.plugins %}
+        <label class="lb-help-hero__search" for="__search">
+          {% include ".icons/material/magnify.svg" %}
+          <span>Search the guides</span>
+        </label>
+      {% endif %}
+    </div>
+  </section>
+{% endblock %}
+
+{#- The heading above carries the page's h1, so the theme's fallback title
+    is skipped. -#}
+{% block content %}
+  {{ page.content }}
+{% endblock %}

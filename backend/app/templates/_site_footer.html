@@ -1,0 +1,38 @@
+{#- The site footer. base.html includes it on every page, and the /help
+    build carries a copy rendered by app.help_theme. Needs nav_product,
+    source_repo and legal_links in the context. -#}
+  <footer class="site-footer">
+    <div class="wrap footer-grid">
+      <div class="footer-about">
+        <p class="brand"><img src="/static/img/logo-128.png" alt="" width="28" height="28"> <span>The Logbook</span></p>
+        <p>Free, open-source records for fire and EMS departments, under the MIT License.</p>
+      </div>
+      <nav aria-label="Product">
+        <h2>Product</h2>
+        <ul>
+          {% for href, label in nav_product %}<li><a href="{{ href }}">{{ label }}</a></li>{% endfor %}
+          <li><a href="/changelog">What's new</a></li>
+        </ul>
+      </nav>
+      <nav aria-label="Get started">
+        <h2>Get started</h2>
+        <ul>
+          <li><a href="/install">Install</a></li>
+          <li><a href="/help/">Help</a></li>
+          <li><a href="/faq">FAQ</a></li>
+          <li><a href="/pricing">Support &amp; pricing</a></li>
+          <li><a href="/support-policy">How support works</a></li>
+        </ul>
+      </nav>
+      <nav aria-label="More">
+        <h2>More</h2>
+        <ul>
+          <li><a href="/contact">Contact</a></li>
+          <li><a href="/portal/">Customer sign-in</a></li>
+          <li><a href="https://github.com/{{ source_repo }}">Source code on GitHub</a></li>
+          <li><a href="/accessibility">Accessibility</a></li>
+          {% for href, title in legal_links %}<li><a href="{{ href }}">{{ title }}</a></li>{% endfor %}
+        </ul>
+      </nav>
+    </div>
+  </footer>

@@ -1,6 +1,7 @@
 /* The Logbook's look. Colours, type, spacing, corners and shadows live in
    tokens.css; this file only uses them. Change a value there, not here. */
 @import url("tokens.css");
+@import url("chrome.css");
 
 *, *::before, *::after { box-sizing: border-box; }
 
@@ -33,136 +34,6 @@ h1, h2, h3 { text-wrap: balance; }
 .skip-link:focus { left: 0.5rem; }
 /* Jumps to #main and other anchors stop below the sticky header. */
 html { scroll-padding-top: 5rem; }
-
-.wrap { max-width: var(--max); margin: 0 auto; padding: 0 1.25rem; }
-
-/* Header: sticky, with a one-row menu on wide screens and a "Menu" panel
-   on phones. Both menus are <details> elements, so no script is needed. */
-.site-header {
-  position: sticky;
-  top: 0;
-  z-index: 20;
-  background: var(--surface);
-  border-bottom: 1px solid var(--border);
-}
-.site-header .wrap {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-  padding-top: var(--space-3);
-  padding-bottom: var(--space-3);
-}
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  color: var(--text);
-  text-decoration: none;
-  font-weight: 800;
-  font-size: var(--text-lg);
-}
-.brand img { width: 40px; height: 40px; }
-.site-nav > ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  gap: var(--space-1) var(--space-6);
-  align-items: center;
-}
-.site-nav a, .nav-group summary { color: var(--text-2); text-decoration: none; font-weight: 600; }
-.site-nav a:hover, .site-nav a[aria-current="page"],
-.nav-group summary:hover, .nav-group summary.is-current { color: var(--link); text-decoration: underline; text-underline-offset: 0.3em; }
-.nav-group { position: relative; }
-.nav-group summary { cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: var(--space-1); padding: var(--space-2) 0; }
-.nav-group summary::-webkit-details-marker { display: none; }
-.nav-group summary .icon { width: 1em; height: 1em; vertical-align: 0; transition: transform 0.15s; }
-.nav-group[open] summary .icon { transform: rotate(180deg); }
-.nav-panel {
-  position: absolute;
-  top: calc(100% + var(--space-2));
-  left: calc(-1 * var(--space-4));
-  min-width: 15rem;
-  list-style: none;
-  margin: 0;
-  padding: var(--space-2);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-md);
-}
-.nav-panel a { display: block; padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); }
-.nav-panel a:hover { background: var(--surface-2); }
-.site-nav .button { color: var(--on-brand); padding: 0.5rem 1.1rem; }
-.site-nav .button:hover { color: var(--on-brand); text-decoration: none; }
-
-.nav-phone { display: none; }
-.nav-phone > summary {
-  list-style: none;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius);
-  color: var(--text);
-}
-.nav-phone > summary::-webkit-details-marker { display: none; }
-.nav-phone > summary .icon { width: 1.4rem; height: 1.4rem; vertical-align: 0; }
-.nav-phone .icon-close, .nav-phone[open] .icon-open { display: none; }
-.nav-phone[open] .icon-close { display: inline; }
-/* The open panel sits in the page flow and pushes the content down, so it
-   never covers a link that keyboard focus moves on to, and every item can be
-   scrolled to whatever the browser's toolbars do. */
-.nav-phone-panel { padding: var(--space-2) 0 var(--space-3); }
-.nav-phone-panel ul { list-style: none; margin: 0; padding: 0; }
-.nav-phone-panel li a {
-  display: block;
-  padding: var(--space-3) 0;
-  border-bottom: 1px solid var(--border);
-  color: var(--text);
-  text-decoration: none;
-  font-weight: 600;
-  font-size: var(--text-lg);
-}
-.nav-phone-panel li a[aria-current="page"] { color: var(--link); }
-.nav-heading { margin: var(--space-4) 0 0; font-size: var(--text-xs); font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); }
-.nav-phone-panel p { margin: var(--space-3) 0 0; }
-@media (max-width: 60rem) {
-  /* On phones the header scrolls away with the page instead of sticking. */
-  .site-header { position: static; }
-  html { scroll-padding-top: 0; }
-  .site-header .wrap { flex-wrap: wrap; position: relative; }
-  .nav-wide { display: none; }
-  /* The menu takes a full row under the logo; its button sits in the logo's
-     row, so the open panel opens below both. */
-  .nav-phone { display: block; flex-basis: 100%; }
-  .nav-phone > summary { position: absolute; top: var(--space-3); right: 1.25rem; }
-}
-
-/* Buttons */
-.button {
-  display: inline-block;
-  padding: 0.7rem 1.35rem;
-  border-radius: var(--radius-pill);
-  font-weight: 700;
-  text-decoration: none;
-  border: 2px solid var(--brand);
-  background: var(--brand);
-  color: var(--on-brand);
-  cursor: pointer;
-  font-size: var(--text-base);
-  font-family: inherit;
-  text-align: center;
-}
-.button:hover { background: var(--brand-dark); border-color: var(--brand-dark); color: var(--on-brand); }
-.button.secondary { background: var(--surface); color: var(--link); border-color: currentColor; }
-.button.secondary:hover { background: var(--surface-2); color: var(--link); }
-.button.block { display: block; width: 100%; }
-.button.large { padding: 0.85rem 1.6rem; font-size: var(--text-lg); }
 
 /* Hero */
 .hero {
@@ -317,23 +188,6 @@ main { display: block; }
 /* The honeypot: hidden from people and screen readers, visible to naive bots. */
 .hp { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
 
-/* Footer */
-.site-footer {
-  border-top: 1px solid var(--border);
-  background: var(--surface);
-  padding: var(--space-12) 0;
-  color: var(--text-muted);
-  font-size: 0.95rem;
-}
-.footer-grid { display: grid; gap: var(--space-8); grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); }
-.footer-about { grid-column: span 2; max-width: 22rem; }
-.footer-about .brand { font-size: var(--text-base); margin: 0 0 var(--space-2); }
-.footer-about .brand img { width: 28px; height: 28px; }
-.footer-about p { margin: 0; }
-.site-footer h2 { margin: 0 0 var(--space-3); font-size: var(--text-base); color: var(--text); }
-.site-footer ul { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--space-2); }
-@media (max-width: 40rem) { .footer-about { grid-column: auto; } }
-
 /* Admin */
 .admin-table { width: 100%; border-collapse: collapse; margin: 1rem 0 2rem; }
 .admin-table th, .admin-table td { border-bottom: 1px solid var(--border); padding: 0.55rem 0.5rem; text-align: left; vertical-align: top; }
@@ -433,7 +287,6 @@ dl.details dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .badge.quote-accepted { background: #dcfce7; color: #14532d; border-color: #86efac; }
 .badge.quote-declined, .badge.quote-withdrawn { background: #e2e8f0; color: #1e293b; border-color: #cbd5e1; }
 /* Pictures: icons, screenshots and the module tour */
-.icon { width: 1.25em; height: 1.25em; vertical-align: -0.25em; flex: none; }
 .screen { display: block; width: 100%; height: auto; }
 .frame {
   border: 1px solid var(--border);

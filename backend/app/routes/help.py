@@ -7,6 +7,7 @@ from fastapi.responses import FileResponse, RedirectResponse, Response
 
 from app.config import Settings, get_settings
 from app.help_site import cache_control_for, current_release, resolve_file
+from app.help_theme import HIDDEN_PAGES
 from app.web import render
 
 router = APIRouter()
@@ -35,6 +36,12 @@ async def help_root() -> Response:
 async def help_page(
     path: str, request: Request, settings: Settings = Depends(get_settings)
 ) -> Response:
+    # Pages the website has its own copy of: their tabs are hidden in /help,
+    # and links to them (from guides, search and old bookmarks) go to the
+    # website's page.
+    hidden = HIDDEN_PAGES.get(path.removesuffix("index.html").strip("/"))
+    if hidden is not None:
+        return RedirectResponse(hidden, status_code=301)
     release = current_release(settings)
     if release is None:
         return render(

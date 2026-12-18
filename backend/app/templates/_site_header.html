@@ -1,0 +1,46 @@
+{#- The site header: logo, the main menu and the phone menu. base.html
+    includes it on every page, and the /help build carries a copy rendered
+    by app.help_theme, so the docs share it. Needs nav_product, nav_main and
+    path in the context. -#}
+  {%- macro current(href) -%}{% if path == href or (href != '/' and path.startswith(href)) %} aria-current="page"{% endif %}{%- endmacro %}
+  {%- set in_product = namespace(on=False) %}{% for href, label in nav_product %}{% if path == href or path.startswith(href) %}{% set in_product.on = True %}{% endif %}{% endfor %}
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="/">
+        <img src="/static/img/logo-128.png" alt="" width="40" height="40">
+        <span>The Logbook</span>
+      </a>
+      {# Wide screens: one row of links, with the product pages under a
+         "Product" menu. Phones: everything in one "Menu" panel. Both open
+         with <details>, so the menus work without any script. #}
+      <nav class="site-nav nav-wide" aria-label="Main">
+        <ul>
+          <li>
+            <details class="nav-group">
+              <summary{% if in_product.on %} class="is-current"{% endif %}>Product <svg class="icon" aria-hidden="true" focusable="false"><use href="/static/img/icons.svg#chevron-down"></use></svg></summary>
+              <ul class="nav-panel">
+                {% for href, label in nav_product %}<li><a href="{{ href }}"{{ current(href) }}>{{ label }}</a></li>{% endfor %}
+              </ul>
+            </details>
+          </li>
+          {% for href, label in nav_main %}<li><a href="{{ href }}"{{ current(href) }}>{{ label }}</a></li>{% endfor %}
+          <li><a class="button" href="/quote">Request a quote</a></li>
+        </ul>
+      </nav>
+      <details class="nav-phone">
+        <summary aria-label="Menu"><svg class="icon icon-open" aria-hidden="true" focusable="false"><use href="/static/img/icons.svg#menu"></use></svg><svg class="icon icon-close" aria-hidden="true" focusable="false"><use href="/static/img/icons.svg#x"></use></svg></summary>
+        <nav class="nav-phone-panel" aria-label="Main">
+          <p class="nav-heading">Product</p>
+          <ul>
+            {% for href, label in nav_product %}<li><a href="{{ href }}"{{ current(href) }}>{{ label }}</a></li>{% endfor %}
+          </ul>
+          <p class="nav-heading">Get started</p>
+          <ul>
+            {% for href, label in nav_main %}<li><a href="{{ href }}"{{ current(href) }}>{{ label }}</a></li>{% endfor %}
+          </ul>
+          <p><a class="button block" href="/quote">Request a quote</a></p>
+          <p><a class="button secondary block" href="/portal/">Customer sign-in</a></p>
+        </nav>
+      </details>
+    </div>
+  </header>

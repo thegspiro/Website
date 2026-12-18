@@ -1,0 +1,29 @@
+{#- Laid over The Logbook's docs-site by the website before each /help build
+    (thegspiro/Website, backend/app/help_theme). It gives every help page the
+    website's own header and footer, so /help reads as part of the site:
+    the site header, then the help bar (partials/header.html: the sections
+    button on phones, "Help" and search), then the help sections as tabs.
+    lb-site-header.html and lb-site-footer.html are rendered by the website
+    from its own templates at build time. -#}
+{% extends "base.html" %}
+
+{#- After the docs-site's own stylesheets, so the site's look wins. -#}
+{% block extrahead %}
+  {{ super() }}
+  <link rel="stylesheet" href="/static/css/help.css">
+{% endblock %}
+
+{% block header %}
+  {#- The rest of the site follows the device's light or dark setting and has
+      no switch, so the help pages do the same. Material's own switch is
+      turned off in mkdocs.yml; this picks its dark scheme when the device
+      asks for dark, before the page is drawn, and follows later changes. -#}
+  <script>(function(){var m=window.matchMedia("(prefers-color-scheme: dark)");function s(){document.body.setAttribute("data-md-color-scheme",m.matches?"slate":"default")}s();if(m.addEventListener){m.addEventListener("change",s)}})()</script>
+  {% include "partials/lb-site-header.html" %}
+  {{ super() }}
+{% endblock %}
+
+{% block footer %}
+  {{ super() }}
+  {% include "partials/lb-site-footer.html" %}
+{% endblock %}

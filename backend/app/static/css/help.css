@@ -1,0 +1,135 @@
+/* The /help pages' share of the site's look. The help build links this file
+   after its own stylesheets (backend/app/help_theme/overrides/main.html), so
+   the docs carry the same header, footer, colours and type as the rest of
+   the site. Values come from tokens.css. */
+@import url("tokens.css");
+@import url("chrome.css");
+
+/* The help build's theme sizes everything from a 20 px root (125%), and from
+   22 px and 24 px on very wide screens; the site's header and footer are
+   sized from 16 px. zoom draws them at the size they have on every other
+   page, and their width matches the help pages' own 61rem column. */
+.site-header,
+.site-footer {
+  zoom: 0.8;
+  font-family: var(--font);
+  font-size: var(--text-base);
+  line-height: var(--leading);
+  color: var(--text);
+  -webkit-font-smoothing: auto;
+}
+.site-header .wrap,
+.site-footer .wrap { max-width: 76.25rem; }
+@media screen and (min-width: 100em) {
+  .site-header,
+  .site-footer { zoom: 0.72727; }
+  .site-header .wrap,
+  .site-footer .wrap { max-width: 83.875rem; }
+}
+@media screen and (min-width: 125em) {
+  .site-header,
+  .site-footer { zoom: 0.66667; }
+  .site-header .wrap,
+  .site-footer .wrap { max-width: 91.5rem; }
+}
+
+/* The help bar below sticks to the top instead of the site header, so search
+   stays in reach while reading a long guide. z-index 0 keeps the header under
+   the sections drawer that slides in on phones. */
+.site-header { position: relative; z-index: 0; }
+.site-footer { color: var(--text-muted); }
+.site-footer h2 { font-weight: 700; line-height: var(--leading-tight); }
+.site-footer a { color: var(--link); text-decoration: underline; text-underline-offset: 0.15em; }
+.site-footer a:hover { text-decoration-thickness: 2px; }
+.site-header :focus-visible,
+.site-footer :focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
+
+/* The page itself sits on the site's background, not the application's
+   gradient. */
+body {
+  background: var(--bg);
+  font-family: var(--font);
+}
+[data-md-color-scheme] { --md-text-font-family: var(--font); --md-code-font-family: var(--font-mono); }
+
+/* The help bar: "Help", the page title on scroll, and search. */
+.lb-help-bar {
+  background: var(--surface);
+  color: var(--text);
+  border-bottom: 1px solid var(--border);
+}
+.lb-help-bar .md-header__title { margin-left: 0.6rem; }
+.lb-help-bar__home {
+  color: var(--text);
+  font-weight: 800;
+}
+.lb-help-bar__home:hover { color: var(--link); text-decoration: underline; text-underline-offset: 0.3em; }
+.md-tabs { background: var(--surface); color: var(--text); border-bottom: 1px solid var(--border); }
+.md-tabs__link { color: var(--text-2); font-weight: 600; }
+.md-tabs__link:is(:hover, :focus) { color: var(--link); }
+.md-tabs__item--active .md-tabs__link { color: var(--link); box-shadow: inset 0 -3px 0 var(--link); }
+
+/* Help home: a short heading and a search box on the site's hero tint. */
+.lb-help-hero {
+  background: linear-gradient(180deg, var(--bg-via) 0%, var(--bg) 100%);
+  color: var(--text);
+  text-align: center;
+}
+.lb-help-hero__inner {
+  padding: 2.4rem 0.8rem 1.6rem;
+}
+.lb-help-hero__title {
+  margin: 0 0 0.6rem;
+  font-size: 2.2rem;
+  font-weight: 800;
+  line-height: var(--leading-tight);
+  letter-spacing: var(--tracking-tight);
+  color: var(--text);
+}
+.lb-help-hero__lead {
+  max-width: 32rem;
+  margin: 0 auto 1.2rem;
+  font-size: 0.9rem;
+  line-height: var(--leading);
+  color: var(--text-2);
+}
+.lb-help-hero__search {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: 28rem;
+  margin: 0 auto;
+  padding: 0.6rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--input-border);
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-sm);
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  cursor: text;
+  text-align: left;
+}
+.lb-help-hero__search:hover { border-color: var(--link); }
+.lb-help-hero__search svg { width: 1.2rem; height: 1.2rem; fill: currentcolor; flex: none; }
+@media screen and (max-width: 44.9375em) {
+  .lb-help-hero__title { font-size: 1.6rem; }
+}
+
+/* Previous and next links stay; the theme's own bottom bar gives way to the
+   site footer. */
+.md-footer { background: var(--surface); color: var(--text); border-top: 1px solid var(--border); }
+.md-footer__link { color: var(--text); }
+.md-footer__link:is(:hover, :focus) { color: var(--link); }
+.md-footer__direction { color: var(--text-muted); opacity: 1; }
+.md-footer-meta { display: none; }
+
+/* The current page in the sections drawer on phones: white on the red fill,
+   lined up with the other items (the docs' own style left red text on red). */
+@media screen and (max-width: 76.1875em) {
+  .md-sidebar--primary .md-nav__link.md-nav__link--active {
+    color: var(--on-brand);
+    margin-left: 0;
+    padding: 0.6rem 0.8rem;
+    border-radius: 0;
+  }
+}
