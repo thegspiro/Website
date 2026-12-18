@@ -38,9 +38,9 @@
    the sections drawer that slides in on phones. */
 .site-header { position: relative; z-index: 0; }
 /* While the Product menu is open it drops over the help bar, so the header
-   comes above it then (the help bar is at 4; the drawer and its backdrop,
-   which only open with the menu closed, stay at 5). */
-.site-header:has(.nav-group[open]) { z-index: 5; }
+   comes above it then (the help bar is at 4, the drawer and its backdrop
+   at 5). Once search or the drawer opens, the header drops back under them. */
+#__drawer:not(:checked) ~ #__search:not(:checked) ~ .site-header:has(.nav-group[open]) { z-index: 5; }
 .site-footer { color: var(--text-muted); }
 .site-footer h2 { font-weight: 700; line-height: var(--leading-tight); }
 .site-footer a { color: var(--link); text-decoration: underline; text-underline-offset: 0.15em; }
