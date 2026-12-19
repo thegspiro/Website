@@ -29,6 +29,18 @@ A background worker checks The Logbook's repository every
   `SITE_URL=<PUBLIC_BASE_URL>/help/`, and switches `/help` to the new build
   only after it succeeds. The Content-Security-Policy the build produces is
   served with its pages.
+- **Help look**: before running `build.sh`, the worker lays the website's own
+  look over the clone's `docs-site/` (never the source repository), from
+  `backend/app/help_theme/`. Every help page gets the site's header and
+  footer (rendered from the same templates as every other page), a help bar
+  with search, the help sections as tabs, and `static/css/help.css`. The help
+  home page is a short "How can we help?" with a search box; the site is
+  called "The Logbook Help"; there is no light/dark switch, the pages follow
+  the device like the rest of the site. The help tabs for Features, Why The
+  Logbook and FAQ are dropped, and `/help/features/`, `/help/why/` and
+  `/help/faq/` redirect to `/features`, `/` and `/faq`. A change to the
+  overlay rebuilds `/help` at the next check even if the source has not
+  changed.
 
 Links in synced content point at the `/help` page for a guide when the help
 build publishes it, and at GitHub otherwise.

@@ -200,6 +200,32 @@ async def test_old_docs_addresses_redirect_to_help(client, help_dir: Path) -> No
     assert (await client.get("/docs/nothing/")).status_code == 404
 
 
+async def test_help_pages_the_site_has_its_own_copy_of_redirect(  # noqa: ANN001
+    client, help_dir: Path
+) -> None:
+    make_release(
+        help_dir,
+        SHA_A,
+        {
+            "index.html": "x",
+            "faq/index.html": "f",
+            "features/index.html": "f",
+            "why/index.html": "w",
+        },
+    )
+    for path, target in (
+        ("/help/faq/", "/faq"),
+        ("/help/faq", "/faq"),
+        ("/help/features/index.html", "/features"),
+        ("/help/why/", "/"),
+    ):
+        response = await client.get(path)
+        assert response.status_code == 301, path
+        assert response.headers["location"] == target, path
+    # Other pages are served as before.
+    assert (await client.get("/help/")).status_code == 200
+
+
 async def test_static_assets(client) -> None:  # noqa: ANN001
     response = await client.get("/static/css/site.css")
     assert response.status_code == 200
