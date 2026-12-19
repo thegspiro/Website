@@ -16,6 +16,7 @@ from app.help_site import (
     help_page_exists,
     resolve_file,
 )
+from app.help_theme import fingerprint, overlay_files
 from tests.helpers import HELP_CSP, SHA_A, SHA_B, clear_help, make_release
 
 
@@ -116,6 +117,7 @@ def source_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     (repo / "docs-site").mkdir(parents=True)
     (repo / "docs-site" / "build.sh").write_text(BUILD_SH)
     (repo / "docs-site" / "requirements.txt").write_text("# nothing to install\n")
+    (repo / "docs-site" / "mkdocs.yml").write_text("site_name: Docs\n")
     _git(repo, "init", "-q", "-b", "main")
     _git(repo, "add", ".")
     _git(repo, "commit", "-q", "-m", "init")
@@ -142,6 +144,43 @@ def test_build_switches_current_and_skips_when_unchanged(
     # that was live is left whole until pruning, never rewritten in place.
     assert rebuilt is not None and rebuilt.name != first.name
     assert (first.site / "index.html").is_file()
+
+
+def test_build_lays_the_site_overlay_over_the_docs(help_root: Path, source_repo: Path) -> None:
+    # The fake build.sh records what the overlay left in docs-site.
+    (source_repo / "docs-site" / "build.sh").write_text(
+        BUILD_SH
+        + 'cp "$here/mkdocs.yml" "$here/build/site/config.txt"\n'
+        + 'cp "$here/overrides/partials/lb-site-header.html" "$here/build/site/header.txt"\n'
+    )
+    _git(source_repo, "commit", "-q", "-am", "record overlay")
+    settings = get_settings()
+    assert build_help(settings) is not None
+    release = current_release(settings)
+    assert release is not None
+    assert "INHERIT: mkdocs.base.yml" in (release.site / "config.txt").read_text()
+    assert 'class="site-header"' in (release.site / "header.txt").read_text()
+    assert release.overlay == fingerprint(overlay_files(settings))
+
+
+def test_a_changed_overlay_rebuilds_the_same_commit(
+    help_root: Path, source_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings = get_settings()
+    sha = build_help(settings)
+    assert build_help(settings) is None
+    files = overlay_files(settings)
+    files["overrides/main.html"] += "<!-- changed -->"
+    monkeypatch.setattr(help_site, "overlay_files", lambda settings: files)
+    assert build_help(settings) == sha
+    release = current_release(settings)
+    assert release is not None and release.overlay == fingerprint(files)
+
+
+def test_release_from_before_the_overlay_reads_as_empty(help_root: Path) -> None:
+    make_release(help_root, SHA_A, {"index.html": "x"})
+    release = current_release(get_settings())
+    assert release is not None and release.overlay == ""
 
 
 def test_failed_build_keeps_previous_release(help_root: Path, source_repo: Path) -> None:

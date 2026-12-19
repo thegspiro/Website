@@ -1,0 +1,39 @@
+{#- The help bar, in place of Material's header: the website's header sits
+    above it, so the logo, site name and colour switch are left out. It keeps
+    Material's parts that the help pages need: the sections button on phones,
+    the page title that appears on scroll, and search. -#}
+<header class="md-header lb-help-bar" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Help">
+    {#- A list icon, not a second "menu" icon: on phones the site header's
+        own menu button sits just above this one. -#}
+    <label class="md-header__button md-icon" for="__drawer" aria-label="Help sections" title="Help sections">
+      {% include ".icons/material/format-list-bulleted.svg" %}
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <a class="lb-help-bar__home md-ellipsis" href="{{ nav.homepage.url | url }}">Help</a>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            {% if page.meta and page.meta.title %}
+              {{ page.meta.title }}
+            {% else %}
+              {{ page.title }}
+            {% endif %}
+          </span>
+        </div>
+      </div>
+    </div>
+    {% if "material/search" in config.plugins %}
+      {% set search = config.plugins["material/search"] | attr("config") %}
+      {% if search.enabled %}
+        <label class="md-header__button md-icon" for="__search" aria-label="Search">
+          {% set icon = config.theme.icon.search or "material/magnify" %}
+          {% include ".icons/" ~ icon ~ ".svg" %}
+        </label>
+        {% include "partials/search.html" %}
+      {% endif %}
+    {% endif %}
+  </nav>
+</header>

@@ -10,6 +10,7 @@ half-written site, and a failed build leaves the last good one in place.
 Layout under HELP_DIR:
     releases/<sha>-<build id>/site/   the built pages
     releases/<sha>-<build id>/csp     the Content-Security-Policy for them
+    releases/<sha>-<build id>/overlay the website overlay it was built with
     current -> releases/<sha>-<build id>
 
 Every build gets a new directory, even a forced rebuild of the commit already
@@ -36,6 +37,7 @@ from pathlib import Path
 from loguru import logger
 
 from app.config import Settings
+from app.help_theme import OverlayError, apply_overlay, fingerprint, overlay_files
 
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 RELEASE_RE = re.compile(r"^([0-9a-f]{40})-([0-9a-f]{16})$")
@@ -57,6 +59,9 @@ class HelpRelease:
     name: str
     site: Path
     csp: str
+    # The fingerprint of the website overlay (app.help_theme) the release was
+    # built with; empty for a release built before the overlay existed.
+    overlay: str = ""
 
 
 def _root(settings: Settings) -> Path:
@@ -74,11 +79,13 @@ def current_release(settings: Settings) -> HelpRelease | None:
     csp_file = target / "csp"
     if not match or not site.is_dir() or not csp_file.is_file():
         return None
+    overlay_file = target / "overlay"
     return HelpRelease(
         sha=match.group(1),
         name=target.name,
         site=site,
         csp=csp_file.read_text("utf-8").strip(),
+        overlay=overlay_file.read_text("utf-8").strip() if overlay_file.is_file() else "",
     )
 
 
@@ -250,9 +257,11 @@ def _build_locked(settings: Settings, *, force: bool) -> str | None:
     (root / "work").mkdir(parents=True, exist_ok=True)
     env = _base_env(root / "work")
 
+    overlay = overlay_files(settings)
+    overlay_id = fingerprint(overlay)
     sha = remote_head(settings, env)
     current = current_release(settings)
-    if current and current.sha == sha and not force:
+    if current and current.sha == sha and current.overlay == overlay_id and not force:
         logger.info("help build: already at {}", sha[:12])
         return None
 
@@ -279,6 +288,10 @@ def _build_locked(settings: Settings, *, force: bool) -> str | None:
         if not requirements.is_file() or not build_script.is_file():
             raise HelpBuildError("source repository has no docs-site build")
         venv = _ensure_venv(root, requirements, env, timeout)
+        try:
+            apply_overlay(repo / "docs-site", overlay)
+        except (OverlayError, OSError) as exc:
+            raise HelpBuildError(f"could not apply the site overlay: {exc}") from exc
 
         build_env = dict(env)
         build_env["PATH"] = f"{venv / 'bin'}:{env['PATH']}"
@@ -300,9 +313,10 @@ def _build_locked(settings: Settings, *, force: bool) -> str | None:
         staging.mkdir(parents=True)
         shutil.move(str(built_site), str(staging / "site"))
         (staging / "csp").write_text(match.group(1), "utf-8")
+        (staging / "overlay").write_text(overlay_id, "utf-8")
         os.replace(staging, release)
 
     _switch_current(root, name)
     _prune(root, settings.help_keep_releases, name)
-    logger.info("help build: now serving {}", sha[:12])
+    logger.info("help build: now serving {} (site overlay {})", sha[:12], overlay_id)
     return sha

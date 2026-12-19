@@ -1,0 +1,149 @@
+"""The website's look for /help, laid over The Logbook's docs-site build.
+
+/help is built by The Logbook's own docs-site/build.sh from a fresh clone (see
+app.help_site). Before that script runs, apply_overlay() changes the clone's
+docs-site, never the source repository, so that the help pages carry the
+website's header and footer and read as part of the site:
+
+- overrides/ (Material templates) is copied over docs-site/overrides/: the
+  website's header and footer around every page, a help bar with search in
+  place of Material's header, and a plain help home page.
+- The website's own _site_header.html and _site_footer.html are rendered here
+  and written beside them, so the menus always match the rest of the site.
+- docs-site/mkdocs.yml becomes mkdocs.base.yml, and a small mkdocs.yml that
+  inherits it renames the site and turns off the light/dark switch.
+- The tabs for pages the website has its own copy of (Features, Why The
+  Logbook, FAQ) are dropped; their /help addresses redirect to the website's
+  pages (HIDDEN_PAGES, used by app.routes.help).
+
+fingerprint() names this overlay, so a change to it rebuilds /help even when
+the source repository has not changed.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import re
+import shutil
+from pathlib import Path
+
+from app.config import Settings
+
+OVERRIDES_DIR = Path(__file__).resolve().parent / "overrides"
+SITE_NAME = "The Logbook Help"
+BASE_CONFIG = "mkdocs.base.yml"
+
+# /help pages the website has its own copy of: help address -> website page.
+# Their tabs are removed; the pages are still built, because other guides
+# link to them, and app.routes.help redirects their addresses here.
+HIDDEN_PAGES = {
+    "features": "/features",
+    "why": "/",
+    "faq": "/faq",
+}
+# The first tab, renamed so it is not confused with the website's home page.
+HOME_TAB = "Help home"
+
+CONFIG = f"""# Written by the website's /help build (thegspiro/Website,
+# backend/app/help_theme). The Logbook's own configuration is {BASE_CONFIG};
+# this changes only what the website needs.
+INHERIT: {BASE_CONFIG}
+site_name: {SITE_NAME}
+theme:
+  # One scheme and no switch: the help pages follow the device's setting,
+  # like the rest of the site (see overrides/main.html).
+  palette:
+    scheme: default
+    primary: custom
+    accent: custom
+"""
+
+_NAV_ENTRY_RE = re.compile(r"^(\s*-\s*)([^:\n]+?)(\s*:\s*)([A-Za-z0-9_./-]+\.md)\s*$")
+
+
+class OverlayError(RuntimeError):
+    pass
+
+
+def render_chrome(settings: Settings) -> dict[str, str]:
+    """The website's header and footer, as the /help build will carry them.
+
+    Rendered with the same templates and menus as every other page, with
+    "Help" as the current section. Wrapped in {% raw %} because MkDocs reads
+    them as templates too.
+    """
+    from app.web import NAV_MAIN, NAV_PRODUCT, _legal_links, templates
+
+    context = {
+        "nav_product": NAV_PRODUCT,
+        "nav_main": NAV_MAIN,
+        "path": "/help/",
+        "source_repo": settings.source_repo,
+        "legal_links": _legal_links(settings),
+    }
+    out = {}
+    for name, template in (
+        ("lb-site-header.html", "_site_header.html"),
+        ("lb-site-footer.html", "_site_footer.html"),
+    ):
+        html = templates.env.get_template(template).render(context).strip()
+        if "{% endraw %}" in html:
+            raise OverlayError(f"{template} cannot be carried into /help")
+        out[f"overrides/partials/{name}"] = "{% raw %}\n" + html + "\n{% endraw %}\n"
+    return out
+
+
+def overlay_files(settings: Settings) -> dict[str, str]:
+    """Every file the overlay writes, by its path under docs-site/."""
+    files = {
+        f"overrides/{path.relative_to(OVERRIDES_DIR).as_posix()}": path.read_text("utf-8")
+        for path in sorted(OVERRIDES_DIR.rglob("*.html"))
+    }
+    files.update(render_chrome(settings))
+    files["mkdocs.yml"] = CONFIG
+    return files
+
+
+def fingerprint(files: dict[str, str]) -> str:
+    digest = hashlib.sha256()
+    for name in sorted(files):
+        digest.update(name.encode("utf-8") + b"\0" + files[name].encode("utf-8") + b"\0")
+    return digest.hexdigest()[:16]
+
+
+def filter_nav(text: str) -> str:
+    """Drop the tabs of HIDDEN_PAGES and rename the home tab.
+
+    Works line by line on the top-level nav file, so a layout it does not
+    recognise is left as it is rather than broken.
+    """
+    hidden = {f"{name}.md" for name in HIDDEN_PAGES}
+    lines = []
+    for line in text.splitlines(keepends=True):
+        match = _NAV_ENTRY_RE.match(line.rstrip("\n"))
+        if match and match.group(4) in hidden:
+            continue
+        if match and match.group(4) == "index.md":
+            line = f"{match.group(1)}{HOME_TAB}{match.group(3)}{match.group(4)}\n"
+        lines.append(line)
+    return "".join(lines)
+
+
+def apply_overlay(docs_site: Path, files: dict[str, str]) -> None:
+    """Lay the overlay over a fresh clone's docs-site directory."""
+    config = docs_site / "mkdocs.yml"
+    base = docs_site / BASE_CONFIG
+    if not config.is_file():
+        raise OverlayError("docs-site has no mkdocs.yml")
+    if base.exists():
+        raise OverlayError(f"docs-site already has a {BASE_CONFIG}")
+    shutil.move(config, base)
+    for rel, text in files.items():
+        target = (docs_site / rel).resolve()
+        if not target.is_relative_to(docs_site.resolve()):
+            raise OverlayError(f"overlay path outside docs-site: {rel}")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, "utf-8")
+    nav = docs_site / "nav" / "root.nav.yml"
+    if nav.is_file():
+        nav.write_text(filter_nav(nav.read_text("utf-8")), "utf-8")
