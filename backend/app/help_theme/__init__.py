@@ -15,9 +15,11 @@ website's header and footer and read as part of the site:
 - The tabs for pages the website has its own copy of (Features, Why The
   Logbook, FAQ) are dropped; their /help addresses redirect to the website's
   pages (HIDDEN_PAGES, used by app.routes.help).
+- The one long Videos page becomes a page of playlists and a page for each
+  (see videos.py).
 
-fingerprint() names this overlay, so a change to it rebuilds /help even when
-the source repository has not changed.
+fingerprint() names this overlay, this code included, so a change to it
+rebuilds /help even when the source repository has not changed.
 """
 
 from __future__ import annotations
@@ -27,7 +29,10 @@ import re
 import shutil
 from pathlib import Path
 
+from loguru import logger
+
 from app.config import Settings
+from app.help_theme.videos import split_videos
 
 OVERRIDES_DIR = Path(__file__).resolve().parent / "overrides"
 SITE_NAME = "The Logbook Help"
@@ -106,6 +111,10 @@ def overlay_files(settings: Settings) -> dict[str, str]:
 
 def fingerprint(files: dict[str, str]) -> str:
     digest = hashlib.sha256()
+    # What the code does to the clone (the tabs, the Videos pages) is part of
+    # the overlay as much as the files are.
+    for path in sorted(Path(__file__).resolve().parent.glob("*.py")):
+        digest.update(path.name.encode("utf-8") + b"\0" + path.read_bytes() + b"\0")
     for name in sorted(files):
         digest.update(name.encode("utf-8") + b"\0" + files[name].encode("utf-8") + b"\0")
     return digest.hexdigest()[:16]
@@ -147,3 +156,5 @@ def apply_overlay(docs_site: Path, files: dict[str, str]) -> None:
     nav = docs_site / "nav" / "root.nav.yml"
     if nav.is_file():
         nav.write_text(filter_nav(nav.read_text("utf-8")), "utf-8")
+    if not split_videos(docs_site):
+        logger.warning("help build: videos.md is not a list of playlists; published as one page")

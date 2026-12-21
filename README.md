@@ -38,7 +38,11 @@ A background worker checks The Logbook's repository every
   called "The Logbook Help"; there is no light/dark switch, the pages follow
   the device like the rest of the site. The help tabs for Features, Why The
   Logbook and FAQ are dropped, and `/help/features/`, `/help/why/` and
-  `/help/faq/` redirect to `/features`, `/` and `/faq`. A change to the
+  `/help/faq/` redirect to `/features`, `/` and `/faq`. The Logbook's one
+  Videos page is split up: `/help/videos/` shows a card for each playlist,
+  and each playlist (a `##` heading in `docs-site/content/videos.md`) gets
+  its own page, continued on further pages after 24 videos. New videos and
+  playlists need no change here. A change to the
   overlay rebuilds `/help` at the next check even if the source has not
   changed.
 

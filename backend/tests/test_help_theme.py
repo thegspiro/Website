@@ -17,6 +17,7 @@ from app.help_theme import (
     overlay_files,
     render_chrome,
 )
+from app.help_theme.videos import PAGE_SIZE, parse, split_videos
 
 ROOT_NAV = """# Top-level tabs.
 nav:
@@ -28,6 +29,31 @@ nav:
   - Reference: docs
   - Videos: videos.md
   - FAQ: faq.md
+"""
+
+VIDEOS = """# Videos
+
+Video walkthroughs are on their way.
+
+<!--
+Adding a video:
+
+    !youtube VIDEO_ID Title shown to screen readers
+-->
+
+<!-- videos:begin (generated) -->
+
+## Elections Deep Dive
+
+!youtube ggghOhk67AM Who Can Vote
+
+!youtube _mSMqeXZKQU Closing, Results & [Quorum]
+
+
+## Quick Tips
+
+!youtube-short TQhQRMcWh4g RSVP in 30 Seconds
+<!-- videos:end -->
 """
 
 
@@ -90,6 +116,8 @@ def _docs_site(tmp_path: Path) -> Path:
     (docs_site / "overrides").mkdir()
     (docs_site / "mkdocs.yml").write_text("site_name: The Logbook Docs\n")
     (docs_site / "nav" / "root.nav.yml").write_text(ROOT_NAV)
+    (docs_site / "content").mkdir()
+    (docs_site / "content" / "videos.md").write_text(VIDEOS)
     (docs_site / "overrides" / "home.html").write_text("their home page")
     return docs_site
 
@@ -104,6 +132,8 @@ def test_apply_overlay(tmp_path: Path) -> None:
     assert (docs_site / "overrides" / "partials" / "lb-site-footer.html").is_file()
     nav = (docs_site / "nav" / "root.nav.yml").read_text()
     assert "faq.md" not in nav and "Help home: index.md" in nav
+    assert "      - videos/quick-tips.md\n" in nav
+    assert (docs_site / "content" / "videos" / "quick-tips.md").is_file()
 
 
 def test_apply_overlay_refuses_a_docs_site_it_does_not_expect(tmp_path: Path) -> None:
@@ -130,3 +160,72 @@ def test_apply_overlay_stays_inside_docs_site(tmp_path: Path) -> None:
     with pytest.raises(OverlayError):
         apply_overlay(docs_site, overlay_files(get_settings()))
     assert not any(outside.iterdir())
+
+
+def test_videos_become_an_overview_and_a_page_per_playlist(tmp_path: Path) -> None:
+    docs_site = _docs_site(tmp_path)
+    assert split_videos(docs_site)
+    content = docs_site / "content"
+
+    cards = (content / "videos.md").read_text()
+    assert "on their way" not in cards and "!youtube" not in cards
+    assert "## [Elections Deep Dive](videos/elections-deep-dive.md)" in cards
+    assert "[training guides](../../docs/training/README.md)" in cards
+    assert "2 videos\n" in cards and "1 video\n" in cards
+    assert "[Who Can Vote](videos/elections-deep-dive.md#v-ggghOhk67AM)" in cards
+
+    page = (content / "videos" / "elections-deep-dive.md").read_text()
+    assert "\n# Elections Deep Dive\n" in page
+    assert "## Who Can Vote { #v-ggghOhk67AM }\n\n!youtube ggghOhk67AM Who Can Vote\n" in page
+    # Shown as typed, not read as Markdown; the player line is untouched.
+    assert "## Closing, Results &#38; &#91;Quorum&#93; {" in page
+    assert "\n!youtube _mSMqeXZKQU Closing, Results & [Quorum]\n" in page
+    assert "RSVP" not in page
+    assert "lb-video--short" in (content / "videos" / "quick-tips.md").read_text()
+
+    assert (docs_site / "nav" / "root.nav.yml").read_text() == ROOT_NAV.replace(
+        "  - Videos: videos.md\n",
+        "  - Videos:\n"
+        "      - All playlists: videos.md\n"
+        "      - videos/elections-deep-dive.md\n"
+        "      - videos/quick-tips.md\n",
+    )
+
+
+def test_a_long_playlist_continues_on_further_pages() -> None:
+    lines = [f"!youtube-short {n:011d} Tip {n}" for n in range(PAGE_SIZE * 2 + 1)]
+    playlists = parse("# Videos\n\n## Quick Tips\n\n" + "\n\n".join(lines) + "\n")
+    assert playlists is not None and len(playlists) == 1
+    pages = playlists[0].pages
+    assert [page.path for page in pages] == [
+        "videos/quick-tips.md",
+        "videos/quick-tips-page-2.md",
+        "videos/quick-tips-page-3.md",
+    ]
+    assert [len(page.videos) for page in pages] == [PAGE_SIZE, PAGE_SIZE, 1]
+    assert [video.line for video in playlists[0].videos] == lines
+
+
+def test_playlists_with_the_same_address_get_their_own() -> None:
+    playlists = parse("## A & B\n!youtube ggghOhk67AM One\n## A, B\n!youtube _mSMqeXZKQU Two\n")
+    assert playlists is not None
+    assert [p.pages[0].path for p in playlists] == ["videos/a-b.md", "videos/a-b-2.md"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "# Videos\n\nOn their way.\n",
+        "# Videos\n\n!youtube ggghOhk67AM Before any heading\n",
+        "# Videos\n\n## Elections\n\nSome [words](../../docs/README.md).\n",
+        "# Videos\n\n## Elections\n\n!youtube tooshort Title\n",
+        "# Videos\n\n## Nothing yet\n",
+    ],
+)
+def test_a_videos_page_it_does_not_know_is_left_alone(tmp_path: Path, text: str) -> None:
+    docs_site = _docs_site(tmp_path)
+    (docs_site / "content" / "videos.md").write_text(text)
+    assert not split_videos(docs_site)
+    assert (docs_site / "content" / "videos.md").read_text() == text
+    assert not (docs_site / "content" / "videos").exists()
+    assert (docs_site / "nav" / "root.nav.yml").read_text() == ROOT_NAV
