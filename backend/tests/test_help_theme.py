@@ -170,6 +170,7 @@ def test_videos_become_an_overview_and_a_page_per_playlist(tmp_path: Path) -> No
     cards = (content / "videos.md").read_text()
     assert "on their way" not in cards and "!youtube" not in cards
     assert "## [Elections Deep Dive](videos/elections-deep-dive.md)" in cards
+    assert "[training guides](../../docs/training/README.md)" in cards
     assert "2 videos\n" in cards and "1 video\n" in cards
     assert "[Who Can Vote](videos/elections-deep-dive.md#v-ggghOhk67AM)" in cards
 

@@ -119,7 +119,8 @@ def overview(playlists: list[Playlist]) -> str:
         _FRONT_MATTER,
         "# Videos",
         "Short walkthroughs of The Logbook, grouped into playlists. Pick the one for "
-        "your role or the job in front of you.",
+        "your role or the job in front of you. Prefer to read? The "
+        "[training guides](../../docs/training/README.md) cover the same tasks step by step.",
         '<div class="lb-playlists" markdown>',
     ]
     for playlist in playlists:
