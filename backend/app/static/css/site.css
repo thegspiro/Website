@@ -146,6 +146,9 @@ main { display: block; }
 }
 .module { margin-bottom: 1.5rem; }
 .module summary { cursor: pointer; font-weight: 700; font-size: 1.1rem; }
+.form-more { margin-bottom: var(--space-4); }
+.form-more summary { cursor: pointer; font-weight: 700; }
+.form-more[open] summary { margin-bottom: var(--space-4); }
 
 .diagram { width: 100%; max-width: 48rem; height: auto; margin: 1.5rem 0; }
 .diagram text { fill: var(--text); font-family: var(--font); }
@@ -435,7 +438,8 @@ h2 .card-icon { width: 2.2rem; height: 2.2rem; margin: 0 0.35rem 0 0; vertical-a
 .actions.centered { display: flex; flex-wrap: wrap; gap: var(--space-3); justify-content: center; }
 
 /* Pricing tiers */
-.tiers { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-5); grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); }
+.tiers { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-5); grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); }
+.price-note { margin: var(--space-6) auto 0; max-width: 48rem; text-align: center; color: var(--text-2); }
 .tier {
   display: flex;
   flex-direction: column;

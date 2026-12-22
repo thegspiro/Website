@@ -83,7 +83,7 @@
   {% for q in quotes %}
   <tr>
     <td>{{ q.created_at.strftime("%Y-%m-%d %H:%M") }}</td>
-    <td><a href="/admin/quotes/{{ q.id }}">{{ q.department_name }}</a> <span class="hint">({{ q.department_type }})</span></td>
+    <td><a href="/admin/quotes/{{ q.id }}">{{ q.department_name }}</a> {% if q.department_type %}<span class="hint">({{ q.department_type }})</span>{% endif %}</td>
     <td>{{ q.contact_name }}{% if q.contact_role %}, {{ q.contact_role }}{% endif %}</td>
     <td>{{ q.services|join(", ") }}</td>
     <td class="status status-{{ q.status }}">{{ q.status }}</td>

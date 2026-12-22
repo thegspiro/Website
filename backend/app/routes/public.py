@@ -18,7 +18,7 @@ from app.forms import ContactForm, QuoteForm, errors_by_field
 from app.help_site import current_release
 from app.legal import PAGES, is_live, legal_html, live_pages
 from app.mail import notify_new_request
-from app.models import ContactMessage, ContentItem, QuoteRequest, Release
+from app.models import SERVICE_CHOICES, ContactMessage, ContentItem, QuoteRequest, Release
 from app.ratelimit import get_redis, hit
 from app.security import check_form_token, client_ip, ip_hash, make_form_token
 from app.support import PRIORITY_LABELS, response_targets
@@ -302,7 +302,11 @@ async def install(request: Request, session: AsyncSession = Depends(get_session)
 @router.get("/faq", response_class=HTMLResponse)
 async def faq(request: Request, session: AsyncSession = Depends(get_session)) -> Response:
     content = await _content(session, "faq")
-    return render(request, "synced_page.html", {"item": content.get("faq"), "kind": "faq"})
+    return render(
+        request,
+        "synced_page.html",
+        {"item": content.get("faq"), "kind": "faq", "buyer_faq": local_markdown("buyer-faq")},
+    )
 
 
 @router.get("/changelog", response_class=HTMLResponse)
@@ -426,8 +430,13 @@ async def _guard(request: Request, settings: Settings, form: Any) -> tuple[str |
 
 
 @router.get("/quote", response_class=HTMLResponse)
-async def quote_form(request: Request, settings: Settings = Depends(get_settings)) -> Response:
-    return _form_response(request, settings, "quote.html", {"values": {}, "errors": {}})
+async def quote_form(
+    request: Request, service: str = "", settings: Settings = Depends(get_settings)
+) -> Response:
+    # The pricing cards link here with the kind of help already chosen. An
+    # unknown value is ignored.
+    values = {"services": [service]} if service in SERVICE_CHOICES else {}
+    return _form_response(request, settings, "quote.html", {"values": values, "errors": {}})
 
 
 @router.post("/quote", response_class=HTMLResponse)

@@ -30,17 +30,20 @@ def _email(value: str) -> str:
 
 class QuoteForm(BaseModel):
     department_name: Text = Field(min_length=2, max_length=200)
-    department_type: Text
+    # Only the name, email, department and kind of help are required. The rest
+    # is stored as an empty string when left blank.
+    department_type: Text = ""
     member_count: int | None = Field(default=None, ge=1, le=100000)
     location: Text = Field(default="", max_length=200)
     contact_name: Text = Field(min_length=2, max_length=200)
     contact_role: Text = Field(default="", max_length=200)
     email: Text
     phone: Text = Field(default="", max_length=40)
-    hosting: Text
+    hosting: Text = ""
     services: list[str] = Field(min_length=1)
+    # No longer asked on the page; still accepted from a form already open.
     timeline: Text = Field(default="", max_length=200)
-    message: Text = Field(min_length=10, max_length=5000)
+    message: Text = Field(default="", max_length=5000)
 
     @field_validator("member_count", mode="before")
     @classmethod
@@ -50,14 +53,14 @@ class QuoteForm(BaseModel):
     @field_validator("department_type")
     @classmethod
     def _dept(cls, value: str) -> str:
-        if value not in DEPARTMENT_TYPES:
+        if value and value not in DEPARTMENT_TYPES:
             raise ValueError("Choose a department type")
         return value
 
     @field_validator("hosting")
     @classmethod
     def _hosting(cls, value: str) -> str:
-        if value not in HOSTING_CHOICES:
+        if value and value not in HOSTING_CHOICES:
             raise ValueError("Choose where The Logbook runs, or will run")
         return value
 

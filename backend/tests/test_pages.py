@@ -8,6 +8,7 @@ import pytest
 from app.config import get_settings
 from app.db import get_sessionmaker
 from app.models import ContentItem, Release, ResponseTarget
+from app.routes.public import SITEMAP_PATHS
 from tests.helpers import HELP_CSP, SHA_A, clear_help, make_release
 
 pytestmark = pytest.mark.integration
@@ -286,7 +287,8 @@ async def test_sitemap_index_includes_the_help_sitemap(  # noqa: ANN001
 
 async def test_pages_have_link_preview_tags(client) -> None:  # noqa: ANN001
     html = (await client.get("/pricing")).text
-    assert '<meta property="og:title" content="Support and pricing · The Logbook">' in html
+    title = "Fire department software support and pricing · The Logbook"
+    assert f'<meta property="og:title" content="{title}">' in html
     description = re.search(r'<meta name="description" content="([^"]+)"', html)
     assert description and "quoted" in description.group(1)
     assert f'<meta property="og:description" content="{description.group(1)}">' in html
@@ -349,8 +351,64 @@ async def test_home_and_pricing_are_visual(client) -> None:  # noqa: ANN001
     assert '<ul class="tour-grid bento">' in home
     assert '<div class="cta-band">' in home
     pricing = (await client.get("/pricing")).text
-    assert pricing.count('<li class="tier') == 4
+    assert pricing.count('<li class="tier') == 6
     assert pricing.count('<span class="step-icon">') == 3
     # Each tier says how it is priced and leads somewhere.
-    for price in ("Free", "One-time, quoted", "By the hour, quoted", "Ongoing, quoted"):
+    for price in ("Free", "From $380, one time", "$95 an hour", "From $95 a month"):
         assert f'<p class="tier-price">{price}</p>' in pricing
+
+
+async def test_public_pages_have_their_own_title_and_description(client) -> None:  # noqa: ANN001
+    """Search results show these, so no two pages share one."""
+    titles, descriptions = [], []
+    for path in SITEMAP_PATHS:
+        if path == "/help/":
+            continue
+        html = (await client.get(path)).text
+        titles.append(re.search(r"<title>([^<]+)</title>", html).group(1))
+        descriptions.append(re.search(r'name="description" content="([^"]+)"', html).group(1))
+    assert len(set(titles)) == len(titles)
+    assert len(set(descriptions)) == len(descriptions)
+
+
+async def test_faq_answers_buyers_before_the_synced_questions(client) -> None:  # noqa: ANN001
+    async with get_sessionmaker()() as session:
+        session.add(
+            ContentItem(
+                key="faq",
+                source_path="docs-site/content/faq.md",
+                title="FAQ",
+                body_html="<h2>Signing in</h2>",
+            )
+        )
+        await session.commit()
+    html = (await client.get("/faq")).text
+    assert html.index("What does it cost?") < html.index("Signing in")
+    assert "Incident reporting is planned" in html
+    assert 'href="/pricing"' in html
+
+
+async def test_pricing_shows_starting_prices_and_their_limits(client) -> None:  # noqa: ANN001
+    html = (await client.get("/pricing")).text
+    for price in (
+        "From $380",
+        "From $1,000",
+        "$95 an hour",
+        "$800 for 10 hours",
+        "From $95 a month",
+    ):
+        assert price in html, price
+    assert "your actual price may differ" in html
+    assert "Waiting on your department, a vendor or anyone else" in html
+    assert "not unlimited help" in html
+
+
+async def test_reply_time_is_the_same_wherever_it_is_given(client) -> None:  # noqa: ANN001
+    for path in ("/pricing", "/quote", "/thanks"):
+        assert "within two business days" in (await client.get(path)).text, path
+
+
+async def test_install_and_faq_say_it_is_a_release_candidate(client) -> None:  # noqa: ANN001
+    """Remove with the wording once The Logbook has a final release."""
+    for path in ("/install", "/faq"):
+        assert "is a release candidate" in (await client.get(path)).text, path

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from html import unescape
 
 import pytest
 from sqlalchemy import select
@@ -66,6 +67,74 @@ async def test_quote_is_stored(client) -> None:  # noqa: ANN001
     assert stored.ip_hash and "203.0.113.7" not in stored.ip_hash
 
 
+async def test_quote_needs_only_four_answers(client) -> None:  # noqa: ANN001
+    page = (await client.get("/quote")).text
+    assert '<details class="card form-more">' in page
+    # The page as a browser sends it: the optional fields are there but blank.
+    blank = {
+        name: ""
+        for name in ("department_type", "member_count", "location", "contact_role", "phone")
+    }
+    token = await _token(client, "/quote")
+    data = {
+        "contact_name": "Pat Doe",
+        "email": "pat@example.org",
+        "department_name": "Maple Ridge VFC",
+        "services": ["install"],
+        "message": "",
+        "hosting": "",
+        **blank,
+        "form_token": token,
+    }
+    response = await client.post("/quote", data=data)
+    assert response.status_code == 303
+    async with get_sessionmaker()() as session:
+        stored = (await session.execute(select(QuoteRequest))).scalar_one()
+    assert (stored.department_type, stored.hosting, stored.message) == ("", "", "")
+
+
+@pytest.mark.parametrize("name", ["contact_name", "email", "department_name", "services"])
+async def test_quote_required_answers(client, name: str) -> None:  # noqa: ANN001
+    token = await _token(client, "/quote")
+    data = {k: v for k, v in VALID_QUOTE.items() if k != name}
+    response = await client.post("/quote", data={**data, "form_token": token})
+    assert response.status_code == 422
+    assert f'id="{name}-error"' in response.text
+
+
+async def test_quote_opens_the_optional_part_when_it_has_an_error(client) -> None:  # noqa: ANN001
+    token = await _token(client, "/quote")
+    data = {**VALID_QUOTE, "hosting": "the moon", "form_token": token}
+    response = await client.post("/quote", data=data)
+    assert response.status_code == 422
+    assert '<details class="card form-more" open>' in response.text
+
+
+async def test_timeline_from_an_older_form_survives_a_correction(client) -> None:  # noqa: ANN001
+    assert 'name="timeline"' not in (await client.get("/quote")).text
+    token = await _token(client, "/quote")
+    first = {**VALID_QUOTE, "timeline": 'Before "spring"', "email": "oops", "form_token": token}
+    page = await client.post("/quote", data=first)
+    assert page.status_code == 422
+    kept = re.search(r'type="hidden" name="timeline" value="([^"]*)"', page.text)
+    assert kept
+    token = re.search(r'name="form_token" value="([^"]+)"', page.text).group(1)
+    again = {**VALID_QUOTE, "timeline": unescape(kept.group(1)), "form_token": token}
+    assert (await client.post("/quote", data=again)).status_code == 303
+    async with get_sessionmaker()() as session:
+        stored = (await session.execute(select(QuoteRequest))).scalar_one()
+    assert stored.timeline == 'Before "spring"'
+
+
+async def test_timeline_that_is_too_long_can_be_corrected(client) -> None:  # noqa: ANN001
+    token = await _token(client, "/quote")
+    data = {**VALID_QUOTE, "timeline": "x" * 201, "form_token": token}
+    page = await client.post("/quote", data=data)
+    assert page.status_code == 422
+    assert 'id="timeline-error"' in page.text
+    assert 'type="hidden" name="timeline"' not in page.text
+
+
 async def test_missing_token_is_refused(client) -> None:  # noqa: ANN001
     response = await client.post("/quote", data=VALID_QUOTE)
     assert response.status_code == 400
@@ -97,6 +166,25 @@ async def test_validation_errors_are_shown_and_escaped(client) -> None:  # noqa:
     assert "<script>alert" not in response.text
     assert "&lt;script&gt;" in response.text
     assert await _count(QuoteRequest) == 0
+
+
+async def test_each_pricing_card_preselects_its_service(client) -> None:  # noqa: ANN001
+    pricing = (await client.get("/pricing")).text
+    services = re.findall(r'href="/quote\?service=([a-z]+)"', pricing)
+    assert services == ["install", "setup", "hourly", "block", "retainer"]
+    for service in services:
+        page = (await client.get(f"/quote?service={service}")).text
+        assert re.findall(r'value="([a-z]+)" checked', page) == [service]
+    page = await client.get("/quote?service=%3Cscript%3E")
+    assert page.status_code == 200
+    assert " checked" not in page.text and "<script>" not in page.text
+
+    token = await _token(client, "/quote?service=setup")
+    data = {**VALID_QUOTE, "services": ["setup"], "form_token": token}
+    assert (await client.post("/quote", data=data)).status_code == 303
+    async with get_sessionmaker()() as session:
+        stored = (await session.execute(select(QuoteRequest))).scalar_one()
+    assert stored.services == ["setup"]
 
 
 async def test_unknown_service_is_rejected(client) -> None:  # noqa: ANN001

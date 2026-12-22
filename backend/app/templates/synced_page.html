@@ -1,12 +1,15 @@
 {% extends "base.html" %}
-{% block title %}{{ item.title if item else ("Install" if kind == "install" else "FAQ") }} · The Logbook{% endblock %}
+{% block title %}{{ "Install free fire department software" if kind == "install" else "Fire department software FAQ" }} · The Logbook{% endblock %}
+{% block description %}{% if kind == "install" %}Install The Logbook on your department's own server: Unraid step by step, with guides for Docker, Linux and cloud servers.{% else %}What The Logbook costs, what you need to run it, how to bring in your records and who can see them, plus answers for members and administrators.{% endif %}{% endblock %}
 {% block main %}
 <div class="page"><div class="wrap">
   {% if kind == "install" %}
   <h1>Install The Logbook</h1>
   <p class="lead">The quickest path is Unraid. The <a href="/help/">Help</a> pages cover Docker, Linux hosts and cloud servers too. Prefer a hand? <a href="/quote">Request a quote for install help</a>.</p>
+  <p>The current version is a release candidate, which means it is nearly complete. We suggest bringing in every member first, starting with the core features, and turning on other modules as you go.</p>
   {% else %}
   <h1>Frequently asked questions</h1>
+  <div class="prose">{{ buyer_faq }}</div>
   {% endif %}
   {% if item %}
   <div class="prose">{{ item.body_html | trusted_html }}</div>
