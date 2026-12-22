@@ -6,7 +6,7 @@
 {% block main %}
 <div class="page"><div class="wrap">
   <h1>Request a quote</h1>
-  <p class="lead">Tell us who you are and what you need. We'll reply by email, usually with a few questions first, then a written quote. Nothing is billed until you accept it.</p>
+  <p class="lead">Tell us who you are and what you need. We'll reply by email within two business days, usually with a few questions first, then a written quote. Nothing is billed until you accept it.</p>
   {% if problem %}<div class="notice" role="alert">{{ problem }}</div>{% endif %}
   {% if errors %}<div class="notice" role="alert">Please fix the {{ errors|length }} field{{ "s" if errors|length != 1 }} marked below.</div>{% endif %}
   <form class="form" method="post" action="/quote" novalidate>

@@ -351,10 +351,10 @@ async def test_home_and_pricing_are_visual(client) -> None:  # noqa: ANN001
     assert '<ul class="tour-grid bento">' in home
     assert '<div class="cta-band">' in home
     pricing = (await client.get("/pricing")).text
-    assert pricing.count('<li class="tier') == 4
+    assert pricing.count('<li class="tier') == 6
     assert pricing.count('<span class="step-icon">') == 3
     # Each tier says how it is priced and leads somewhere.
-    for price in ("Free", "One-time, quoted", "By the hour, quoted", "Ongoing, quoted"):
+    for price in ("Free", "From $380, one time", "$95 an hour", "From $95 a month"):
         assert f'<p class="tier-price">{price}</p>' in pricing
 
 
@@ -386,3 +386,23 @@ async def test_faq_answers_buyers_before_the_synced_questions(client) -> None:  
     assert html.index("What does it cost?") < html.index("Signing in")
     assert "Incident reporting is planned" in html
     assert 'href="/pricing"' in html
+
+
+async def test_pricing_shows_starting_prices_and_their_limits(client) -> None:  # noqa: ANN001
+    html = (await client.get("/pricing")).text
+    for price in (
+        "From $380",
+        "From $1,000",
+        "$95 an hour",
+        "$800 for 10 hours",
+        "From $95 a month",
+    ):
+        assert price in html, price
+    assert "your actual price may differ" in html
+    assert "Waiting on your department, a vendor or anyone else" in html
+    assert "not unlimited help" in html
+
+
+async def test_reply_time_is_the_same_wherever_it_is_given(client) -> None:  # noqa: ANN001
+    for path in ("/pricing", "/quote", "/thanks"):
+        assert "within two business days" in (await client.get(path)).text, path

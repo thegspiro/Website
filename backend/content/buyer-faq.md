@@ -2,7 +2,7 @@
 
 ### What does it cost?
 
-Nothing for the software. There is no fee per member, station or module. Your department pays for the computer or cloud server it runs on, and for support only if you want it. See [Support and pricing](/pricing).
+Nothing for the software. There is no fee per member, station or module. Your department pays for the computer or cloud server it runs on, and for support only if you want it. Paid help starts at $95 an hour, and [Support and pricing](/pricing) lists the rest.
 
 ### Do we have to buy support?
 
