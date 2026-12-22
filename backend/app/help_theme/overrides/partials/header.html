@@ -1,7 +1,10 @@
 {#- The help bar, in place of Material's header: the website's header sits
     above it, so the logo, site name and colour switch are left out. It keeps
-    Material's parts that the help pages need: the sections button on phones,
-    the page title that appears on scroll, and search. -#}
+    Material's parts that the help pages need, on one line: on wide screens
+    the help sections and search; on narrower ones, where the sections move
+    into the drawer, the sections button, "Help" (the page title on scroll)
+    and search. -#}
+{% import "partials/tabs-item.html" as item with context %}
 <header class="md-header lb-help-bar" data-md-component="header">
   <nav class="md-header__inner md-grid" aria-label="Help">
     {#- A list icon, not a second "menu" icon: on phones the site header's
@@ -24,6 +27,15 @@
           </span>
         </div>
       </div>
+    </div>
+    {#- Material's tabs, without its data-md-component="tabs": that script
+        hides them on scroll, and here they stay with the bar. -#}
+    <div class="md-tabs">
+      <ul class="md-tabs__list">
+        {% for nav_item in nav.items %}
+          {{ item.render(nav_item) }}
+        {% endfor %}
+      </ul>
     </div>
     {% if "material/search" in config.plugins %}
       {% set search = config.plugins["material/search"] | attr("config") %}
