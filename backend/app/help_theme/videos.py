@@ -41,8 +41,11 @@ _COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
 _HEADING_RE = re.compile(r"^##\s+(\S.*?)\s*$")
 _VIDEO_RE = re.compile(r"^!youtube(-short)?\s+([A-Za-z0-9_-]{11})\s+(\S.*?)\s*$")
 _CHAPTER_RE = re.compile(r"^\s*(\d+)")
-# A bare video id, or the end of any common YouTube address.
-_UPLOAD_RE = re.compile(r"(?:^|[/=])([A-Za-z0-9_-]{11})(?=$|[?&#/])")
+# A bare video id or a common YouTube address, as The Logbook's own
+# place_videos.py reads them.
+_UPLOAD_RE = re.compile(
+    r"(?:^|[?&]v=|youtu\.be/|/(?:shorts|embed|live)/)([A-Za-z0-9_-]{11})(?=$|[?&#/])"
+)
 _NAV_RE = re.compile(r"^(\s*)-\s*([^:\n]+?)\s*:\s*videos\.md[ \t]*$", re.MULTILINE)
 
 

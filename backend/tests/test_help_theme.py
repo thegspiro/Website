@@ -207,7 +207,7 @@ def test_playlists_are_in_chapter_order(tmp_path: Path) -> None:
         "file,youtube\n"
         "12-elections-06-results.mp4,_mSMqeXZKQU\n"
         "12-elections-03-voters.mp4,https://youtu.be/ggghOhk67AM?si=x\n"
-        "6-member-07-profile.mp4,https://www.youtube.com/watch?v=TQhQRMcWh4g&t=1\n"
+        "6-member-07-profile.mp4,https://www.youtube.com/watch?feature=emb_rel_end&v=TQhQRMcWh4g\n"
         "05-officer-04-programs.mp4,PAQM-Ibk_Gk\n"
         "05-officer-05-next.mp4,\n"
     )
