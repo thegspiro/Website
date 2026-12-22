@@ -110,6 +110,19 @@ def test_overlay_files_and_fingerprint() -> None:
     assert fingerprint(changed) != fingerprint(files)
 
 
+def test_help_bar_carries_the_sections_and_search_on_one_line() -> None:
+    files = overlay_files(get_settings())
+    bar = files["overrides/partials/header.html"]
+    sections = bar.index('class="md-tabs__list"')
+    assert sections < bar.index('include "partials/search.html"')
+    # The theme's script hides elements marked this way on scroll.
+    assert '<div class="md-tabs">' in bar
+    # The theme's own, second line of sections is left out; the help home
+    # page's heading and large search box still go in its place.
+    assert "{% block tabs %}{% endblock %}" in files["overrides/main.html"]
+    assert "data-lb-search" in files["overrides/home.html"]
+
+
 def _docs_site(tmp_path: Path) -> Path:
     docs_site = tmp_path / "docs-site"
     (docs_site / "nav").mkdir(parents=True)

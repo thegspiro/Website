@@ -56,7 +56,9 @@ body {
 }
 [data-md-color-scheme] { --md-text-font-family: var(--font); --md-code-font-family: var(--font-mono); }
 
-/* The help bar: "Help", the page title on scroll, and search. */
+/* The help bar, one line: the help sections and search on wide screens; the
+   sections button, "Help" and search below that, where the theme moves the
+   sections into the drawer. */
 .lb-help-bar {
   background: var(--surface);
   color: var(--text);
@@ -68,10 +70,34 @@ body {
   font-weight: 800;
 }
 .lb-help-bar__home:hover { color: var(--link); text-decoration: underline; text-underline-offset: 0.3em; }
-.md-tabs { background: var(--surface); color: var(--text); border-bottom: 1px solid var(--border); }
+.md-tabs {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  background: transparent;
+  color: var(--text);
+  border-bottom: 0;
+}
 .md-tabs__link { color: var(--text-2); font-weight: 600; }
 .md-tabs__link:is(:hover, :focus) { color: var(--link); }
 .md-tabs__item--active .md-tabs__link { color: var(--link); box-shadow: inset 0 -3px 0 var(--link); }
+
+@media screen and (min-width: 76.25em) {
+  .lb-help-bar .md-header__title { display: none; }
+  /* The open search box is a little narrower than the theme's, and reaches
+     left over the bar instead of squeezing the sections. */
+  .lb-help-bar .md-search { flex: 0 0 11.7rem; }
+  #__search:checked ~ .lb-help-bar .md-search__inner { width: 30rem; }
+}
+/* Help home has its own large search box, so the bar's box shows there only
+   while it is in use. Not display: none, so the large box, the keyboard
+   shortcuts and Tab can still open it. */
+@media screen and (min-width: 60em) {
+  #__search:not(:checked) ~ .lb-help-bar:has(~ .md-container .lb-help-hero) .md-search:not(:focus-within) {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
 
 /* Help home: a short heading and a search box on the site's hero tint. */
 .lb-help-hero {
