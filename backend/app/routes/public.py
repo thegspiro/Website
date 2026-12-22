@@ -302,7 +302,11 @@ async def install(request: Request, session: AsyncSession = Depends(get_session)
 @router.get("/faq", response_class=HTMLResponse)
 async def faq(request: Request, session: AsyncSession = Depends(get_session)) -> Response:
     content = await _content(session, "faq")
-    return render(request, "synced_page.html", {"item": content.get("faq"), "kind": "faq"})
+    return render(
+        request,
+        "synced_page.html",
+        {"item": content.get("faq"), "kind": "faq", "buyer_faq": local_markdown("buyer-faq")},
+    )
 
 
 @router.get("/changelog", response_class=HTMLResponse)

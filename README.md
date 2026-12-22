@@ -24,6 +24,8 @@ A background worker checks The Logbook's repository every
   start, the FAQ, releases and repository stats come from the GitHub API. They
   are rendered from Markdown, sanitised with an allow-list and stored in
   MySQL. If GitHub fails, the last good copy stays up.
+  The buyer questions at the top of `/faq` are this site's own text, in
+  `backend/content/buyer-faq.md`.
 - **Help build**: when the branch head changes, the worker clones the
   repository, runs `docs-site/build.sh` (MkDocs) with
   `SITE_URL=<PUBLIC_BASE_URL>/help/`, and switches `/help` to the new build

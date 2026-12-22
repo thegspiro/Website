@@ -146,6 +146,9 @@ main { display: block; }
 }
 .module { margin-bottom: 1.5rem; }
 .module summary { cursor: pointer; font-weight: 700; font-size: 1.1rem; }
+.form-more { margin-bottom: var(--space-4); }
+.form-more summary { cursor: pointer; font-weight: 700; }
+.form-more[open] summary { margin-bottom: var(--space-4); }
 
 .diagram { width: 100%; max-width: 48rem; height: auto; margin: 1.5rem 0; }
 .diagram text { fill: var(--text); font-family: var(--font); }

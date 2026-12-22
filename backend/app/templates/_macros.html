@@ -17,7 +17,7 @@
 
 {% macro textarea_field(name, label, values, errors, hint="", required=True) -%}
 <div class="field{% if errors.get(name) %} has-error{% endif %}">
-  <label for="{{ name }}">{{ label }}</label>
+  <label for="{{ name }}">{{ label }}{% if not required %} <span class="hint">(optional)</span>{% endif %}</label>
   {% if hint %}<p class="hint">{{ hint }}</p>{% endif %}
   <textarea id="{{ name }}" name="{{ name }}" maxlength="5000"{% if required %} required{% endif %}{{ described(errors, name) }}>{{ values.get(name, '') }}</textarea>
   {{ field_error(errors, name) }}
