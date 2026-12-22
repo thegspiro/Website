@@ -6,7 +6,9 @@ Nothing for the software. There is no fee per member, station or module. Your de
 
 ### Is it ready for our department?
 
-The current version is a release candidate: close to final, and meant to be tried by one department as a pilot first. Start with a small group or a few modules, and keep your current records until you are confident in it.
+Yes. The current version is a release candidate, which means it is nearly complete, with a final release to follow.
+
+We suggest bringing in every member at the start and using the core features first. Then turn on other modules one at a time, as your department is ready for them.
 
 ### Do we have to buy support?
 
