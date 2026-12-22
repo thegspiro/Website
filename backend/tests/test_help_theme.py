@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
 
 import pytest
@@ -9,6 +10,7 @@ import pytest
 from app.config import get_settings
 from app.help_theme import (
     BASE_CONFIG,
+    HELP_CSS,
     HIDDEN_PAGES,
     OverlayError,
     apply_overlay,
@@ -104,7 +106,8 @@ def test_overlay_files_and_fingerprint() -> None:
     } <= set(files)
     assert files["mkdocs.yml"].count(f"INHERIT: {BASE_CONFIG}") == 1
     assert "site_name: The Logbook Help" in files["mkdocs.yml"]
-    assert "/static/css/help.css" in files["overrides/main.html"]
+    version = hashlib.sha256(HELP_CSS.read_bytes()).hexdigest()[:12]
+    assert f'href="/static/css/help.css?v={version}"' in files["overrides/main.html"]
     assert fingerprint(files) == fingerprint(dict(files))
     changed = {**files, "overrides/main.html": files["overrides/main.html"] + " "}
     assert fingerprint(changed) != fingerprint(files)

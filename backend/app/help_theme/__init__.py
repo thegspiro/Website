@@ -35,6 +35,9 @@ from app.config import Settings
 from app.help_theme.videos import split_videos
 
 OVERRIDES_DIR = Path(__file__).resolve().parent / "overrides"
+# The look of the pages, linked by overrides/main.html.
+HELP_CSS = Path(__file__).resolve().parent.parent / "static" / "css" / "help.css"
+HELP_CSS_URL = "/static/css/help.css"
 SITE_NAME = "The Logbook Help"
 BASE_CONFIG = "mkdocs.base.yml"
 
@@ -104,6 +107,11 @@ def overlay_files(settings: Settings) -> dict[str, str]:
         f"overrides/{path.relative_to(OVERRIDES_DIR).as_posix()}": path.read_text("utf-8")
         for path in sorted(OVERRIDES_DIR.rglob("*.html"))
     }
+    # Browsers and Cloudflare keep a stylesheet for hours. Its address changes
+    # with its content, so new pages are never drawn with an old copy.
+    version = hashlib.sha256(HELP_CSS.read_bytes()).hexdigest()[:12]
+    main = "overrides/main.html"
+    files[main] = files[main].replace(HELP_CSS_URL, f"{HELP_CSS_URL}?v={version}")
     files.update(render_chrome(settings))
     files["mkdocs.yml"] = CONFIG
     return files
