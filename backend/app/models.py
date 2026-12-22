@@ -27,7 +27,7 @@ REQUEST_STATUSES = ("new", "reviewed", "quoted", "closed")
 CONTACT_STATUSES = ("new", "replied", "closed")
 DEPARTMENT_TYPES = ("volunteer", "combination", "career", "other")
 HOSTING_CHOICES = ("not_installed", "unraid", "docker", "cloud", "other", "unsure")
-SERVICE_CHOICES = ("install", "hourly", "block", "retainer", "annual", "other")
+SERVICE_CHOICES = ("install", "setup", "hourly", "block", "retainer", "annual", "other")
 # Ticket statuses, in the order a ticket usually moves through them.
 TICKET_STATUSES = ("new", "waiting_on_us", "waiting_on_customer", "resolved", "closed")
 # Statuses a customer reply moves back to "waiting_on_us"; a closed ticket

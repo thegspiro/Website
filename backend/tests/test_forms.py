@@ -168,6 +168,25 @@ async def test_validation_errors_are_shown_and_escaped(client) -> None:  # noqa:
     assert await _count(QuoteRequest) == 0
 
 
+async def test_each_pricing_card_preselects_its_service(client) -> None:  # noqa: ANN001
+    pricing = (await client.get("/pricing")).text
+    services = re.findall(r'href="/quote\?service=([a-z]+)"', pricing)
+    assert services == ["install", "setup", "hourly", "block", "retainer"]
+    for service in services:
+        page = (await client.get(f"/quote?service={service}")).text
+        assert re.findall(r'value="([a-z]+)" checked', page) == [service]
+    page = await client.get("/quote?service=%3Cscript%3E")
+    assert page.status_code == 200
+    assert " checked" not in page.text and "<script>" not in page.text
+
+    token = await _token(client, "/quote?service=setup")
+    data = {**VALID_QUOTE, "services": ["setup"], "form_token": token}
+    assert (await client.post("/quote", data=data)).status_code == 303
+    async with get_sessionmaker()() as session:
+        stored = (await session.execute(select(QuoteRequest))).scalar_one()
+    assert stored.services == ["setup"]
+
+
 async def test_unknown_service_is_rejected(client) -> None:  # noqa: ANN001
     token = await _token(client, "/quote")
     data = {**VALID_QUOTE, "services": ["install", "free-pizza"], "form_token": token}

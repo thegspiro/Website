@@ -18,7 +18,7 @@
       <fieldset{{ described(errors, "services") }}>
         <legend>What kind of help? Choose any.</legend>
         <div class="checks">
-          {% for value, label in [("install", "Install help"), ("hourly", "Hourly sessions"), ("block", "A block of prepaid hours"), ("retainer", "Monthly support"), ("annual", "Annual support"), ("other", "Something else")] %}
+          {% for value, label in [("install", "Install help"), ("setup", "Full setup, with records moved in and training"), ("hourly", "Hourly sessions"), ("block", "A block of prepaid hours"), ("retainer", "Monthly support"), ("annual", "Annual support"), ("other", "Something else")] %}
           <label><input type="checkbox" name="services" value="{{ value }}"{% if value in values.get("services", []) %} checked{% endif %}> {{ label }}</label>
           {% endfor %}
         </div>
