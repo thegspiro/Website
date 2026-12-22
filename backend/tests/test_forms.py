@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from html import unescape
 
 import pytest
 from sqlalchemy import select
@@ -107,6 +108,31 @@ async def test_quote_opens_the_optional_part_when_it_has_an_error(client) -> Non
     response = await client.post("/quote", data=data)
     assert response.status_code == 422
     assert '<details class="card form-more" open>' in response.text
+
+
+async def test_timeline_from_an_older_form_survives_a_correction(client) -> None:  # noqa: ANN001
+    assert 'name="timeline"' not in (await client.get("/quote")).text
+    token = await _token(client, "/quote")
+    first = {**VALID_QUOTE, "timeline": 'Before "spring"', "email": "oops", "form_token": token}
+    page = await client.post("/quote", data=first)
+    assert page.status_code == 422
+    kept = re.search(r'type="hidden" name="timeline" value="([^"]*)"', page.text)
+    assert kept
+    token = re.search(r'name="form_token" value="([^"]+)"', page.text).group(1)
+    again = {**VALID_QUOTE, "timeline": unescape(kept.group(1)), "form_token": token}
+    assert (await client.post("/quote", data=again)).status_code == 303
+    async with get_sessionmaker()() as session:
+        stored = (await session.execute(select(QuoteRequest))).scalar_one()
+    assert stored.timeline == 'Before "spring"'
+
+
+async def test_timeline_that_is_too_long_can_be_corrected(client) -> None:  # noqa: ANN001
+    token = await _token(client, "/quote")
+    data = {**VALID_QUOTE, "timeline": "x" * 201, "form_token": token}
+    page = await client.post("/quote", data=data)
+    assert page.status_code == 422
+    assert 'id="timeline-error"' in page.text
+    assert 'type="hidden" name="timeline"' not in page.text
 
 
 async def test_missing_token_is_refused(client) -> None:  # noqa: ANN001

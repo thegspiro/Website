@@ -26,6 +26,13 @@
       {{ field_error(errors, "services") }}
     </div>
     {{ textarea_field("message", "Tell us more", values, errors, required=False, hint="What you use today, what you want to move over, and anything that worries you.") }}
+    {#- Not asked any more. A form opened before it was dropped can still send
+        one, so keep it through a correction. #}
+    {% if errors.get("timeline") %}
+    {{ text_field("timeline", "When do you need it?", values, errors) }}
+    {% elif values.get("timeline") %}
+    <input type="hidden" name="timeline" value="{{ values['timeline'] }}">
+    {% endif %}
     {#- Opens by itself when it holds an answer or an error, so neither is hidden. #}
     {%- set more = namespace(open=False) %}
     {%- for name in ("department_type", "member_count", "location", "contact_role", "phone", "hosting") %}{% if values.get(name) or errors.get(name) %}{% set more.open = True %}{% endif %}{% endfor %}
