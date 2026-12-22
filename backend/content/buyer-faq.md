@@ -4,6 +4,10 @@
 
 Nothing for the software. There is no fee per member, station or module. Your department pays for the computer or cloud server it runs on, and for support only if you want it. Paid help starts at $95 an hour, and [Support and pricing](/pricing) lists the rest.
 
+### Is it ready for our department?
+
+The current version is a release candidate: close to final, and meant to be tried by one department as a pilot first. Start with a small group or a few modules, and keep your current records until you are confident in it.
+
 ### Do we have to buy support?
 
 No. The guides in [Help](/help/) cover installing and running The Logbook, and anyone can ask a question or report a problem on GitHub. Paid support is there if you would rather have a person do it with you.

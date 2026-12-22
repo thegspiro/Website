@@ -406,3 +406,9 @@ async def test_pricing_shows_starting_prices_and_their_limits(client) -> None:  
 async def test_reply_time_is_the_same_wherever_it_is_given(client) -> None:  # noqa: ANN001
     for path in ("/pricing", "/quote", "/thanks"):
         assert "within two business days" in (await client.get(path)).text, path
+
+
+async def test_install_and_faq_say_it_is_a_release_candidate(client) -> None:  # noqa: ANN001
+    """Remove with the wording once The Logbook has a final release."""
+    for path in ("/install", "/faq"):
+        assert "is a release candidate" in (await client.get(path)).text, path
