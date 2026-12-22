@@ -49,8 +49,9 @@
         {{ field_error(errors, "department_type") }}
       </div>
       {#- Not type="number": browsers let "." and "e" into those, then send the
-          field blank, so the answer was lost without an error. #}
-      {{ text_field("member_count", "Number of members", values, errors, inputmode="numeric", maxlength=6) }}
+          field blank, so the answer was lost without an error. No short
+          maxlength either: it would cut a pasted number to a wrong one. #}
+      {{ text_field("member_count", "Number of members", values, errors, inputmode="numeric") }}
       {{ text_field("location", "City and state", values, errors) }}
       {{ text_field("contact_role", "Your role", values, errors, hint="For example chief, president, secretary or IT volunteer.") }}
       {{ text_field("phone", "Phone", values, errors, type="tel", autocomplete="tel", maxlength=40) }}

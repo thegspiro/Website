@@ -113,7 +113,10 @@ async def test_quote_opens_the_optional_part_when_it_has_an_error(client) -> Non
 @pytest.mark.parametrize(
     ("name", "value"),
     [
-        *(("member_count", v) for v in (".", "12.5", "35.0", "-5", "+35", "1e3", "abc", "0")),
+        *(
+            ("member_count", v)
+            for v in (".", "12.5", "35.0", "-5", "+35", "1e3", "abc", "0", "1000000")
+        ),
         *(("phone", v) for v in ("sdfdsf", "555-010-0000 ext", ".", "()-", "12345")),
     ],
 )
@@ -139,6 +142,13 @@ async def test_quote_accepts_usual_phone_formats(client, phone: str) -> None:  #
     async with get_sessionmaker()() as session:
         stored = (await session.execute(select(QuoteRequest))).scalar_one()
     assert (stored.phone, stored.member_count) == (phone, 120)
+
+
+async def test_member_count_is_not_cut_short_by_the_browser(client) -> None:  # noqa: ANN001
+    """A short maxlength would turn a pasted " 100000" into 10000, unnoticed."""
+    page = (await client.get("/quote")).text
+    field = re.search(r'<input id="member_count"[^>]*>', page)
+    assert field and 'maxlength="200"' in field.group(0)
 
 
 async def test_quote_page_loads_its_typing_filter(client) -> None:  # noqa: ANN001
