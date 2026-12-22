@@ -12,6 +12,12 @@ split_videos() rewrites that page in the build's clone, before MkDocs runs:
   A playlist longer than PAGE_SIZE continues on further pages.
 - The Videos tab lists the pages.
 
+Playlists, and the videos in each, are shown in chapter order. The page
+itself lists playlists by name; the chapter is the number that starts a
+video's file name in the list of uploads, video-production/youtube-links.csv
+("12-elections-03-voters.mp4" is chapter 12). Videos missing from that list
+go last.
+
 The player lines are copied as they are, for the docs-site's own hook to
 turn into players. A page in a layout this does not recognise is left alone,
 so a change to it upstream shows the long page again and loses no video.
@@ -19,6 +25,7 @@ so a change to it upstream shows the long page again and loses no video.
 
 from __future__ import annotations
 
+import csv
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -28,9 +35,14 @@ PAGE_SIZE = 24
 CARD_TITLES = 4
 OVERVIEW_TAB = "All playlists"
 
+LINKS_FILE = Path("video-production") / "youtube-links.csv"
+
 _COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
 _HEADING_RE = re.compile(r"^##\s+(\S.*?)\s*$")
 _VIDEO_RE = re.compile(r"^!youtube(-short)?\s+([A-Za-z0-9_-]{11})\s+(\S.*?)\s*$")
+_CHAPTER_RE = re.compile(r"^\s*(\d+)")
+# A bare video id, or the end of any common YouTube address.
+_UPLOAD_RE = re.compile(r"(?:^|[/=])([A-Za-z0-9_-]{11})(?=$|[?&#/])")
 _NAV_RE = re.compile(r"^(\s*)-\s*([^:\n]+?)\s*:\s*videos\.md[ \t]*$", re.MULTILINE)
 
 
@@ -68,6 +80,21 @@ def _text(value: str) -> str:
     return re.sub(r"[^\w\s,.'’?-]", lambda m: f"&#{ord(m.group())};", value)
 
 
+def chapters(source_repo: Path) -> dict[str, int]:
+    """YouTube id -> chapter, from the list of uploads. Empty without one."""
+    path = source_repo / LINKS_FILE
+    if not path.is_file():
+        return {}
+    found = {}
+    with path.open(newline="", encoding="utf-8") as handle:
+        for row in csv.DictReader(handle):
+            chapter = _CHAPTER_RE.match(row.get("file") or "")
+            upload = _UPLOAD_RE.search((row.get("youtube") or "").strip())
+            if chapter and upload:
+                found[upload.group(1)] = int(chapter.group(1))
+    return found
+
+
 def _slug(name: str, taken: set[str]) -> str:
     base = re.sub(r"[^a-z0-9]+", "-", name.lower().replace("'", "")).strip("-") or "playlist"
     slug, n = base, 2
@@ -77,8 +104,12 @@ def _slug(name: str, taken: set[str]) -> str:
     return slug
 
 
-def parse(text: str) -> list[Playlist] | None:
-    """The page's playlists in order, or None if it holds anything else."""
+def parse(text: str, chapter_of: dict[str, int] | None = None) -> list[Playlist] | None:
+    """The page's playlists, or None if it holds anything else.
+
+    Playlists go by their first chapter, and the videos in each by chapter;
+    ties, and videos of no known chapter, keep the page's order.
+    """
     groups: list[tuple[str, list[Video]]] = []
     for line in _COMMENT_RE.sub("", text).splitlines():
         heading, video = _HEADING_RE.match(line), _VIDEO_RE.match(line)
@@ -90,6 +121,14 @@ def parse(text: str) -> list[Playlist] | None:
             )
         elif line.strip() and (groups or line.startswith("!youtube")):
             return None
+
+    def chapter(video: Video) -> float:
+        return (chapter_of or {}).get(video.youtube_id, float("inf"))
+
+    for _, videos in groups:
+        videos.sort(key=chapter)
+    groups.sort(key=lambda group: min(map(chapter, group[1]), default=float("inf")))
+
     playlists = []
     taken: set[str] = set()
     for name, videos in groups:
@@ -169,7 +208,7 @@ def split_videos(docs_site: Path) -> bool:
     folder = docs_site / "content" / "videos"
     if not source.is_file() or not nav.is_file() or folder.exists():
         return False
-    playlists = parse(source.read_text("utf-8"))
+    playlists = parse(source.read_text("utf-8"), chapters(docs_site.parent))
     nav_text = nav.read_text("utf-8")
     entry = _NAV_RE.search(nav_text)
     if playlists is None or entry is None:

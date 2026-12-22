@@ -41,7 +41,9 @@ A background worker checks The Logbook's repository every
   `/help/faq/` redirect to `/features`, `/` and `/faq`. The Logbook's one
   Videos page is split up: `/help/videos/` shows a card for each playlist,
   and each playlist (a `##` heading in `docs-site/content/videos.md`) gets
-  its own page, continued on further pages after 24 videos. New videos and
+  its own page, continued on further pages after 24 videos. Playlists and
+  their videos are in chapter order, from the number that starts each file name in
+  `video-production/youtube-links.csv`. New videos and
   playlists need no change here. A change to the
   overlay rebuilds `/help` at the next check even if the source has not
   changed.
