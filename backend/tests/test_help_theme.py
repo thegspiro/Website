@@ -17,7 +17,7 @@ from app.help_theme import (
     overlay_files,
     render_chrome,
 )
-from app.help_theme.videos import PAGE_SIZE, parse, split_videos
+from app.help_theme.videos import LINKS_FILE, PAGE_SIZE, chapters, parse, split_videos
 
 ROOT_NAV = """# Top-level tabs.
 nav:
@@ -190,6 +190,51 @@ def test_videos_become_an_overview_and_a_page_per_playlist(tmp_path: Path) -> No
         "      - videos/elections-deep-dive.md\n"
         "      - videos/quick-tips.md\n",
     )
+
+
+def test_playlists_are_in_chapter_order(tmp_path: Path) -> None:
+    docs_site = _docs_site(tmp_path)
+    (docs_site / "content" / "videos.md").write_text(
+        "# Videos\n"
+        "## Elections\n!youtube ggghOhk67AM Voting\n!youtube _mSMqeXZKQU Results\n"
+        "## Extras\n!youtube AAAAAAAAAAA Not in the list\n"
+        "## Member Guide\n!youtube TQhQRMcWh4g Profile\n"
+        "## Officer\n!youtube PAQM-Ibk_Gk Programs\n"
+    )
+    links = tmp_path / LINKS_FILE
+    links.parent.mkdir()
+    links.write_text(
+        "file,youtube\n"
+        "12-elections-06-results.mp4,_mSMqeXZKQU\n"
+        "12-elections-03-voters.mp4,https://youtu.be/ggghOhk67AM?si=x\n"
+        "6-member-07-profile.mp4,https://www.youtube.com/watch?feature=emb_rel_end&v=TQhQRMcWh4g\n"
+        "05-officer-04-programs.mp4,PAQM-Ibk_Gk\n"
+        "05-officer-05-next.mp4,\n"
+    )
+    assert chapters(tmp_path) == {
+        "_mSMqeXZKQU": 12,
+        "ggghOhk67AM": 12,
+        "TQhQRMcWh4g": 6,
+        "PAQM-Ibk_Gk": 5,
+    }
+    assert split_videos(docs_site)
+    order = ["officer", "member-guide", "elections", "extras"]
+    nav = (docs_site / "nav" / "root.nav.yml").read_text()
+    cards = (docs_site / "content" / "videos.md").read_text()
+    for text, form in ((nav, "- videos/{}.md"), (cards, "](videos/{}.md)\n")):
+        places = [text.index(form.format(name)) for name in order]
+        assert places == sorted(places)
+    # Videos of one chapter keep the page's own order.
+    page = (docs_site / "content" / "videos" / "elections.md").read_text()
+    assert page.index("Voting") < page.index("Results")
+
+
+def test_a_playlist_across_chapters_is_in_chapter_order() -> None:
+    # Shorts are listed by file name, where "12a" comes before "8a".
+    text = "## Quick Tips\n!youtube-short AAAAAAAAAAA Twelve\n!youtube-short BBBBBBBBBBB Eight\n"
+    playlists = parse(text, {"AAAAAAAAAAA": 12, "BBBBBBBBBBB": 8})
+    assert playlists is not None
+    assert [video.title for video in playlists[0].videos] == ["Eight", "Twelve"]
 
 
 def test_a_long_playlist_continues_on_further_pages() -> None:
