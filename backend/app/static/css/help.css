@@ -148,6 +148,10 @@ body {
   .lb-help-hero__title { font-size: 1.6rem; }
 }
 
+/* No paragraph sign beside a heading on hover. The headings keep their
+   addresses, so links to a section still work. */
+.md-typeset .headerlink { display: none; }
+
 /* Previous and next links stay; the theme's own bottom bar gives way to the
    site footer. */
 .md-footer { background: var(--surface); color: var(--text); border-top: 1px solid var(--border); }
