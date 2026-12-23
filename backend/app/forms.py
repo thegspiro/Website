@@ -13,6 +13,9 @@ from app.models import DEPARTMENT_TYPES, HOSTING_CHOICES, SERVICE_CHOICES
 # mailbox) but not in the domain, where they are never valid.
 EMAIL_RE = re.compile(r"^[^@\s<>\"]+@[^@\s<>\"']+\.[^@\s<>\"']+$")
 PHONE_RE = re.compile(r"^[0-9+().\-\s]{0,40}$")
+COUNT_RE = re.compile(r"[0-9]+")
+# A local number without its area code. Shorter than this can't be called.
+MIN_PHONE_DIGITS = 7
 
 
 def _strip(value: Any) -> Any:
@@ -47,8 +50,16 @@ class QuoteForm(BaseModel):
 
     @field_validator("member_count", mode="before")
     @classmethod
-    def _blank_count(cls, value: Any) -> Any:
-        return None if isinstance(value, str) and not value.strip() else value
+    def _count(cls, value: Any) -> Any:
+        if not isinstance(value, str):
+            return value
+        value = value.strip()
+        if not value:
+            return None
+        # Digits only: int parsing would also take "35.0", "+35" and "3_5".
+        if not COUNT_RE.fullmatch(value):
+            raise ValueError("Enter a whole number, using digits only")
+        return value
 
     @field_validator("department_type")
     @classmethod
@@ -82,6 +93,8 @@ class QuoteForm(BaseModel):
     def _phone(cls, value: str) -> str:
         if not PHONE_RE.match(value):
             raise ValueError("Use digits, spaces and + ( ) - only")
+        if value and sum(c in "0123456789" for c in value) < MIN_PHONE_DIGITS:
+            raise ValueError("Enter a full phone number, with at least 7 digits")
         return value
 
 

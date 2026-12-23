@@ -110,6 +110,56 @@ async def test_quote_opens_the_optional_part_when_it_has_an_error(client) -> Non
     assert '<details class="card form-more" open>' in response.text
 
 
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        *(
+            ("member_count", v)
+            for v in (".", "12.5", "35.0", "-5", "+35", "1e3", "abc", "0", "1000000")
+        ),
+        *(("phone", v) for v in ("sdfdsf", "555-010-0000 ext", ".", "()-", "12345")),
+    ],
+)
+async def test_quote_number_fields_refuse_other_text(
+    client, name: str, value: str  # noqa: ANN001
+) -> None:
+    token = await _token(client, "/quote")
+    response = await client.post("/quote", data={**VALID_QUOTE, name: value, "form_token": token})
+    assert response.status_code == 422
+    assert f'id="{name}-error"' in response.text
+    # What was typed comes back beside the error, so it can be corrected.
+    assert f'name="{name}" type="{"tel" if name == "phone" else "text"}" value="{value}"' in (
+        response.text
+    )
+    assert await _count(QuoteRequest) == 0
+
+
+@pytest.mark.parametrize("phone", ["5550100000", "+1 (555) 010-0000", "555.010.0000", "010-0000"])
+async def test_quote_accepts_usual_phone_formats(client, phone: str) -> None:  # noqa: ANN001
+    token = await _token(client, "/quote")
+    data = {**VALID_QUOTE, "phone": phone, "member_count": " 120 ", "form_token": token}
+    assert (await client.post("/quote", data=data)).status_code == 303
+    async with get_sessionmaker()() as session:
+        stored = (await session.execute(select(QuoteRequest))).scalar_one()
+    assert (stored.phone, stored.member_count) == (phone, 120)
+
+
+async def test_member_count_is_not_cut_short_by_the_browser(client) -> None:  # noqa: ANN001
+    """A short maxlength would turn a pasted " 100000" into 10000, unnoticed."""
+    page = (await client.get("/quote")).text
+    field = re.search(r'<input id="member_count"[^>]*>', page)
+    assert field and 'maxlength="200"' in field.group(0)
+
+
+async def test_quote_page_loads_its_typing_filter(client) -> None:  # noqa: ANN001
+    page = (await client.get("/quote")).text
+    src = re.search(r'<script src="(/static/js/[^"]+)" defer>', page)
+    assert src
+    script = await client.get(src.group(1))
+    assert script.status_code == 200
+    assert "javascript" in script.headers["content-type"]
+
+
 async def test_timeline_from_an_older_form_survives_a_correction(client) -> None:  # noqa: ANN001
     assert 'name="timeline"' not in (await client.get("/quote")).text
     token = await _token(client, "/quote")
