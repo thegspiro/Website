@@ -105,9 +105,9 @@ admin dashboard. Open one to:
 
 - **Reply.** The person gets your reply by email from `MAIL_FROM`, with their
   message quoted below it, and the page shows whether the email went out. Email
-  has to be set up first (see below). Their answer arrives in that mailbox, not
-  on the page: paste it in with **Add an answer they emailed you** to keep the
-  conversation together.
+  has to be set up first (see below). Their answer arrives in that mailbox. With
+  `IMAP_HOST` set it is added to the page within a few minutes; otherwise paste
+  it in with **Add an answer they emailed you**.
 - **Convert to ticket.** This makes a ticket handled by you with the whole
   conversation and your private notes (as an internal note), and closes the
   request. Pick a department or name a new one; the person becomes a contact
@@ -211,6 +211,32 @@ Emails are saved with the change they report, and the worker sends them
 within a minute. A failed send is retried with a growing delay, up to 8
 tries. The admin dashboard shows how many are waiting, any that could not be
 sent, and the last error.
+
+#### Answers people send by email
+
+Set `IMAP_HOST=imap.gmail.com` and restart, and the worker reads new mail in
+the support mailbox's inbox every two minutes. It signs in with `SMTP_USERNAME`
+and `SMTP_PASSWORD` unless `IMAP_USERNAME` and `IMAP_PASSWORD` are set. In
+Google Workspace, IMAP access must be on for the mailbox (Admin console > Apps
+> Google Workspace > Gmail > End User Access).
+
+- **Matching:** an answer is matched by the Message-ID of the email it replies
+  to. If a mail program drops that, the tag in the subject, such as
+  `[Message #12]`, is used, but only for people who wrote in through a public
+  form and only from the address they gave.
+- **What happens:** the new text is added to the conversation without the
+  quoted history, and the request goes back to new or the ticket to waiting on
+  you, even if it was closed. An answer from a different address says so.
+- **Automatic replies** are added but change nothing else. **Returned mail**
+  marks the reply it carried as not delivered.
+- **Attached files** are named in the conversation but stay in the mailbox.
+- **Your mailbox is only read.** Nothing is marked read, moved or deleted. Mail
+  that answers none of the site's emails is skipped by its headers and not
+  stored. Only the inbox is read, so a Gmail filter that archives answers hides
+  them from the site.
+
+The first read looks back seven days. The admin dashboard's Email section shows
+when the mailbox was last read, or why it could not be.
 
 ### Legal pages
 
@@ -383,6 +409,10 @@ The inquiry upgrade (migration `20261224_0009`) adds one table and three empty
 columns. Existing quote requests, messages and tickets are unchanged. To undo
 it, run `alembic downgrade 20261212_0008` before going back to the older
 version; that deletes the replies saved on requests but keeps every ticket.
+
+The mailbox upgrade (migration `20261224_0010`) adds one table and two empty
+columns, and nothing is read until `IMAP_HOST` is set. Rolling it back
+(`alembic downgrade 20261224_0009`) drops them; answers already added stay.
 
 ### Server commands
 

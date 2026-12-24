@@ -28,7 +28,8 @@ from app.admin_auth import (
 from app.admin_nav import admin_nav
 from app.config import Settings, get_settings
 from app.db import get_session
-from app.mail import outbox_status
+from app.mail import outbox_status, reading_enabled
+from app.mailbox import READ_JOB
 from app.models import (
     CONTACT_STATUSES,
     REQUEST_STATUSES,
@@ -319,6 +320,7 @@ async def dashboard(
     }
     new_counts["tickets"] = await tickets_waiting(session)
     jobs = list((await session.execute(select(SyncState).order_by(SyncState.job))).scalars())
+    reading = next((j for j in jobs if j.job == READ_JOB), None)
     quotes = list((await session.execute(quotes_q)).scalars())
     contacts = list((await session.execute(contacts_q)).scalars())
     return render(
@@ -332,7 +334,9 @@ async def dashboard(
             "quote_pages": _pager(status, "qpage", qpage, len(quotes) > PAGE_SIZE, cpage=cpage),
             "contact_pages": _pager(status, "cpage", cpage, len(contacts) > PAGE_SIZE, qpage=qpage),
             "new_counts": new_counts,
-            "jobs": jobs,
+            "jobs": [j for j in jobs if j.job != READ_JOB],
+            "reading_on": reading_enabled(settings),
+            "reading": reading,
             "mail": await outbox_status(session, settings),
             "support": await support_overview(session, utcnow()),
             "priority_labels": PRIORITY_LABELS,

@@ -24,7 +24,7 @@
     <article class="thread-message{% if ours %} from-support{% endif %}">
       <span class="avatar" aria-hidden="true">{% if ours %}LB{% else %}{{ person.split()[:2]|map("first")|join|upper }}{% endif %}</span>
       <div class="bubble">
-        <p class="hint"><strong>{% if ours %}Support ({{ reply.admin or "former admin" }}){% else %}{{ person }}{% endif %}</strong> · {{ reply.r.created_at.strftime("%Y-%m-%d %H:%M") }} UTC{% if not ours %} · added by {{ reply.admin or "a former admin" }}{% endif %}</p>
+        <p class="hint"><strong>{% if ours %}Support ({{ reply.admin or "former admin" }}){% else %}{{ person }}{% endif %}</strong> · {{ reply.r.created_at.strftime("%Y-%m-%d %H:%M") }} UTC{% if not ours %} · {% if reply.admin %}added by {{ reply.admin }}{% else %}by email{% endif %}{% endif %}</p>
         <p class="message-body">{{ reply.r.body }}</p>
         {% if reply.delivery %}<p class="{% if reply.failed %}field-error{% else %}hint{% endif %}">{{ reply.delivery }}</p>{% endif %}
       </div>
@@ -52,7 +52,7 @@
       <div class="field">
         <label for="body">Email to {{ person }} <span class="hint">({{ item.email }})</span></label>
         <textarea id="body" name="body" maxlength="{{ max_reply }}" required aria-describedby="body-hint">{{ body }}</textarea>
-        <p class="hint" id="body-hint">Sent from {{ mail_from }} with their message quoted below yours. Their answer arrives in that mailbox.</p>
+        <p class="hint" id="body-hint">Sent from {{ mail_from }} with their message quoted below yours. Their answer {% if reading_on %}is added here within a few minutes of arriving{% else %}arrives in that mailbox{% endif %}.</p>
       </div>
       <button class="button" type="submit">Send reply</button>
     </form>

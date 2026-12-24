@@ -35,6 +35,8 @@ item says how to check it.
 - [ ] `SMTP_HOST`, `SMTP_USERNAME`, an app password in `SMTP_PASSWORD`, and
       `MAIL_FROM` set. `MAIL_NOTIFY_TO` set if alerts should go somewhere
       other than `MAIL_FROM`.
+- [ ] `IMAP_HOST=imap.gmail.com` set to add emailed answers to their
+      conversations, and the dashboard's Email section shows the last read.
 - [ ] `SECURITY_CONTACT` set, and `/.well-known/security.txt` shows it.
 - [ ] The admin dashboard's Email section says email is on and shows no
       failures.

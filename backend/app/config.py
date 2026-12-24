@@ -119,6 +119,15 @@ class Settings(BaseSettings):
     # Empty means MAIL_FROM.
     mail_notify_to: str = ""
 
+    # Reading people's emailed answers from the support mailbox over IMAP.
+    # Off until IMAP_HOST is set (imap.gmail.com for Google Workspace). The
+    # mailbox is opened read-only. An empty username or password means the
+    # SMTP one.
+    imap_host: str = ""
+    imap_port: int = Field(default=993, ge=1, le=65535)
+    imap_username: str = ""
+    imap_password: str = ""
+
     # Where people report security problems, published at
     # /.well-known/security.txt (RFC 9116): an email address or an https://
     # page. Empty means the file is not served.

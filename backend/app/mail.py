@@ -23,7 +23,7 @@ from email.message import EmailMessage
 from email.utils import formataddr, make_msgid
 
 from loguru import logger
-from sqlalchemy import exists, func, or_, select
+from sqlalchemy import Select, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.admin_auth import utcnow
@@ -35,8 +35,10 @@ from app.models import (
     CustomerUser,
     Department,
     EmailOutbox,
+    InquiryReply,
     QuoteRequest,
     Ticket,
+    TicketMessage,
 )
 
 MAX_ATTEMPTS = 8
@@ -45,6 +47,8 @@ BATCH = 20
 LEASE = timedelta(minutes=10)
 # A ticket reply sent in full to a contact who has no portal sign-in.
 FULL_REPLY = "support_reply_full"
+# A reply to someone who used a public form, before there is a ticket.
+INQUIRY_REPLY = "inquiry_reply"
 # How much of the first message is quoted under a reply.
 QUOTED_CHARS = 2000
 
@@ -70,6 +74,7 @@ async def queue_email(
     kind: str,
     *,
     customer: CustomerUser | None = None,
+    in_reply_to: str | None = None,
 ) -> EmailOutbox | None:
     """Add an email to the outbox. Does nothing when email is not set up or
     there is nobody to send to, and returns the queued row otherwise. The
@@ -86,10 +91,24 @@ async def queue_email(
         subject=one_line(subject),
         body_text=body,
         kind=kind,
+        message_id=make_msgid(domain=settings.mail_from.rsplit("@", 1)[-1]),
+        in_reply_to=in_reply_to,
         next_attempt_at=utcnow().replace(microsecond=0),
     )
     session.add(row)
     return row
+
+
+def reading_enabled(settings: Settings) -> bool:
+    """Whether emailed answers are read from the support mailbox."""
+    return bool(settings.imap_host and imap_login(settings)[0])
+
+
+def imap_login(settings: Settings) -> tuple[str, str]:
+    return (
+        settings.imap_username or settings.smtp_username,
+        settings.imap_password or settings.smtp_password,
+    )
 
 
 def support_inbox(settings: Settings) -> str:
@@ -132,8 +151,38 @@ async def notify_ticket_opened(
     )
 
 
+def in_mailbox(settings: Settings, address: str) -> bool:
+    """Whether this address is the mailbox answers are read from. An answer
+    that arrived there needs no alert sent to the same place."""
+    own = {settings.mail_from.lower(), imap_login(settings)[0].lower()}
+    return address.lower() in own
+
+
+async def notify_inquiry_answered(
+    session: AsyncSession, settings: Settings, kind: str, item_id: int
+) -> None:
+    """Someone answered a reply by email, before there is a ticket."""
+    if in_mailbox(settings, support_inbox(settings)):
+        return
+    what, path = ("quote request", "quotes") if kind == "quote" else ("message", "contacts")
+    link = f"{settings.public_base_url}/admin/{path}/{item_id}"
+    await queue_email(
+        session,
+        settings,
+        support_inbox(settings),
+        f"New answer on {what} #{item_id}",
+        f"Someone answered your reply on {what} #{item_id}.\n\nOpen it in admin:\n{link}\n",
+        "inquiry_answered",
+    )
+
+
 async def notify_customer_replied(
-    session: AsyncSession, settings: Settings, ticket: Ticket, department: Department
+    session: AsyncSession,
+    settings: Settings,
+    ticket: Ticket,
+    department: Department,
+    *,
+    by_email: bool = False,
 ) -> None:
     """To whoever handles the ticket, or the support inbox when nobody does."""
     to = support_inbox(settings)
@@ -141,6 +190,8 @@ async def notify_customer_replied(
         owner = await session.get(AdminUser, ticket.assignee_id)
         if owner is not None and owner.is_active:
             to = owner.email
+    if by_email and in_mailbox(settings, to):
+        return
     link = f"{settings.public_base_url}/admin/tickets/{ticket.id}"
     await queue_email(
         session,
@@ -219,9 +270,12 @@ async def email_inquiry_reply(
 ) -> EmailOutbox | None:
     """Email a reply to someone who used a public form."""
     if isinstance(item, QuoteRequest):
-        subject = f"Your quote request for {item.department_name}"
+        subject = f"[Request #{item.id}] Your quote request for {item.department_name}"
+        link = InquiryReply.quote_request_id
     else:
-        subject = f"Re: {item.subject}"
+        subject = f"[Message #{item.id}] Re: {item.subject}"
+        link = InquiryReply.contact_message_id
+    previous = select(InquiryReply.email_id).where(link == item.id)
     text = f"{body}\n\n{SIGN_OFF}"
     original = item.message.strip()
     if original:
@@ -229,7 +283,28 @@ async def email_inquiry_reply(
             original = original[:QUOTED_CHARS] + "…"
         quoted = "\n".join(f"> {line}".rstrip() for line in original.splitlines())
         text += f"\nOn {long_date(item.created_at)} you wrote:\n{quoted}\n"
-    return await queue_email(session, settings, item.email, subject, text, "inquiry_reply")
+    return await queue_email(
+        session,
+        settings,
+        item.email,
+        subject,
+        text,
+        INQUIRY_REPLY,
+        in_reply_to=await _last_message_id(session, previous),
+    )
+
+
+async def _last_message_id(
+    session: AsyncSession, email_ids: Select[tuple[int | None]]
+) -> str | None:
+    """The Message-ID of the newest of these emails."""
+    query = (
+        select(EmailOutbox.message_id)
+        .where(EmailOutbox.id.in_(email_ids), EmailOutbox.message_id.is_not(None))
+        .order_by(EmailOutbox.id.desc())
+        .limit(1)
+    )
+    return (await session.execute(query)).scalar_one_or_none()
 
 
 async def notify_support_replied(
@@ -247,6 +322,9 @@ async def notify_support_replied(
             f"{body}\n\n{SIGN_OFF}",
             FULL_REPLY,
             customer=email_only,
+            in_reply_to=await _last_message_id(
+                session, select(TicketMessage.email_id).where(TicketMessage.ticket_id == ticket.id)
+            ),
         )
     contact = await _ticket_contact(session, ticket)
     if contact is None:
@@ -339,7 +417,12 @@ def send_smtp(settings: Settings, row: EmailOutbox) -> None:
     message["From"] = formataddr((settings.mail_from_name, settings.mail_from))
     message["To"] = smtp_address(row.to_addr)
     message["Subject"] = row.subject
-    message["Message-ID"] = make_msgid(domain=settings.mail_from.rsplit("@", 1)[-1])
+    message["Message-ID"] = row.message_id or make_msgid(
+        domain=settings.mail_from.rsplit("@", 1)[-1]
+    )
+    if row.in_reply_to:
+        message["In-Reply-To"] = row.in_reply_to
+        message["References"] = row.in_reply_to
     message.set_content(row.body_text)
     context = ssl.create_default_context()
     timeout = settings.smtp_timeout_seconds

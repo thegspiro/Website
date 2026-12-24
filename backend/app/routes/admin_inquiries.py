@@ -21,7 +21,7 @@ from app.admin_auth import audit, check_csrf, require_admin, utcnow
 from app.admin_nav import admin_nav
 from app.config import Settings, get_settings
 from app.db import get_session
-from app.mail import delivery_text, email_inquiry_reply, mail_enabled
+from app.mail import delivery_text, email_inquiry_reply, mail_enabled, reading_enabled
 from app.models import (
     CONTACT_STATUSES,
     DEFAULT_PRIORITY,
@@ -234,6 +234,7 @@ async def _page(
             ],
             "mail_on": mail_enabled(settings),
             "mail_from": settings.mail_from,
+            "reading_on": reading_enabled(settings),
             "max_reply": MAX_REPLY,
             "canned": list(
                 (await session.execute(select(CannedReply).order_by(CannedReply.title))).scalars()

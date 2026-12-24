@@ -51,7 +51,7 @@
   <p class="hint">Tip: <a href="/admin/canned">save replies you send often</a> to start from them here.</p>
   {% endif %}
   {% if email_contact %}
-  <p class="hint">{{ email_contact.name }} has no portal sign-in, so {% if mail_on %}your reply is emailed in full to {{ email_contact.email }}, and their answer arrives in {{ mail_from }}{% else %}replies would go by email, and email is off{% endif %}. To move them to the portal, create an invite link on the <a href="/admin/departments/{{ dept.id }}">department page</a>.</p>
+  <p class="hint">{{ email_contact.name }} has no portal sign-in, so {% if mail_on %}your reply is emailed in full to {{ email_contact.email }}, and their answer {% if reading_on %}is added here within a few minutes of arriving{% else %}arrives in {{ mail_from }}{% endif %}{% else %}replies would go by email, and email is off{% endif %}. To move them to the portal, create an invite link on the <a href="/admin/departments/{{ dept.id }}">department page</a>.</p>
   {% endif %}
   <form class="form" method="post" action="/admin/tickets/{{ ticket.id }}" enctype="multipart/form-data">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">

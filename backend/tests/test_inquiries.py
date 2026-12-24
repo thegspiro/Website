@@ -127,7 +127,7 @@ async def test_a_reply_is_emailed_and_kept(client, mail_on: Settings) -> None:  
     assert sent.status_code == 303
     [email] = await _all(EmailOutbox)
     assert email.to_addr == "Pat@Example.org" and email.customer_user_id is None
-    assert email.subject == "Re: Moving our records"
+    assert email.subject == f"[Message #{item}] Re: Moving our records"
     assert email.body_text.startswith("Yes, gladly.\n")
     assert "> Can you help us <b>move</b>?\n> We have ten years of them." in email.body_text
     [stored] = await _all(ContactMessage)
@@ -205,7 +205,7 @@ async def test_quote_replies_and_answers(client, mail_on: Settings) -> None:  # 
     page = f"/admin/quotes/{item}"
     assert (await _send(client, page, "reply", body="How many stations?")).status_code == 303
     [email] = await _all(EmailOutbox)
-    assert email.subject == "Your quote request for Pine Hollow VFD"
+    assert email.subject == f"[Request #{item}] Your quote request for Pine Hollow VFD"
     assert "you wrote" not in email.body_text  # they left the message empty
     assert (await _all(QuoteRequest))[0].status == "reviewed"
     assert (await _send(client, page, "answer", body="Two stations.")).status_code == 303

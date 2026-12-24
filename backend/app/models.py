@@ -489,12 +489,32 @@ class EmailOutbox(Base):
     subject: Mapped[str] = mapped_column(String(200))
     body_text: Mapped[str] = mapped_column(Text)
     kind: Mapped[str] = mapped_column(String(32))
+    # The email's Message-ID, which a reply names in its headers: that is how
+    # an answer finds its conversation. NULL on rows older than this column.
+    message_id: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
+    # The Message-ID of the previous email in the conversation, so mail
+    # programs show them as one thread.
+    in_reply_to: Mapped[str | None] = mapped_column(String(255), nullable=True)
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     last_error: Mapped[str] = mapped_column(String(255), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     next_attempt_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     sent_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     gave_up_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class InboundEmail(Base):
+    """An email from the support mailbox that was handled, so it is never
+    added twice. Mail that belongs to no conversation is not recorded."""
+
+    __tablename__ = "inbound_emails"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # SHA-256 of the email's Message-ID.
+    message_key: Mapped[str] = mapped_column(String(64), unique=True)
+    # "answer", "auto_reply" or "returned".
+    outcome: Mapped[str] = mapped_column(String(16))
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
 QUOTE_STATUSES = ("draft", "sent", "accepted", "declined", "withdrawn")

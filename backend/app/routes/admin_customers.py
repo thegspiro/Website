@@ -31,7 +31,13 @@ from app.attachments import (
 from app.config import Settings, get_settings
 from app.db import get_session
 from app.forms import PHONE_RE, Text, _email, errors_by_field
-from app.mail import delivery_text, email_only_contact, mail_enabled, notify_support_replied
+from app.mail import (
+    delivery_text,
+    email_only_contact,
+    mail_enabled,
+    notify_support_replied,
+    reading_enabled,
+)
 from app.models import (
     DEPARTMENT_TYPES,
     HOSTING_CHOICES,
@@ -834,6 +840,7 @@ async def _ticket_page(
             "email_contact": await email_only_contact(session, ticket),
             "mail_on": mail_enabled(settings),
             "mail_from": settings.mail_from,
+            "reading_on": reading_enabled(settings),
             "answer": "",
             "statuses": TICKET_STATUSES,
             "problem": problem,
