@@ -7,7 +7,9 @@ minute and retries failures with a growing delay.
 
 Emails to departments say that something happened and link to the portal;
 they never include the message itself, since tickets can hold details a
-department would not want sitting in an inbox.
+department would not want sitting in an inbox. The exception is someone who
+wrote in through a public form and has no portal sign-in: email is the only
+way to reach them, so they get the reply itself.
 """
 
 from __future__ import annotations
@@ -21,17 +23,30 @@ from email.message import EmailMessage
 from email.utils import formataddr, make_msgid
 
 from loguru import logger
-from sqlalchemy import func, select
+from sqlalchemy import exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.admin_auth import utcnow
 from app.config import Settings
-from app.models import AdminUser, CustomerUser, Department, EmailOutbox, Ticket
+from app.models import (
+    AdminUser,
+    ContactMessage,
+    CustomerInvite,
+    CustomerUser,
+    Department,
+    EmailOutbox,
+    QuoteRequest,
+    Ticket,
+)
 
 MAX_ATTEMPTS = 8
 BATCH = 20
 # How long a claimed row is left alone before another run may try it again.
 LEASE = timedelta(minutes=10)
+# A ticket reply sent in full to a contact who has no portal sign-in.
+FULL_REPLY = "support_reply_full"
+# How much of the first message is quoted under a reply.
+QUOTED_CHARS = 2000
 
 Sender = Callable[[Settings, EmailOutbox], None]
 
@@ -170,10 +185,72 @@ async def contact_for_department(session: AsyncSession, department_id: int) -> C
     ).scalar_one_or_none()
 
 
-async def notify_support_replied(session: AsyncSession, settings: Settings, ticket: Ticket) -> None:
+async def email_only_contact(session: AsyncSession, ticket: Ticket) -> CustomerUser | None:
+    """The person to answer by email instead of in the portal, if this ticket
+    has one: it came from a public form, and the person who wrote in has
+    never set up a portal sign-in. Someone who had one and is being reset
+    keeps getting notices only."""
+    if ticket.opened_by is None:
+        return None
+    contact = await session.get(CustomerUser, ticket.opened_by)
+    if contact is None or not contact.is_active or contact.password_hash is not None:
+        return None
+    from_form, had_sign_in = (
+        await session.execute(
+            select(
+                or_(
+                    exists().where(QuoteRequest.ticket_id == ticket.id),
+                    exists().where(ContactMessage.ticket_id == ticket.id),
+                ),
+                exists().where(
+                    CustomerInvite.user_id == contact.id, CustomerInvite.used_at.is_not(None)
+                ),
+            )
+        )
+    ).one()
+    return contact if from_form and not had_sign_in else None
+
+
+SIGN_OFF = "--\nThe Logbook support\nReply to this email to answer us.\n"
+
+
+async def email_inquiry_reply(
+    session: AsyncSession, settings: Settings, item: QuoteRequest | ContactMessage, body: str
+) -> EmailOutbox | None:
+    """Email a reply to someone who used a public form."""
+    if isinstance(item, QuoteRequest):
+        subject = f"Your quote request for {item.department_name}"
+    else:
+        subject = f"Re: {item.subject}"
+    text = f"{body}\n\n{SIGN_OFF}"
+    original = item.message.strip()
+    if original:
+        if len(original) > QUOTED_CHARS:
+            original = original[:QUOTED_CHARS] + "…"
+        quoted = "\n".join(f"> {line}".rstrip() for line in original.splitlines())
+        text += f"\nOn {long_date(item.created_at)} you wrote:\n{quoted}\n"
+    return await queue_email(session, settings, item.email, subject, text, "inquiry_reply")
+
+
+async def notify_support_replied(
+    session: AsyncSession, settings: Settings, ticket: Ticket, body: str
+) -> EmailOutbox | None:
+    """Tell the contact about a reply. Returns the email only when it carries
+    the whole reply, because the contact has no portal sign-in."""
+    email_only = await email_only_contact(session, ticket)
+    if email_only is not None:
+        return await queue_email(
+            session,
+            settings,
+            email_only.email,
+            f"[Ticket #{ticket.id}] {ticket.subject}",
+            f"{body}\n\n{SIGN_OFF}",
+            FULL_REPLY,
+            customer=email_only,
+        )
     contact = await _ticket_contact(session, ticket)
     if contact is None:
-        return
+        return None
     link = f"{settings.public_base_url}/portal/tickets/{ticket.id}"
     await queue_email(
         session,
@@ -189,6 +266,7 @@ async def notify_support_replied(session: AsyncSession, settings: Settings, tick
         "support_replied",
         customer=contact,
     )
+    return None
 
 
 def long_date(value: datetime) -> str:
@@ -348,9 +426,15 @@ async def send_pending(
             await _reroute_if_owner_disabled(session, settings, row)
         if row.customer_user_id is not None:
             contact = await session.get(CustomerUser, row.customer_user_id)
-            if not can_sign_in(contact):
+            if row.kind == FULL_REPLY:
+                allowed = contact is not None and contact.is_active
+                reason = "Not sent: the contact was disabled"
+            else:
+                allowed = can_sign_in(contact)
+                reason = "Not sent: the contact can no longer sign in"
+            if not allowed:
                 row.gave_up_at = now
-                row.last_error = "Not sent: the contact can no longer sign in"
+                row.last_error = reason
                 await session.commit()
                 continue
         await session.commit()  # end the read transaction before the network call
@@ -377,6 +461,20 @@ async def send_pending(
     if sent:
         logger.info("sent {} email(s)", sent)
     return sent, failed
+
+
+def delivery_text(email: EmailOutbox | None) -> str:
+    """What became of an email, for the admin page beside the reply it
+    carried."""
+    if email is None:
+        return ""
+    if email.sent_at is not None:
+        return f"Emailed to {email.to_addr}"
+    if email.gave_up_at is not None:
+        return f"Not delivered to {email.to_addr}: {email.last_error}"
+    if email.last_error:
+        return f"Trying again to email {email.to_addr}: {email.last_error}"
+    return f"Waiting to be emailed to {email.to_addr}"
 
 
 async def outbox_status(session: AsyncSession, settings: Settings) -> dict[str, object]:

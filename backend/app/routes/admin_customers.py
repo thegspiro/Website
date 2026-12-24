@@ -31,7 +31,7 @@ from app.attachments import (
 from app.config import Settings, get_settings
 from app.db import get_session
 from app.forms import PHONE_RE, Text, _email, errors_by_field
-from app.mail import notify_support_replied
+from app.mail import delivery_text, email_only_contact, mail_enabled, notify_support_replied
 from app.models import (
     DEPARTMENT_TYPES,
     HOSTING_CHOICES,
@@ -41,11 +41,14 @@ from app.models import (
     AdminSession,
     AdminUser,
     CannedReply,
+    ContactMessage,
     CustomerInvite,
     CustomerUser,
     Department,
+    EmailOutbox,
     HourBlock,
     Quote,
+    QuoteRequest,
     ResponseTarget,
     Ticket,
     TicketAttachment,
@@ -759,6 +762,30 @@ async def _last_message_id(
     return (await session.execute(query)).scalar_one()
 
 
+async def _source_inquiry(session: AsyncSession, ticket_id: int) -> dict[str, str] | None:
+    """The quote request or contact message a ticket was made from."""
+    for model, path, label in (
+        (QuoteRequest, "quotes", "quote request"),
+        (ContactMessage, "contacts", "contact message"),
+    ):
+        item_id = (
+            await session.execute(select(model.id).where(model.ticket_id == ticket_id).limit(1))
+        ).scalar_one_or_none()
+        if item_id is not None:
+            return {"href": f"/admin/{path}/{item_id}", "label": label}
+    return None
+
+
+async def _reply_emails(session: AsyncSession, ticket_id: int) -> dict[int, EmailOutbox]:
+    """For replies that were emailed in full: message id to its email."""
+    rows = await session.execute(
+        select(TicketMessage.id, EmailOutbox)
+        .join(EmailOutbox, EmailOutbox.id == TicketMessage.email_id)
+        .where(TicketMessage.ticket_id == ticket_id)
+    )
+    return {message_id: email for message_id, email in rows.all()}
+
+
 async def _ticket_page(
     request: Request,
     session: AsyncSession,
@@ -784,6 +811,7 @@ async def _ticket_page(
         query = query.with_for_update(of=TicketMessage)
     rows = (await session.execute(query)).all()
     tools = await ticket_tools(session, ticket)
+    settings = get_settings()
     return render(
         request,
         "admin/ticket.html",
@@ -799,7 +827,14 @@ async def _ticket_page(
             "messages": rows,
             "now_utc": utcnow(),
             "today": utcnow().date().isoformat(),
-            "followup": await follow_up_state(session, get_settings(), ticket),
+            "followup": await follow_up_state(session, settings, ticket),
+            "source": await _source_inquiry(session, ticket.id),
+            "reply_emails": await _reply_emails(session, ticket.id),
+            "delivery_text": delivery_text,
+            "email_contact": await email_only_contact(session, ticket),
+            "mail_on": mail_enabled(settings),
+            "mail_from": settings.mail_from,
+            "answer": "",
             "statuses": TICKET_STATUSES,
             "problem": problem,
             "body": body,
@@ -916,6 +951,24 @@ async def ticket_reply(
             422,
             extra=kept,
         )
+    email_contact = await email_only_contact(session, ticket) if body else None
+    if email_contact is not None:
+        problem = ""
+        if not mail_enabled(settings):
+            problem = (
+                f"Email is off, and {email_contact.name} has no portal sign-in, "
+                "so this reply cannot reach them. Nothing was sent."
+            )
+        elif uploads:
+            problem = (
+                f"Files cannot go by email, and {email_contact.name} has no portal sign-in. "
+                "Invite them from the department page to share files, or send the reply "
+                "without them. Nothing was sent."
+            )
+        if problem:
+            return await _ticket_page(
+                request, session, auth, ticket, problem, body, 422, locking=True, extra=kept
+            )
     # Files are checked and saved before anything changes in the database,
     # so a refused file leaves the ticket exactly as it was.
     stored = []
@@ -975,12 +1028,85 @@ async def ticket_reply(
             f"ticket:{ticket.id}:{new_status}",
         )
     if body:
-        await notify_support_replied(session, settings, ticket)
+        emailed = await notify_support_replied(session, settings, ticket, body)
+        if emailed is not None:
+            await session.flush()
+            message.email_id = emailed.id
     try:
         await session.commit()
     except BaseException:
         remove_stored(settings, stored_keys)
         raise
+    return RedirectResponse(f"/admin/tickets/{ticket.id}", status_code=303)
+
+
+@router.post("/tickets/{ticket_id}/answer", response_class=HTMLResponse)
+async def ticket_answer(
+    ticket_id: int,
+    request: Request,
+    auth: Auth = Depends(require_admin),
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    """Add the emailed answer of a contact who has no portal sign-in."""
+    await check_csrf(request, auth[0])
+    form = await request.form()
+    body = str(form.get("body") or "").strip()
+    ticket = (
+        await session.execute(
+            select(Ticket)
+            .where(Ticket.id == ticket_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one_or_none()
+    if ticket is None:
+        raise HTTPException(status_code=404)
+    contact = await email_only_contact(session, ticket)
+    current = ticket_version(ticket, await _last_message_id(session, ticket.id, locking=True))
+    problem, code = "", 422
+    if contact is None:
+        problem, code = "This contact answers in the portal. Nothing was added.", 409
+    elif not hmac.compare_digest(str(form.get("version") or ""), current):
+        problem = (
+            "This ticket changed after you opened it. Read the latest messages, "
+            "then add the answer again. It has not been added yet."
+        )
+        code = 409
+    elif ticket.status == "closed":
+        problem, code = "This ticket is closed. Change its status first.", 409
+    elif not body:
+        problem = "Paste their answer first."
+    elif len(body) > 20000:
+        problem = "The answer is too long."
+    if problem:
+        return await _ticket_page(
+            request,
+            session,
+            auth,
+            ticket,
+            problem,
+            status_code=code,
+            locking=True,
+            extra={"answer": body[:20000]},
+        )
+    now = utcnow()
+    session.add(
+        TicketMessage(
+            ticket_id=ticket.id,
+            author_type="customer",
+            customer_user_id=contact.id if contact else None,
+            body=body,
+            created_at=now,
+        )
+    )
+    ticket.last_activity_at = now
+    ticket.status = "waiting_on_us"
+    mark_waiting(ticket, now)
+    await audit(
+        session, request, settings, "ticket_answer_added", auth[1].id, f"ticket:{ticket.id}"
+    )
+    await session.commit()
     return RedirectResponse(f"/admin/tickets/{ticket.id}", status_code=303)
 
 

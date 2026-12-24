@@ -107,6 +107,12 @@ class QuoteRequest(Base):
     admin_notes: Mapped[str] = mapped_column(Text, default="")
     # A keyed hash, never the raw address: enough to spot repeat senders.
     ip_hash: Mapped[str] = mapped_column(String(64), default="")
+    # The ticket this was turned into, if any. From then on the conversation
+    # carries on there.
+    ticket_id: Mapped[int | None] = mapped_column(
+        ForeignKey("tickets.id", ondelete="SET NULL", name="fk_quote_requests_ticket"),
+        nullable=True,
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime, server_default=func.now(), onupdate=func.now()
@@ -126,10 +132,45 @@ class ContactMessage(Base):
     status: Mapped[str] = mapped_column(String(16), default="new")
     admin_notes: Mapped[str] = mapped_column(Text, default="")
     ip_hash: Mapped[str] = mapped_column(String(64), default="")
+    # The ticket this was turned into, if any. From then on the conversation
+    # carries on there.
+    ticket_id: Mapped[int | None] = mapped_column(
+        ForeignKey("tickets.id", ondelete="SET NULL", name="fk_contact_messages_ticket"),
+        nullable=True,
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime, server_default=func.now(), onupdate=func.now()
     )
+
+
+class InquiryReply(Base):
+    """One message in the conversation about a quote request or a contact
+    message, after the form itself: a reply emailed from admin, or the
+    person's emailed answer added by an admin. Exactly one of
+    quote_request_id and contact_message_id is set."""
+
+    __tablename__ = "inquiry_replies"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    quote_request_id: Mapped[int | None] = mapped_column(
+        ForeignKey("quote_requests.id", ondelete="CASCADE"), nullable=True
+    )
+    contact_message_id: Mapped[int | None] = mapped_column(
+        ForeignKey("contact_messages.id", ondelete="CASCADE"), nullable=True
+    )
+    # "admin" for a reply from support, "sender" for the person's answer.
+    author_type: Mapped[str] = mapped_column(String(16))
+    # Who sent the reply, or who added the answer.
+    admin_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("admin_users.id", ondelete="SET NULL"), nullable=True
+    )
+    body: Mapped[str] = mapped_column(Text)
+    # The email that carried a reply from support.
+    email_id: Mapped[int | None] = mapped_column(
+        ForeignKey("email_outbox.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
 class AdminUser(Base):
@@ -328,6 +369,12 @@ class TicketMessage(Base):
         ForeignKey("admin_users.id", ondelete="SET NULL"), nullable=True
     )
     body: Mapped[str] = mapped_column(Text)
+    # The email that carried the whole reply, for a contact without a portal
+    # sign-in. NULL for everything else, including portal notices.
+    email_id: Mapped[int | None] = mapped_column(
+        ForeignKey("email_outbox.id", ondelete="SET NULL", name="fk_ticket_messages_email"),
+        nullable=True,
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
@@ -426,7 +473,9 @@ class EmailOutbox(Base):
     """Emails waiting to go out, and a short record of those that went.
 
     Rows are added in the same transaction as the change they report and
-    sent by the worker. Only notices are stored here, never ticket text."""
+    sent by the worker. Emails about portal tickets are notices without the
+    ticket's text; only replies to people without a portal sign-in carry the
+    reply itself."""
 
     __tablename__ = "email_outbox"
     __table_args__ = (Index("ix_email_outbox_due", "sent_at", "gave_up_at", "next_attempt_at"),)

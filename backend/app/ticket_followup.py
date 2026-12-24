@@ -13,6 +13,10 @@ reminder counts only for the spell it was sent in. A reminder email the
 mail worker gave up on stops the automatic resolve for that spell. The
 worker runs this hourly; each ticket is locked and checked again before it
 changes, so an admin or customer acting at the same moment always wins.
+
+Tickets answered by email are left alone. The person's answers land in the
+support mailbox and are added to the ticket by hand, so a quiet ticket here
+does not mean that they have not replied.
 """
 
 from __future__ import annotations
@@ -25,7 +29,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings
-from app.mail import notify_ticket_auto_resolved, notify_ticket_reminder
+from app.mail import email_only_contact, notify_ticket_auto_resolved, notify_ticket_reminder
 from app.models import AdminAuditLog, EmailOutbox, Ticket, TicketMessage
 from app.support import mark_waiting
 
@@ -89,9 +93,11 @@ async def follow_up_state(
     session: AsyncSession, settings: Settings, ticket: Ticket
 ) -> FollowUpState:
     """None of resolves_on means it will not be resolved automatically as
-    things stand: not waiting on the department, follow-up off, or its
-    reminder email failed."""
+    things stand: not waiting on the department, follow-up off, answered by
+    email, or its reminder email failed."""
     if not followup_enabled(settings) or ticket.status != WAITING:
+        return FollowUpState()
+    if await email_only_contact(session, ticket) is not None:
         return FollowUpState()
     by_quiet = ticket.last_activity_at + timedelta(days=settings.ticket_auto_resolve_days)
     reminded = _reminder_this_spell(ticket)
@@ -137,6 +143,8 @@ async def _follow_up_one(
         )
     ).scalar_one_or_none()
     if ticket is None or ticket.status != WAITING or ticket.last_activity_at > cut.remind_before:
+        return None
+    if await email_only_contact(session, ticket) is not None:
         return None
     if _reminder_this_spell(ticket) is None:
         ticket.reminded_at = now

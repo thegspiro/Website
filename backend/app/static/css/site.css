@@ -603,6 +603,9 @@ h2 .card-icon { width: 2.2rem; height: 2.2rem; margin: 0 0.35rem 0 0; vertical-a
 .composer { background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); box-shadow: var(--shadow-md); padding: var(--space-5); }
 .composer h2 { margin-top: 0; }
 .composer .form { max-width: none; }
+.composer details { margin-top: var(--space-5); border-top: 1px solid var(--border); padding-top: var(--space-4); }
+.composer summary { cursor: pointer; font-weight: 600; }
+.composer details[open] summary { margin-bottom: var(--space-3); }
 .composer-actions { display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: flex-end; justify-content: space-between; }
 .composer-actions .field { margin: 0; }
 .ticket-side .card { padding: var(--space-4) var(--space-5); }

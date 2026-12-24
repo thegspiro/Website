@@ -1,14 +1,11 @@
 from __future__ import annotations
 
-import hashlib
-import hmac
 import re
 from datetime import timedelta
 from functools import partial
-from typing import Any
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from loguru import logger
 from sqlalchemy import func, select
@@ -365,138 +362,6 @@ def _pager(
         "prev": link(page - 1) if page > 1 else None,
         "next": link(page + 1) if has_next else None,
     }
-
-
-def record_version(item: Any) -> str:
-    """A fingerprint of the editable fields, sent with the edit form.
-
-    Saving compares it with the row as it is now, so a save from a tab opened
-    before someone else's edit is refused instead of overwriting their notes.
-    """
-    raw = f"{item.status}\0{item.admin_notes}".encode("utf-8")
-    return hashlib.sha256(raw).hexdigest()
-
-
-async def _get_or_404(session: AsyncSession, model: Any, item_id: int) -> Any:
-    item = await session.get(model, item_id)
-    if item is None:
-        raise HTTPException(status_code=404)
-    return item
-
-
-@router.get("/quotes/{item_id}", response_class=HTMLResponse)
-async def quote_detail(
-    item_id: int,
-    request: Request,
-    auth: tuple[AdminSession, AdminUser] = Depends(require_admin),
-    session: AsyncSession = Depends(get_session),
-) -> Response:
-    admin_session, user = auth
-    item = await _get_or_404(session, QuoteRequest, item_id)
-    return render(
-        request,
-        "admin/quote.html",
-        {
-            "user": user,
-            "item": item,
-            "csrf_token": admin_session.csrf_token,
-            "statuses": REQUEST_STATUSES,
-            "version": record_version(item),
-        },
-        headers=NO_STORE,
-    )
-
-
-@router.get("/contacts/{item_id}", response_class=HTMLResponse)
-async def contact_detail(
-    item_id: int,
-    request: Request,
-    auth: tuple[AdminSession, AdminUser] = Depends(require_admin),
-    session: AsyncSession = Depends(get_session),
-) -> Response:
-    admin_session, user = auth
-    item = await _get_or_404(session, ContactMessage, item_id)
-    return render(
-        request,
-        "admin/contact.html",
-        {
-            "user": user,
-            "item": item,
-            "csrf_token": admin_session.csrf_token,
-            "statuses": CONTACT_STATUSES,
-            "version": record_version(item),
-        },
-        headers=NO_STORE,
-    )
-
-
-async def _update(
-    request: Request,
-    session: AsyncSession,
-    settings: Settings,
-    auth: tuple[AdminSession, AdminUser],
-    model: Any,
-    item_id: int,
-    allowed: tuple[str, ...],
-    kind: str,
-) -> Response:
-    admin_session, user = auth
-    await check_csrf(request, admin_session)
-    form = await request.form()
-    new_status = str(form.get("status") or "")
-    if new_status not in allowed:
-        raise HTTPException(status_code=422, detail="Unknown status")
-    item = (
-        await session.execute(
-            select(model)
-            .where(model.id == item_id)
-            .with_for_update()
-            .execution_options(populate_existing=True)
-        )
-    ).scalar_one_or_none()
-    if item is None:
-        raise HTTPException(status_code=404)
-    if not hmac.compare_digest(str(form.get("version") or ""), record_version(item)):
-        await session.rollback()
-        raise HTTPException(
-            status_code=409,
-            detail=(
-                "This request changed after you opened it. " "Reload it and make your change again."
-            ),
-        )
-    item.status = new_status
-    item.admin_notes = str(form.get("admin_notes") or "")[:10000]
-    await audit(
-        session, request, settings, f"{kind}_updated", user.id, f"{kind}:{item_id}:{new_status}"
-    )
-    await session.commit()
-    return RedirectResponse(f"/admin/{kind}s/{item_id}", status_code=303)
-
-
-@router.post("/quotes/{item_id}")
-async def quote_update(
-    item_id: int,
-    request: Request,
-    auth: tuple[AdminSession, AdminUser] = Depends(require_admin),
-    session: AsyncSession = Depends(get_session),
-    settings: Settings = Depends(get_settings),
-) -> Response:
-    return await _update(
-        request, session, settings, auth, QuoteRequest, item_id, REQUEST_STATUSES, "quote"
-    )
-
-
-@router.post("/contacts/{item_id}")
-async def contact_update(
-    item_id: int,
-    request: Request,
-    auth: tuple[AdminSession, AdminUser] = Depends(require_admin),
-    session: AsyncSession = Depends(get_session),
-    settings: Settings = Depends(get_settings),
-) -> Response:
-    return await _update(
-        request, session, settings, auth, ContactMessage, item_id, CONTACT_STATUSES, "contact"
-    )
 
 
 @router.post("/sync")

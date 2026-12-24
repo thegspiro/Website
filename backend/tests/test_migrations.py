@@ -8,6 +8,7 @@ from sqlalchemy import create_engine, inspect
 from tests.conftest import (
     ATTACHMENT_TABLES,
     EMAIL_TABLES,
+    INQUIRY_TABLES,
     PORTAL_TABLES,
     QUOTE_TABLES,
     RATING_TABLES,
@@ -73,6 +74,7 @@ def test_portal_downgrade_keeps_phase_1_tables_and_rows(migrated: None) -> None:
                 + QUOTE_TABLES
                 + ATTACHMENT_TABLES
                 + RATING_TABLES
+                + INQUIRY_TABLES
             )
             & remaining
         )
@@ -85,6 +87,7 @@ def test_portal_downgrade_keeps_phase_1_tables_and_rows(migrated: None) -> None:
                 + QUOTE_TABLES
                 + ATTACHMENT_TABLES
                 + RATING_TABLES
+                + INQUIRY_TABLES
             )
             <= remaining
         )
