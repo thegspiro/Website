@@ -21,7 +21,8 @@ from app.admin_auth import utcnow
 from app.config import get_settings
 from app.github_sync import SyncError, record_job, sync_content
 from app.help_site import HelpBuildError, build_help, current_release
-from app.mail import mail_enabled, send_pending
+from app.mail import mail_enabled, reading_enabled, send_pending
+from app.mailbox import READ_EVERY_SECONDS, read_mailbox
 from app.ticket_followup import FollowUpRun, follow_up_tickets, followup_enabled
 
 T = TypeVar("T")
@@ -43,6 +44,12 @@ celery_app.conf.update(
         "send-email": {
             "task": "app.worker.send_email_task",
             "schedule": 60,
+        },
+        "read-email": {
+            "task": "app.worker.read_email_task",
+            "schedule": READ_EVERY_SECONDS,
+            # A run that waited behind a long job is dropped, not piled up.
+            "options": {"expires": READ_EVERY_SECONDS},
         },
         "ticket-follow-up": {
             "task": "app.worker.ticket_followup_task",
@@ -124,6 +131,19 @@ async def run_send_email() -> tuple[int, int]:
 def send_email_task() -> None:
     if mail_enabled(_settings):
         asyncio.run(run_send_email())
+
+
+async def run_read_email() -> int:
+    async def job(session: AsyncSession) -> int:
+        return await read_mailbox(session, _settings)
+
+    return await _with_session(job)
+
+
+@celery_app.task(name="app.worker.read_email_task")
+def read_email_task() -> None:
+    if reading_enabled(_settings):
+        asyncio.run(run_read_email())
 
 
 async def run_ticket_followup() -> FollowUpRun:

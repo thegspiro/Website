@@ -1,7 +1,9 @@
 {% extends "admin/layout.html" %}
 {% block title %}Quote request · Admin · The Logbook{% endblock %}
 {% block admin %}
+<p><a href="/admin#requests">All quote requests</a></p>
 <h1>{{ item.department_name }}</h1>
+{% set details %}
 <dl class="details">
   <dt>Received (UTC)</dt><dd>{{ item.created_at.strftime("%Y-%m-%d %H:%M") }}</dd>
   <dt>Department type</dt><dd>{{ item.department_type or "Not given" }}</dd>
@@ -13,8 +15,7 @@
   <dt>Hosting</dt><dd>{{ item.hosting or "Not given" }}</dd>
   <dt>Help wanted</dt><dd>{{ item.services|join(", ") }}</dd>
   <dt>Timeline</dt><dd>{{ item.timeline }}</dd>
-  <dt>Message</dt><dd>{{ item.message }}</dd>
 </dl>
-{% set action = "/admin/quotes/" ~ item.id %}
-{% include "admin/_status_form.html" %}
+{% endset %}
+{% include "admin/_inquiry.html" %}
 {% endblock %}

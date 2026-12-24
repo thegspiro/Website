@@ -1,0 +1,133 @@
+{#- The conversation and tools shared by quote requests and contact messages.
+    The page that includes this sets `details` (the form's fields) first. -#}
+{% from "_macros.html" import field_error, described %}
+{% if problem %}<div class="notice" role="alert">{{ problem }}</div>{% endif %}
+{% if item.ticket_id %}
+<div class="notice ok">This is now <a href="/admin/tickets/{{ item.ticket_id }}">ticket #{{ item.ticket_id }}</a>. Reply and track the work there.</div>
+{% endif %}
+
+<div class="ticket-layout">
+<div class="ticket-main">
+  {{ details }}
+
+  <h2 id="conversation">Conversation</h2>
+  <div class="thread">
+    <article class="thread-message">
+      <span class="avatar" aria-hidden="true">{{ person.split()[:2]|map("first")|join|upper }}</span>
+      <div class="bubble">
+        <p class="hint"><strong>{{ person }}</strong> · {{ item.created_at.strftime("%Y-%m-%d %H:%M") }} UTC</p>
+        <p class="message-body">{{ item.message or "(No message)" }}</p>
+      </div>
+    </article>
+    {% for reply in replies %}
+    {%- set ours = reply.r.author_type == "admin" %}
+    <article class="thread-message{% if ours %} from-support{% endif %}">
+      <span class="avatar" aria-hidden="true">{% if ours %}LB{% else %}{{ person.split()[:2]|map("first")|join|upper }}{% endif %}</span>
+      <div class="bubble">
+        <p class="hint"><strong>{% if ours %}Support ({{ reply.admin or "former admin" }}){% else %}{{ person }}{% endif %}</strong> · {{ reply.r.created_at.strftime("%Y-%m-%d %H:%M") }} UTC{% if not ours %} · {% if reply.admin %}added by {{ reply.admin }}{% else %}by email{% endif %}{% endif %}</p>
+        <p class="message-body">{{ reply.r.body }}</p>
+        {% if reply.delivery %}<p class="{% if reply.failed %}field-error{% else %}hint{% endif %}">{{ reply.delivery }}</p>{% endif %}
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+
+  {% if not item.ticket_id %}
+  <section class="composer" aria-labelledby="reply">
+    <h2 id="reply">Reply</h2>
+    {% if mail_on %}
+    {% if canned %}
+    <form method="get" action="{{ action }}#reply" class="canned-picker">
+      <label for="canned">Start from a saved reply</label>
+      <select id="canned" name="canned">
+        {% for c in canned %}<option value="{{ c.id }}">{{ c.title }}</option>{% endfor %}
+      </select>
+      <button class="button secondary" type="submit">Use</button>
+      <a href="/admin/canned">Manage</a>
+    </form>
+    {% endif %}
+    <form class="form" method="post" action="{{ action }}/reply">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="thread_version" value="{{ thread_version }}">
+      <div class="field">
+        <label for="body">Email to {{ person }} <span class="hint">({{ item.email }})</span></label>
+        <textarea id="body" name="body" maxlength="{{ max_reply }}" required aria-describedby="body-hint">{{ body }}</textarea>
+        <p class="hint" id="body-hint">Sent from {{ mail_from }} with their message quoted below yours. Their answer {% if reading_on %}is added here within a few minutes of arriving{% else %}arrives in that mailbox{% endif %}.</p>
+      </div>
+      <button class="button" type="submit">Send reply</button>
+    </form>
+    {% else %}
+    <p>Email is off, so you cannot reply from here yet. Set <code>SMTP_HOST</code> and <code>MAIL_FROM</code>; the README explains the settings. Until then, write to <a href="mailto:{{ item.email }}">{{ item.email }}</a>.</p>
+    {% endif %}
+    <details{% if answer %} open{% endif %}>
+      <summary>Add an answer they emailed you</summary>
+      <form class="form" method="post" action="{{ action }}/answer">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="thread_version" value="{{ thread_version }}">
+        <div class="field">
+          <label for="answer">What {{ person }} wrote</label>
+          <textarea id="answer" name="body" maxlength="{{ max_reply }}" required>{{ answer }}</textarea>
+        </div>
+        <button class="button secondary" type="submit">Add answer</button>
+      </form>
+    </details>
+  </section>
+  {% endif %}
+</div>
+
+<aside class="ticket-side" aria-label="Tools">
+  {% if not item.ticket_id %}
+  <section class="card stack" id="ticket">
+    <h2>Make it a ticket</h2>
+    <p class="hint">Copies this conversation to a new ticket, handled by you. {{ person }} is not emailed about it.</p>
+    <form method="post" action="{{ action }}/ticket">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="thread_version" value="{{ thread_version }}">
+      <input type="hidden" name="known" value="{{ known[0].id if known else '' }}">
+      <div class="field{% if errors.get('subject') %} has-error{% endif %}">
+        <label for="subject">Subject</label>
+        <input id="subject" name="subject" type="text" maxlength="200" required value="{{ values.subject }}"{{ described(errors, "subject") }}>
+        {{ field_error(errors, "subject") }}
+      </div>
+      {% if known %}
+      <p>{{ known[0].name }} is already a contact of <a href="/admin/departments/{{ known[1].id }}">{{ known[1].name }}</a>, so the ticket goes there.</p>
+      {% else %}
+      <div class="field{% if errors.get('department') %} has-error{% endif %}">
+        <label for="department">Department</label>
+        <select id="department" name="department"{{ described(errors, "department") }}>
+          <option value="new"{% if values.department == "new" %} selected{% endif %}>New department</option>
+          {% for d in departments %}<option value="{{ d.id }}"{% if values.department == d.id|string %} selected{% endif %}>{{ d.name }}</option>{% endfor %}
+        </select>
+        {{ field_error(errors, "department") }}
+      </div>
+      <div class="field{% if errors.get('department_name') %} has-error{% endif %}">
+        <label for="department_name">New department's name <span class="hint">(not used if you chose one above)</span></label>
+        <input id="department_name" name="department_name" type="text" maxlength="200" value="{{ values.department_name }}"{{ described(errors, "department_name") }}>
+        {{ field_error(errors, "department_name") }}
+      </div>
+      {% endif %}
+      <div class="field{% if errors.get('priority') %} has-error{% endif %}">
+        <label for="priority">Priority</label>
+        <select id="priority" name="priority"{{ described(errors, "priority") }}>
+          {% for p, label in priorities.items() %}<option value="{{ p }}"{% if p == values.priority %} selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+        {{ field_error(errors, "priority") }}
+      </div>
+      <div class="field{% if errors.get('category') %} has-error{% endif %}">
+        <label for="category">Category</label>
+        <select id="category" name="category"{{ described(errors, "category") }}>
+          <option value="">Not sorted</option>
+          {% for c in categories %}<option value="{{ c.key }}"{% if c.key == values.category %} selected{% endif %}>{{ c.label }}</option>{% endfor %}
+        </select>
+        {{ field_error(errors, "category") }}
+      </div>
+      <button class="button" type="submit">Convert to ticket</button>
+    </form>
+  </section>
+  {% endif %}
+  <section class="card stack internal" id="status-notes">
+    <h2>Status and private notes</h2>
+    {% include "admin/_status_form.html" %}
+  </section>
+</aside>
+</div>

@@ -66,6 +66,7 @@
 </section>
 
 <h2 id="requests">Requests</h2>
+<p>Open one to reply by email or turn it into a ticket.</p>
 <form method="get" action="/admin#requests" class="toolbar">
   <label for="status">Show status</label>
   <select id="status" name="status">
@@ -86,7 +87,7 @@
     <td><a href="/admin/quotes/{{ q.id }}">{{ q.department_name }}</a> {% if q.department_type %}<span class="hint">({{ q.department_type }})</span>{% endif %}</td>
     <td>{{ q.contact_name }}{% if q.contact_role %}, {{ q.contact_role }}{% endif %}</td>
     <td>{{ q.services|join(", ") }}</td>
-    <td class="status status-{{ q.status }}">{{ q.status }}</td>
+    <td><span class="status status-{{ q.status }}">{{ q.status }}</span>{% if q.ticket_id %} · <a href="/admin/tickets/{{ q.ticket_id }}">Ticket #{{ q.ticket_id }}</a>{% endif %}</td>
   </tr>
   {% endfor %}
   </tbody>
@@ -104,7 +105,7 @@
     <td>{{ c.created_at.strftime("%Y-%m-%d %H:%M") }}</td>
     <td>{{ c.name }}{% if c.organization %} <span class="hint">({{ c.organization }})</span>{% endif %}</td>
     <td><a href="/admin/contacts/{{ c.id }}">{{ c.subject }}</a></td>
-    <td class="status status-{{ c.status }}">{{ c.status }}</td>
+    <td><span class="status status-{{ c.status }}">{{ c.status }}</span>{% if c.ticket_id %} · <a href="/admin/tickets/{{ c.ticket_id }}">Ticket #{{ c.ticket_id }}</a>{% endif %}</td>
   </tr>
   {% endfor %}
   </tbody>
@@ -122,6 +123,13 @@
   {% if mail.gave_up %}<span class="badge overdue">{{ mail.gave_up }} could not be sent</span>{% endif %}
 </p>
 {% if mail.last_error %}<p class="hint">Last error: {{ mail.last_error }}</p>{% endif %}
+{% if not reading_on %}
+<p class="hint">Emailed answers are not read from the mailbox. Set <code>IMAP_HOST</code> to add them to their conversations automatically.</p>
+{% elif reading and reading.last_error %}
+<p><span class="badge overdue">Mailbox not read</span> {{ reading.last_error }}{% if reading.last_success_at %} Last read {{ reading.last_success_at.strftime("%Y-%m-%d %H:%M") }} UTC.{% endif %}</p>
+{% else %}
+<p>Emailed answers: {% if reading and reading.last_success_at %}mailbox last read {{ reading.last_success_at.strftime("%Y-%m-%d %H:%M") }} UTC{% else %}waiting for the first read{% endif %}.</p>
+{% endif %}
 {% endif %}
 
 <h2>Content refresh</h2>
