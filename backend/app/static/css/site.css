@@ -84,6 +84,21 @@ html { scroll-padding-top: 5rem; }
 .eyebrow { margin: 0; color: var(--link); font-weight: 800; font-size: var(--text-sm); letter-spacing: 0.08em; text-transform: uppercase; }
 .section-title { font-size: clamp(1.75rem, 3.5vw, 2.5rem); letter-spacing: var(--tracking-tight); line-height: var(--leading-tight); margin: var(--space-2) 0 var(--space-8); }
 
+/* Overview video on Home */
+.overview { text-align: center; }
+.video {
+  display: block;
+  width: 100%;
+  max-width: 60rem;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  margin: 0 auto var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--ink);
+  box-shadow: var(--shadow-lg);
+}
+
 /* Call-to-action band */
 .cta-band {
   display: flex;

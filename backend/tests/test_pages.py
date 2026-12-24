@@ -358,6 +358,33 @@ async def test_home_and_pricing_are_visual(client) -> None:  # noqa: ANN001
         assert f'<p class="tier-price">{price}</p>' in pricing
 
 
+async def test_home_shows_the_overview_video(client) -> None:  # noqa: ANN001
+    """The player has a name, waits until it is near the screen, comes from an
+    address the page's own CSP lets it frame, and has a plain link beside it."""
+    response = await client.get("/")
+    html = response.text
+    frames = re.findall(r"<iframe\b[^>]*>", html)
+    assert len(frames) == 1
+    source = re.search(r'src="(https://[^/"]+)/embed/([A-Za-z0-9_-]{11})\?', frames[0])
+    assert source is not None
+    assert source.group(1) == "https://www.youtube-nocookie.com"
+    assert 'title="The Logbook overview video"' in frames[0]
+    assert 'loading="lazy"' in frames[0]
+    # YouTube refuses to play for a page that sends no referrer.
+    assert 'referrerpolicy="strict-origin-when-cross-origin"' in frames[0]
+    policy = dict(
+        part.strip().split(" ", 1)
+        for part in response.headers["content-security-policy"].split(";")
+    )
+    assert policy["frame-src"].split() == [
+        "https://challenges.cloudflare.com",
+        "https://www.youtube-nocookie.com",
+    ]
+    assert policy["script-src"] == "'self' https://challenges.cloudflare.com"
+    assert f'href="https://www.youtube.com/watch?v={source.group(2)}"' in html
+    assert 'href="#overview"' in html and 'id="overview"' in html
+
+
 async def test_public_pages_have_their_own_title_and_description(client) -> None:  # noqa: ANN001
     """Search results show these, so no two pages share one."""
     titles, descriptions = [], []
