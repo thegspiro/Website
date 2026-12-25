@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_visuals.html" import icon, screen, detail, tour %}
+{% set overview_video = "2IpX0L0YqGU" %}
 {% block title %}The Logbook: free, open-source fire department software{% endblock %}
 {% block description %}Free, open-source software for fire and EMS departments. Training, shifts, apparatus, inventory, meetings and elections in one system your department owns.{% endblock %}
 {% block main %}
@@ -11,6 +12,7 @@
     <div class="actions">
       <a class="button large" href="/install">Install it free</a>
       <a class="button secondary large" href="/pricing">Get help setting it up</a>
+      <a class="button secondary large" href="#overview">{{ icon("play") }} Watch the video</a>
     </div>
     {% if latest or stats %}
     <p class="hero-meta">
@@ -34,6 +36,15 @@
       <li>{{ icon("code") }} Open source, MIT License</li>
       <li>{{ icon("lock") }} Your data stays yours</li>
     </ul>
+  </div>
+</section>
+
+<section class="section" id="overview" aria-labelledby="overview-title">
+  <div class="wrap overview">
+    <p class="eyebrow">Watch</p>
+    <h2 class="section-title" id="overview-title">See The Logbook in action</h2>
+    <iframe class="video" src="https://www.youtube-nocookie.com/embed/{{ overview_video }}?rel=0" title="The Logbook overview video" width="1280" height="720" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="fullscreen; encrypted-media; picture-in-picture"></iframe>
+    <p><a href="https://www.youtube.com/watch?v={{ overview_video }}">Watch on YouTube</a></p>
   </div>
 </section>
 

@@ -64,11 +64,12 @@ def upload_limit(method: str, path: str) -> int | None:
 
 
 # Turnstile's widget is the only third-party script, and only the two form
-# pages load it.
+# pages load it. The home page frames the overview video from YouTube's
+# no-cookie address, the same one /help allows.
 SITE_CSP = (
     "default-src 'self'; "
     "script-src 'self' https://challenges.cloudflare.com; "
-    "frame-src https://challenges.cloudflare.com; "
+    "frame-src https://challenges.cloudflare.com https://www.youtube-nocookie.com; "
     "img-src 'self' data: https:; "
     "style-src 'self'; "
     "font-src 'self'; "
