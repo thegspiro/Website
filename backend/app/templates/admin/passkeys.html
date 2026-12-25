@@ -1,0 +1,47 @@
+{% extends "admin/layout.html" %}
+{% block title %}Passkeys · Admin · The Logbook{% endblock %}
+{% block admin %}
+<h1>Passkeys</h1>
+<p>Sign in with your fingerprint, face or device PIN instead of a password and code. Your password and authenticator still work if you lose the device.</p>
+{% if passkeys %}
+<table class="admin-table">
+  <thead><tr><th scope="col">Name</th><th scope="col">Added (UTC)</th><th scope="col">Last used (UTC)</th><th scope="col">Actions</th></tr></thead>
+  <tbody>
+  {% for p in passkeys %}
+  <tr>
+    <td>{{ p.name }}</td>
+    <td>{{ p.created_at.strftime("%Y-%m-%d %H:%M") }}</td>
+    <td>{% if p.last_used_at %}{{ p.last_used_at.strftime("%Y-%m-%d %H:%M") }}{% else %}Not yet{% endif %}</td>
+    <td>
+      <form class="inline-form" method="post" action="/admin/passkeys/{{ p.id }}/delete">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button class="button secondary" type="submit" aria-label="Remove {{ p.name }}">Remove</button>
+      </form>
+    </td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+<p class="hint">Removing a passkey here stops it working. Delete it from your device or password manager too.</p>
+{% else %}<p>None yet.</p>{% endif %}
+<h2>Add a passkey</h2>
+<p id="passkey-unsupported">This browser can't add passkeys. Try an up-to-date browser with JavaScript turned on.</p>
+{% if passkeys|length >= max_passkeys %}
+<p>You have {{ max_passkeys }} passkeys, the most allowed. Remove one to add another.</p>
+{% else %}
+<form id="passkey-add" class="form" data-csrf-token="{{ csrf_token }}" hidden>
+  <div class="notice" role="alert" hidden></div>
+  <div class="field">
+    <label for="passkey-name">Name</label>
+    <p class="hint" id="passkey-name-hint">So you can tell them apart, for example "Work laptop"</p>
+    <input id="passkey-name" name="name" type="text" maxlength="{{ max_name_length }}" autocomplete="off" required aria-describedby="passkey-name-hint">
+  </div>
+  <div class="field">
+    <label for="passkey-password">Your current password</label>
+    <input id="passkey-password" name="password" type="password" maxlength="1024" autocomplete="current-password" required>
+  </div>
+  <button class="button" type="submit">Add passkey</button>
+</form>
+{% endif %}
+{% endblock %}
+{% block scripts %}<script src="/static/js/admin-passkeys.js" defer></script>{% endblock %}

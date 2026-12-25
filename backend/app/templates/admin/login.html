@@ -10,4 +10,10 @@
   <div class="field"><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required maxlength="1024"></div>
   <button class="button" type="submit">Continue</button>
 </form>
+{#- Shown by the script where the browser can use passkeys. -#}
+<div id="passkey-sign-in" class="passkey-sign-in" data-form-token="{{ form_token }}" data-next="{{ next_path }}" hidden>
+  <p class="notice" role="alert" hidden></p>
+  <button class="button secondary" type="button">Sign in with a passkey</button>
+</div>
 {% endblock %}
+{% block scripts %}<script src="/static/js/admin-passkeys.js" defer></script>{% endblock %}

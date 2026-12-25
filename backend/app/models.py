@@ -5,6 +5,8 @@ from decimal import Decimal
 
 from sqlalchemy import (
     JSON,
+    VARBINARY,
+    BigInteger,
     Boolean,
     CheckConstraint,
     Date,
@@ -12,6 +14,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     Numeric,
     String,
     Text,
@@ -205,6 +208,31 @@ class AdminSession(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime)
 
 
+class PasskeyColumns:
+    """What is kept for a passkey: only its public half, so nothing here can
+    be used to sign in. The private half never leaves the person's device or
+    password manager."""
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    credential_id: Mapped[bytes] = mapped_column(VARBINARY(1023), unique=True)
+    public_key: Mapped[bytes] = mapped_column(LargeBinary)
+    # Counts up on devices that keep a counter; 0 on those that don't. A
+    # number that goes backwards means a copied key, and is refused.
+    sign_count: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
+    # The person's own name for it, such as "Work laptop".
+    name: Mapped[str] = mapped_column(String(80))
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class AdminPasskey(PasskeyColumns, Base):
+    __tablename__ = "admin_passkeys"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("admin_users.id", ondelete="CASCADE"), index=True
+    )
+
+
 class AdminAuditLog(Base):
     __tablename__ = "admin_audit_log"
 
@@ -301,6 +329,14 @@ class CustomerSession(Base):
     csrf_token: Mapped[str] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     expires_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class CustomerPasskey(PasskeyColumns, Base):
+    __tablename__ = "customer_passkeys"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("customer_users.id", ondelete="CASCADE"), index=True
+    )
 
 
 class CustomerAuditLog(Base):

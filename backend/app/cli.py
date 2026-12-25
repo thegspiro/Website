@@ -1,7 +1,8 @@
 """Server-side commands.
 
     python -m app.cli create-admin EMAIL     create an admin, or reset one's
-                                             password and authenticator
+                                             password and authenticator and
+                                             remove their passkeys
     python -m app.cli disable-admin EMAIL    stop an admin signing in
     python -m app.cli sync-content           refresh content from GitHub now
     python -m app.cli build-help [--force]   rebuild /help now
@@ -24,7 +25,7 @@ from sqlalchemy import delete, select
 
 from app.config import get_settings
 from app.db import dispose_engine, get_sessionmaker
-from app.models import AdminSession, AdminUser
+from app.models import AdminPasskey, AdminSession, AdminUser
 from app.security import MIN_PASSWORD_LENGTH, encrypt_secret, hash_password
 from app.worker import run_content_sync, run_help_build
 
@@ -82,7 +83,9 @@ async def create_admin(email: str) -> None:
         user.locked_until = None
         user.is_active = True
         await session.flush()
-        # Resetting credentials signs the admin out everywhere.
+        # Resetting credentials drops the old passkeys, which may be on a lost
+        # device, and signs the admin out everywhere.
+        await session.execute(delete(AdminPasskey).where(AdminPasskey.user_id == user.id))
         await session.execute(delete(AdminSession).where(AdminSession.user_id == user.id))
         await session.commit()
     print(f"Admin {'created' if created else 'updated'}: {email}")

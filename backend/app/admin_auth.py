@@ -2,8 +2,8 @@
 
 There is no web page to create an admin or enrol an authenticator: both are
 done with `python -m app.cli create-admin` on the server. So every web
-sign-in needs a password and a current TOTP code, with no path that skips
-the second factor.
+sign-in needs a password and a current TOTP code, or a passkey the admin
+added while signed in (see app.passkeys), which is two factors in one step.
 """
 
 from __future__ import annotations

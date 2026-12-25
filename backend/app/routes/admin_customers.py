@@ -49,6 +49,7 @@ from app.models import (
     CannedReply,
     ContactMessage,
     CustomerInvite,
+    CustomerPasskey,
     CustomerUser,
     Department,
     EmailOutbox,
@@ -539,8 +540,8 @@ async def invite_contact(
     settings: Settings = Depends(get_settings),
 ) -> Response:
     """Make a one-time sign-up link. For a contact who already signed up this
-    resets their sign-in: the password and authenticator are cleared and they
-    are signed out everywhere until they use the new link."""
+    resets their sign-in: the password, authenticator and passkeys are cleared
+    and they are signed out everywhere until they use the new link."""
     await check_csrf(request, auth[0])
     form = await request.form()
     intent = str(form.get("intent") or "")
@@ -569,6 +570,7 @@ async def invite_contact(
     contact.totp_last_step = None
     contact.failed_logins = 0
     contact.locked_until = None
+    await session.execute(delete(CustomerPasskey).where(CustomerPasskey.user_id == contact.id))
     await end_all_sessions(session, contact.id)
     # Only the newest link works.
     await session.execute(

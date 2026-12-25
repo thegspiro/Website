@@ -13,7 +13,7 @@ It is planned to be served at `thelogbook.us`, with the documentation at
 | Help docs | `/help/` | Built from The Logbook's own `docs-site/` and served as files |
 | Forms | `/quote`, `/contact` | Stored in MySQL; CSRF token, honeypot, per-IP rate limit, optional Turnstile |
 | Customer portal | `/portal/` | React app for department contacts: sign in, a home page with support hours left, open tickets and quotes to answer, open tickets, read and add replies, see the department's details |
-| Admin | `/admin` | Password + authenticator code; its own workspace with a sidebar (counts of waiting tickets and new requests), a dashboard of number tiles and chat-style tickets; quote requests, messages, departments and contacts, tickets, content-refresh status |
+| Admin | `/admin` | Password + authenticator code, or a passkey; its own workspace with a sidebar (counts of waiting tickets and new requests), a dashboard of number tiles and chat-style tickets; quote requests, messages, departments and contacts, tickets, content-refresh status |
 
 ### Content that stays current
 
@@ -66,9 +66,10 @@ Contacts cannot sign themselves up. In admin, open **Departments**, add the
 department and its contacts, then press **Create invite link** beside a
 contact. Send them the link (it works once, for `PORTAL_INVITE_DAYS`, 7 by
 default). On it they choose a password and add an authenticator app, and from
-then on sign in at `/portal/` with both. **Reset sign-in** on the same row
-clears a contact's password and authenticator, signs them out and gives you a
-new link; **Disable** signs them out and stops them signing in.
+then on sign in at `/portal/` with both, or with a passkey they add later (see
+[Passkeys](#passkeys)). **Reset sign-in** on the same row clears a contact's
+password, authenticator and passkeys, signs them out and gives you a new link;
+**Disable** signs them out and stops them signing in.
 
 Five wrong passwords or codes in a row lock that contact's account for 15
 minutes, but only from the address that sent them, so someone who knows a
@@ -97,6 +98,27 @@ attachment names (not the files), and the quotes sent to them. Admin notes,
 internal ticket notes, time-entry notes and draft quotes are never included.
 Each download is recorded in the customer audit log as `department_exported`,
 and each contact may download 10 times an hour.
+
+### Passkeys
+
+Contacts and admins can add up to 10 passkeys each and then sign in with a
+fingerprint, face or device PIN, with no password or code. Contacts add them
+under **Account** in the portal, admins under **Passkeys** in the admin
+sidebar; both ask for the current password first. Password and authenticator
+code keep working and are the way back in when a device is lost.
+
+- Passkeys belong to the host name in `PUBLIC_BASE_URL`, and the site has to be
+  opened at exactly that address, over HTTPS (or `http://localhost`). After a
+  move to another domain everyone signs in with their password and adds new
+  ones.
+- The database keeps only the public half of each passkey, which cannot be
+  used to sign in.
+- A pause after wrong passwords does not stop a passkey, because a passkey
+  cannot be guessed. A disabled account is always refused.
+- **Reset sign-in** (contacts) and `create-admin` for an existing email
+  (admins) remove that person's passkeys. Restoring a backup brings back the
+  passkeys it holds, like the passwords, so remove any that were lost since.
+- Adding, removing and using one is recorded in the audit logs.
 
 ### Quote requests and messages
 
@@ -321,8 +343,8 @@ which keeps the data in `appdata` folders. Before going live, work through
    docker compose exec api python -m app.cli create-admin you@example.com
    ```
 
-   Running it again for the same email resets the password and authenticator
-   and signs that admin out everywhere.
+   Running it again for the same email resets the password and authenticator,
+   removes that admin's passkeys and signs them out everywhere.
 5. Put Cloudflare Access in front of the admin pages, so only you can reach
    the sign-in form. The app's own account lockout (5 wrong passwords locks
    the admin for 15 minutes) could otherwise be triggered by anyone who
