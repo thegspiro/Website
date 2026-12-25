@@ -112,6 +112,10 @@ admin dashboard. Open one to:
   conversation and your private notes (as an internal note), and closes the
   request. Pick a department or name a new one; the person becomes a contact
   there. Someone who is already a contact keeps their department.
+- **Delete.** Tick spam in the dashboard's lists, or open one and choose
+  delete. After a confirmation page it is gone for good, with its private notes
+  and replies; only backups made earlier still hold it. One that became a
+  ticket cannot be deleted, because the ticket depends on it.
 
 A person who became a contact this way has no portal sign-in yet, so replies on
 their ticket are emailed to them in full, without files, and quiet-ticket

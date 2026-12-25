@@ -1,0 +1,30 @@
+{% extends "admin/layout.html" %}
+{% block title %}Delete · Admin · The Logbook{% endblock %}
+{% block admin %}
+<p><a href="/admin#requests">All requests and messages</a></p>
+<h1>Delete {{ rows|length }} {{ "item" if rows|length == 1 else "items" }}?</h1>
+{% if problem %}<div class="notice" role="alert">{{ problem }}</div>{% endif %}
+{% if kept %}<p>{{ kept }} {{ "is" if kept == 1 else "are" }} left out because {{ "it is" if kept == 1 else "they are" }} already a ticket.</p>{% endif %}
+{% if rows %}
+<p>This removes the text, the sender's details, your private notes and any replies kept with them. It cannot be undone here.</p>
+<form method="post" action="/admin/inquiries/delete">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <table class="admin-table">
+    <thead><tr><th scope="col">Received (UTC)</th><th scope="col">From</th><th scope="col">About</th><th scope="col">Email</th></tr></thead>
+    <tbody>
+    {% for row in rows %}
+    <tr>
+      <td><input type="hidden" name="item" value="{{ row.token }}">{{ row.item.created_at.strftime("%Y-%m-%d %H:%M") }}</td>
+      <td>{{ row.person }}</td>
+      <td><a href="{{ row.href }}">{{ row.about }}</a>{% if row.replies %} <span class="hint">({{ row.replies }} {{ "reply" if row.replies == 1 else "replies" }})</span>{% endif %}</td>
+      <td>{{ row.item.email }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p><button class="button" type="submit">Delete for good</button> <a class="button secondary" href="/admin#requests">Keep</a></p>
+</form>
+{% else %}
+<p>Nothing to delete. Tick something in the lists first.</p>
+{% endif %}
+{% endblock %}

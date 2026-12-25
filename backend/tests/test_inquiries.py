@@ -464,3 +464,87 @@ async def test_migration_keeps_existing_rows(client) -> None:  # noqa: ANN001
         for model in (ContactMessage, QuoteRequest):
             count = select(func.count()).select_from(model).where(model.ticket_id.is_(None))
             assert (await session.execute(count)).scalar_one() == 1
+
+
+# Deleting ---------------------------------------------------------------------------
+
+
+async def _delete(client, query: str):  # noqa: ANN001, ANN202
+    """Open the confirmation page for `query` and press the button."""
+    html = (await client.get(f"/admin/inquiries/delete?{query}")).text
+    items = re.findall(r'name="item" value="([^"]+)"', html)
+    data = {"csrf_token": _token(html, "csrf_token"), "item": items}
+    return html, await client.post("/admin/inquiries/delete", data=data)
+
+
+async def test_deleting_several_asks_first(client) -> None:  # noqa: ANN001
+    spam, keep = await _contact(subject="Buy <now>"), await _contact(subject="Keep me")
+    quote = await _quote()
+    await _admin(client)
+    dashboard = (await client.get("/admin")).text
+    assert f'form="delete-inquiries" name="contact" value="{spam}"' in dashboard
+    assert f'form="delete-inquiries" name="quote" value="{quote}"' in dashboard
+    query = f"contact={spam}&quote={quote}&contact=999999&contact=x"
+    page = await client.get(f"/admin/inquiries/delete?{query}")
+    assert "Delete 2 items?" in page.text and "Buy &lt;now&gt;" in page.text
+    assert len(await _all(ContactMessage)) == 2  # looking deletes nothing
+
+    _, done = await _delete(client, query)
+    assert done.status_code == 303 and done.headers["location"] == "/admin#requests"
+    assert [c.id for c in await _all(ContactMessage)] == [keep]
+    assert await _all(QuoteRequest) == []
+    logged = {(a.action, a.target) for a in await _all(AdminAuditLog)}
+    assert {("contact_deleted", f"contact:{spam}"), ("quote_deleted", f"quote:{quote}")} <= logged
+    assert (await client.get(f"/admin/contacts/{spam}")).status_code == 404
+
+
+async def test_deleting_takes_the_replies_along(client, mail_on: Settings) -> None:  # noqa
+    item = await _contact()
+    await _admin(client)
+    page = f"/admin/contacts/{item}"
+    await _send(client, page, "reply", body="First")
+    async with get_sessionmaker()() as session:
+        await session.execute(update(EmailOutbox).values(sent_at=utcnow()))
+        await session.commit()
+    await _send(client, page, "reply", body="Second")
+    assert f"/admin/inquiries/delete?contact={item}" in (await client.get(page)).text
+    html, done = await _delete(client, f"contact={item}")
+    assert "(2 replies)" in html and done.status_code == 303
+    assert await _all(ContactMessage) == [] and await _all(InquiryReply) == []
+    # The reply that was still waiting to go out is sent.
+    [waiting] = await _all(EmailOutbox)
+    assert waiting.body_text.startswith("Second")
+
+
+async def test_a_new_message_or_ticket_stops_the_delete(client) -> None:  # noqa: ANN001
+    item, other = await _contact(), await _quote()
+    await _admin(client)
+    page = f"/admin/contacts/{item}"
+    html = (await client.get(f"/admin/inquiries/delete?contact={item}&quote={other}")).text
+    data = {
+        "csrf_token": _token(html, "csrf_token"),
+        "item": re.findall(r'name="item" value="([^"]+)"', html),
+    }
+    await _send(client, page, "answer", body="Not spam, sorry")
+    stale = await client.post("/admin/inquiries/delete", data=data)
+    assert stale.status_code == 409 and "Nothing was deleted" in stale.text
+    assert (len(await _all(ContactMessage)), len(await _all(QuoteRequest))) == (1, 1)
+
+    await _convert(client, page)
+    assert "/admin/inquiries/delete" not in (await client.get(page)).text
+    html, _ = await _delete(client, f"contact={item}")
+    assert "already a ticket" in html and len(await _all(ContactMessage)) == 1
+    forged = {**data, "item": [f"contact-{item}-{(await _all(InquiryReply))[-1].id}"]}
+    assert (await client.post("/admin/inquiries/delete", data=forged)).status_code == 409
+    assert len(await _all(ContactMessage)) == 1
+
+
+async def test_delete_needs_sign_in_and_token(client) -> None:  # noqa: ANN001
+    item = await _contact()
+    data = {"item": f"contact-{item}-0"}
+    assert (await client.get(f"/admin/inquiries/delete?contact={item}")).status_code == 303
+    assert (await client.post("/admin/inquiries/delete", data=data)).status_code == 303
+    await _admin(client)
+    assert (await client.post("/admin/inquiries/delete", data=data)).status_code == 403
+    assert len(await _all(ContactMessage)) == 1
+    assert "Nothing to delete" in (await client.get("/admin/inquiries/delete")).text
