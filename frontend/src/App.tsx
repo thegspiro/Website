@@ -1,6 +1,7 @@
 import { Route, Routes } from 'react-router';
 import { Layout } from './Layout';
 import { RequireAuth } from './RequireAuth';
+import { AccountPage } from './pages/AccountPage';
 import { DepartmentPage } from './pages/DepartmentPage';
 import { HomePage } from './pages/HomePage';
 import { InvitePage } from './pages/InvitePage';
@@ -71,6 +72,14 @@ export function App() {
           element={
             <RequireAuth>
               <DepartmentPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="account"
+          element={
+            <RequireAuth>
+              <AccountPage />
             </RequireAuth>
           }
         />

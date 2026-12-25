@@ -26,6 +26,8 @@ item says how to check it.
 
 - [ ] `python -m app.cli create-admin` run for each admin. Each one signs
       in with password and authenticator code.
+- [ ] Optional: add a passkey under Admin > Passkeys, sign out, and sign in
+      with it.
 - [ ] Ticket categories and response targets look right (Admin > Categories,
       Response targets).
 - [ ] At least one saved reply added.

@@ -9,6 +9,7 @@ from tests.conftest import (
     ATTACHMENT_TABLES,
     EMAIL_TABLES,
     INQUIRY_TABLES,
+    PASSKEY_TABLES,
     PORTAL_TABLES,
     QUOTE_TABLES,
     RATING_TABLES,
@@ -75,6 +76,7 @@ def test_portal_downgrade_keeps_phase_1_tables_and_rows(migrated: None) -> None:
                 + ATTACHMENT_TABLES
                 + RATING_TABLES
                 + INQUIRY_TABLES
+                + PASSKEY_TABLES
             )
             & remaining
         )
@@ -88,6 +90,7 @@ def test_portal_downgrade_keeps_phase_1_tables_and_rows(migrated: None) -> None:
                 + ATTACHMENT_TABLES
                 + RATING_TABLES
                 + INQUIRY_TABLES
+                + PASSKEY_TABLES
             )
             <= remaining
         )
@@ -249,4 +252,39 @@ def test_reminder_migration_round_trips_and_keeps_tickets(migrated: None) -> Non
         with engine.begin() as conn:
             conn.exec_driver_sql("DELETE FROM tickets WHERE id = 921")
             conn.exec_driver_sql("DELETE FROM departments WHERE id = 920")
+        engine.dispose()
+
+
+def test_passkey_migration_round_trips_and_keeps_accounts(migrated: None) -> None:
+    engine = create_engine(os.environ["DATABASE_URL_SYNC"])
+    try:
+        run_alembic("upgrade", "head")
+        with engine.begin() as conn:
+            conn.exec_driver_sql(
+                "INSERT INTO admin_users (id, email, password_hash, totp_enabled, failed_logins,"
+                " is_active) VALUES (930, 'keep@example.org', 'x', 1, 0, 1)"
+            )
+            conn.exec_driver_sql(
+                "INSERT INTO admin_passkeys (user_id, credential_id, public_key, name)"
+                " VALUES (930, 'id', 'key', 'Phone')"
+            )
+        run_alembic("downgrade", "20261224_0010")
+        assert not (set(PASSKEY_TABLES) & _tables())
+        with engine.connect() as conn:
+            kept = conn.exec_driver_sql("SELECT email FROM admin_users WHERE id = 930")
+            assert kept.scalar_one() == "keep@example.org"
+        run_alembic("upgrade", "head")
+        assert set(PASSKEY_TABLES) <= _tables()
+        # Deleting an account takes its passkeys with it.
+        with engine.begin() as conn:
+            conn.exec_driver_sql(
+                "INSERT INTO admin_passkeys (user_id, credential_id, public_key, name)"
+                " VALUES (930, 'id', 'key', 'Phone')"
+            )
+            conn.exec_driver_sql("DELETE FROM admin_users WHERE id = 930")
+            left = conn.exec_driver_sql("SELECT COUNT(*) FROM admin_passkeys").scalar_one()
+        assert left == 0
+    finally:
+        with engine.begin() as conn:
+            conn.exec_driver_sql("DELETE FROM admin_users WHERE id = 930")
         engine.dispose()
