@@ -13,8 +13,9 @@
 {%- macro admin_links() -%}
 {%- set nav = admin_nav or {} %}
 <nav aria-label="Admin">
-  {{ side_link("/admin", "Dashboard", "layout-dashboard", nav.get("requests"), exact=True) }}
+  {{ side_link("/admin", "Dashboard", "layout-dashboard", exact=True) }}
   {{ side_link("/admin/tickets", "Tickets", "ticket", nav.get("tickets")) }}
+  {{ side_link("/admin/inquiries", "Inquiries", "mail", nav.get("requests")) }}
   {{ side_link("/admin/departments", "Departments", "building-2") }}
   <p class="side-heading">Settings</p>
   {{ side_link("/admin/canned", "Saved replies", "message-square") }}

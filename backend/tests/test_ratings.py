@@ -132,7 +132,7 @@ async def test_admin_sees_the_rating_and_the_dashboard_share(client) -> None:  #
     unrated = (await client.get(f"/admin/tickets/{await _ticket(client, me, 'new')}")).text
     assert 'id="rating"' not in unrated
     dashboard = (await client.get("/admin")).text
-    assert "50%" in dashboard and "of 2 ratings in the last 90 days" in dashboard
+    assert "1 of 2</strong> rated Good or Excellent in the last 90 days" in dashboard
 
 
 async def test_dashboard_without_ratings(client) -> None:  # noqa: ANN001

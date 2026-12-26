@@ -212,6 +212,9 @@ async def test_quote_replies_and_answers(client, mail_on: Settings) -> None:  # 
     assert (await _send(client, page, "answer", body="Two stations.")).status_code == 303
     html = (await client.get(page)).text
     assert "Two stations." in html and "added by admin@example.org" in html
+    # Their answer needs a reply, so it is back on the dashboard's list.
+    assert (await _all(QuoteRequest))[0].status == "new"
+    assert f'href="{page}"' in (await client.get("/admin")).text
     assert len(await _all(EmailOutbox)) == 1
 
 
@@ -253,11 +256,22 @@ async def test_convert_copies_everything_to_a_new_department(
     assert stored.ticket_id == ticket.id and stored.status == "closed"
     html = (await client.get(page)).text
     assert f'href="/admin/tickets/{ticket.id}"' in html and f"{page}/reply" not in html
-    assert f'href="/admin/tickets/{ticket.id}"' in (await client.get("/admin")).text
+    assert f'href="/admin/tickets/{ticket.id}"' in (await client.get("/admin/inquiries")).text
     assert f'href="{page}"' in (await client.get(f"/admin/tickets/{ticket.id}")).text
     actions = [a.action for a in await _all(AdminAuditLog)]
     assert {"contact_reply", "contact_answer_added", "contact_to_ticket"} <= set(actions)
     assert len(await _all(EmailOutbox)) == 1  # converting emails nobody
+
+
+async def test_an_answer_to_an_outside_reply_restarts_the_wait(client) -> None:  # noqa: ANN001
+    item = await _contact(created_at=utcnow().replace(microsecond=0) - timedelta(days=3))
+    await _admin(client)
+    page = f"/admin/contacts/{item}"
+    await _send(client, page, "answer", body="Thanks for your email. Tuesday works.")
+    await _send(client, page, "answer", body="Or Wednesday.")
+    assert (await _convert(client, page)).status_code == 303
+    [ticket] = await _all(Ticket)
+    assert ticket.waiting_since == (await _all(InquiryReply))[0].created_at
 
 
 async def test_an_unanswered_inquiry_keeps_its_waiting_time(client) -> None:  # noqa: ANN001
@@ -482,16 +496,16 @@ async def test_deleting_several_asks_first(client) -> None:  # noqa: ANN001
     spam, keep = await _contact(subject="Buy <now>"), await _contact(subject="Keep me")
     quote = await _quote()
     await _admin(client)
-    dashboard = (await client.get("/admin")).text
-    assert f'form="delete-inquiries" name="contact" value="{spam}"' in dashboard
-    assert f'form="delete-inquiries" name="quote" value="{quote}"' in dashboard
+    listed = (await client.get("/admin/inquiries")).text
+    assert f'form="delete-inquiries" name="contact" value="{spam}"' in listed
+    assert f'form="delete-inquiries" name="quote" value="{quote}"' in listed
     query = f"contact={spam}&quote={quote}&contact=999999&contact=x"
     page = await client.get(f"/admin/inquiries/delete?{query}")
     assert "Delete 2 items?" in page.text and "Buy &lt;now&gt;" in page.text
     assert len(await _all(ContactMessage)) == 2  # looking deletes nothing
 
     _, done = await _delete(client, query)
-    assert done.status_code == 303 and done.headers["location"] == "/admin#requests"
+    assert done.status_code == 303 and done.headers["location"] == "/admin/inquiries"
     assert [c.id for c in await _all(ContactMessage)] == [keep]
     assert await _all(QuoteRequest) == []
     logged = {(a.action, a.target) for a in await _all(AdminAuditLog)}
