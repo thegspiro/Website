@@ -62,8 +62,8 @@ export function NewTicketPage() {
             What do you need help with?
           </label>
           <p className="hint mb-1" id="body-hint">
-            Include what you were doing, what you expected and what happened. Do not include member medical details or
-            passwords.
+            Tell us what you were doing, what you expected and what happened. Leave out passwords and members’ medical
+            details.
           </p>
           <textarea
             id="body"

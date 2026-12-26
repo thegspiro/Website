@@ -1,11 +1,11 @@
-We want every member of a fire or EMS department to be able to use this
-site, the customer portal and the help guides, including people who use a
+Every member of a fire or EMS department should be able to use this site,
+the customer portal and the help guides. That includes people who use a
 screen reader, a keyboard, magnification or voice control.
 
 ## Our goal
 
 We aim to meet the [Web Content Accessibility Guidelines (WCAG) 2.2](https://www.w3.org/TR/WCAG22/)
-at level AA. We have not had an outside audit yet, so we do not claim full
+at level AA. Nobody outside has audited the site yet, so we don't claim full
 conformance.
 
 ## What we do
@@ -21,7 +21,7 @@ conformance.
   forms when it is turned on.
 - Form fields have visible labels, and errors are announced and linked to
   the field they describe.
-- Pictures that carry information have a text alternative; decorative ones
+- Pictures that carry information have a text alternative. Decorative ones
   are hidden from screen readers.
 
 ## Known limitations
@@ -41,10 +41,10 @@ conformance.
 
 ## Tell us about a problem
 
-If something on this site is hard to use, [contact us](/contact) and say
-which page and what happened. Department contacts can also open a ticket in
+If something on this site is hard to use, [contact us](/contact) and tell us
+which page it was and what happened. Department contacts can also open a ticket in
 the [customer portal](/portal/). We read every report and will reply.
 
-The Logbook itself is open source. Accessibility problems in the
-application can also be reported on
+The Logbook itself is open source, so you can also report accessibility
+problems in the application on
 [GitHub](https://github.com/thegspiro/the-logbook/issues).
