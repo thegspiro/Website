@@ -36,7 +36,7 @@ A background worker checks The Logbook's repository every
   `backend/app/help_theme/`. Every help page gets the site's header and
   footer (rendered from the same templates as every other page), a help bar
   with search, the help sections as tabs, and `static/css/help.css`. The help
-  home page is a short "How can we help?" with a search box; the site is
+  home page asks "What do you need to do?" over a search box; the site is
   called "The Logbook Help"; there is no light/dark switch, the pages follow
   the device like the rest of the site. The help tabs for Features, Why The
   Logbook and FAQ are dropped, and `/help/features/`, `/help/why/` and
@@ -49,6 +49,17 @@ A background worker checks The Logbook's repository every
   playlists need no change here. A change to the
   overlay rebuilds `/help` at the next check even if the source has not
   changed.
+
+- **Help tasks**: the training guides are one long page for each module, so the
+  build also cuts them into short pages, one for every section with numbered
+  steps (`backend/app/help_theme/tasks.py`). `/help/tasks/<subject>/<task>/`
+  shows the section's published video, then its steps, with longer notes
+  folded away. The help home page lists common tasks and subjects, and its
+  search box looks through `/help/tasks/search.json`, a short list of tasks,
+  as people type; Enter searches every guide. The full guides keep their
+  addresses. New sections and videos appear by themselves. Names for
+  sections whose heading does not stand alone, the common tasks, and extra
+  search words are in `backend/app/help_theme/task_titles.py`.
 
 Links in synced content point at the `/help` page for a guide when the help
 build publishes it, and at GitHub otherwise.
