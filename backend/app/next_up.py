@@ -91,7 +91,8 @@ def _due_text(due: datetime | None, now: datetime) -> str:
 
 def _waiting_from(kind: Kind) -> Any:
     """SQL for when the person started waiting: their first message since
-    support's last reply, or the day they wrote if support never replied."""
+    support's last reply, or the day they wrote if there is none. An answer
+    with no reply before it means support replied from its own mail program."""
     link = getattr(InquiryReply, kind.link)
     answered = aliased(InquiryReply)
     last_reply = (
@@ -105,7 +106,7 @@ def _waiting_from(kind: Kind) -> Any:
         .where(
             link == kind.model.id,
             InquiryReply.author_type == "sender",
-            InquiryReply.id > last_reply,
+            InquiryReply.id > func.coalesce(last_reply, 0),
         )
         .correlate(kind.model)
         .scalar_subquery()

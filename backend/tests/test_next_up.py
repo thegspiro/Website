@@ -182,6 +182,22 @@ async def test_answered_inquiries_do_not_crowd_out_a_longer_wait(client) -> None
 
 
 @integration
+async def test_an_answer_to_a_reply_sent_elsewhere_restarts_the_wait(
+    client,
+) -> None:  # noqa: ANN001
+    await _admin(client)
+    item = _message("Answered by hand", 200)
+    await _add(item)
+    await _add(
+        InquiryReply(
+            contact_message_id=item.id, author_type="sender", body="Yes", created_at=_ago(2)
+        )
+    )
+    [rows] = _groups((await client.get("/admin")).text).values()
+    assert rows == [("Answered by hand", "2 h ago")]
+
+
+@integration
 async def test_without_targets_tickets_come_first(client) -> None:  # noqa: ANN001
     await _admin(client)
     await _add(_message("A question", 90))
