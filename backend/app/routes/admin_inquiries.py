@@ -566,13 +566,16 @@ async def contact_answer(
 
 def unanswered_since(item: Item, replies: list[InquiryReply]) -> datetime | None:
     """When the person started waiting: their first message since support's
-    last reply. None if support spoke last."""
+    last reply, or the day they wrote if there is none. None if support spoke
+    last. An answer with no reply before it means support replied from its own
+    mail program (the dashboard counts the same way)."""
     since: datetime | None = item.created_at
+    answered = True
     for reply in replies:
         if reply.author_type == "admin":
-            since = None
-        elif since is None:
-            since = reply.created_at
+            since, answered = None, True
+        elif answered:
+            since, answered = reply.created_at, False
     return since
 
 

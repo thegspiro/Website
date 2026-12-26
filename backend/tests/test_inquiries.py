@@ -263,6 +263,17 @@ async def test_convert_copies_everything_to_a_new_department(
     assert len(await _all(EmailOutbox)) == 1  # converting emails nobody
 
 
+async def test_an_answer_to_an_outside_reply_restarts_the_wait(client) -> None:  # noqa: ANN001
+    item = await _contact(created_at=utcnow().replace(microsecond=0) - timedelta(days=3))
+    await _admin(client)
+    page = f"/admin/contacts/{item}"
+    await _send(client, page, "answer", body="Thanks for your email. Tuesday works.")
+    await _send(client, page, "answer", body="Or Wednesday.")
+    assert (await _convert(client, page)).status_code == 303
+    [ticket] = await _all(Ticket)
+    assert ticket.waiting_since == (await _all(InquiryReply))[0].created_at
+
+
 async def test_an_unanswered_inquiry_keeps_its_waiting_time(client) -> None:  # noqa: ANN001
     item = await _quote(created_at=utcnow().replace(microsecond=0) - timedelta(days=3))
     await _admin(client)
