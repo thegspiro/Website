@@ -45,7 +45,7 @@ export function TicketsPage() {
       {!data && !error && <p role="status">Loading…</p>}
       {data && data.tickets.length === 0 && (
         <div className="card">
-          <p>Your department has no tickets yet. Open one when you need help and we will reply here.</p>
+          <p>No tickets yet. When you need help, open one and we’ll reply here.</p>
         </div>
       )}
       {data && data.tickets.length > 0 && <TicketList tickets={data.tickets} />}

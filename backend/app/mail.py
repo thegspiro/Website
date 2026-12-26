@@ -339,7 +339,7 @@ async def notify_support_replied(
         f"The Logbook support replied to your ticket #{ticket.id}, "
         f'"{one_line(ticket.subject)}".\n\n'
         f"Read the reply and answer it here:\n{link}\n\n"
-        "For your department's privacy, replies are not included in email.\n\n"
+        "To protect your department's privacy, we don't put replies in email.\n\n"
         "The Logbook support\n",
         "support_replied",
         customer=contact,
@@ -369,7 +369,7 @@ async def notify_ticket_reminder(
         f"Hello {contact.name},\n\n"
         f"The Logbook support is waiting for your reply on ticket #{ticket.id}, "
         f'"{one_line(ticket.subject)}".\n\n'
-        f"If we do not hear back by {long_date(resolve_on)}, we will mark the ticket "
+        f"If we don't hear back by {long_date(resolve_on)}, we'll mark the ticket "
         "resolved. You can still reply after that, and the ticket will reopen.\n\n"
         f"Reply here:\n{link}\n\n"
         "The Logbook support\n",
@@ -391,7 +391,7 @@ async def notify_ticket_auto_resolved(
         contact.email,
         f"[Ticket #{ticket.id}] Resolved: {ticket.subject}",
         f"Hello {contact.name},\n\n"
-        f"We have not heard back on ticket #{ticket.id}, "
+        f"We haven't heard back on ticket #{ticket.id}, "
         f'"{one_line(ticket.subject)}", so we marked it resolved.\n\n'
         f"If you still need help, reply here and the ticket will reopen:\n{link}\n\n"
         "The Logbook support\n",

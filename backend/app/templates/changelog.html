@@ -2,8 +2,10 @@
 {% block title %}What's new · The Logbook{% endblock %}
 {% block description %}Recent releases of The Logbook and what changed in each.{% endblock %}
 {% block main %}
-<div class="page"><div class="wrap">
+<section class="page-head"><div class="wrap">
   <h1>What's new</h1>
+</div></section>
+<div class="page"><div class="wrap">
   {% if releases %}
   {% for rel in releases %}
   <article class="card stack">
@@ -15,6 +17,6 @@
   {% else %}
   <p>No releases have been published yet.</p>
   {% endif %}
-  <p>Every change, as it lands, is in the <a href="https://github.com/{{ source_repo }}/commits">project's history on GitHub</a>{% if stats and stats.pushed_at %} (last updated {{ stats.pushed_at[:10] }}){% endif %}.</p>
+  <p>You can follow every change in the <a href="https://github.com/{{ source_repo }}/commits">project's history on GitHub</a>{% if stats and stats.pushed_at %} (last updated {{ stats.pushed_at[:10] }}){% endif %}.</p>
 </div></div>
 {% endblock %}

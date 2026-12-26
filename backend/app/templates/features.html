@@ -1,22 +1,25 @@
 {% extends "base.html" %}
-{% from "_visuals.html" import icon, detail, tour %}
+{% from "_visuals.html" import ask, crop, room, tour %}
 {% block title %}Fire department software features · The Logbook{% endblock %}
-{% block description %}Every module in The Logbook: members, training, shift scheduling, events, inventory, apparatus, documents, elections and more, in one open-source platform for fire and EMS departments.{% endblock %}
+{% block description %}What each module in The Logbook does, from members, training and shift scheduling to inventory, apparatus and elections. Free and open source for fire and EMS departments.{% endblock %}
 {% block main %}
-<div class="page"><div class="wrap">
+<section class="page-head"><div class="wrap">
   <h1>Features</h1>
-  <p class="lead">Turn on only the modules your department needs. Every module reads from the same members, locations and records, so nothing is typed twice.</p>
-  <div class="tour-rows">
-    {% for name, icon_name, title, text, alt in tour %}
-    <section class="tour-row" aria-labelledby="tour-{{ name }}">
-      <div class="frame">{{ detail(name, alt, sizes="(min-width: 52rem) 40rem, 100vw", eager=loop.first) }}</div>
-      <div>
-        <h2 id="tour-{{ name }}"><span class="card-icon">{{ icon(icon_name) }}</span> {{ title }}</h2>
-        <p>{{ text }}</p>
-      </div>
-    </section>
-    {% endfor %}
+  <p class="lead">Turn on the modules your department needs and leave the rest off. They all read from the same members, locations and records, so nothing is typed twice.</p>
+</div></section>
+{% for name, icon_name, title, text, alt in tour %}
+<section class="tour-row" aria-labelledby="tour-{{ name }}">
+  <div class="wrap">
+    {{ room(name, eager=loop.first) }}
+    <div>
+      <h2 id="tour-{{ name }}">{{ title }}</h2>
+      <p>{{ text }}</p>
+      {{ crop(name, alt, eager=loop.first) }}
+    </div>
   </div>
+</section>
+{% endfor %}
+<div class="page"><div class="wrap">
   {% if features %}<div class="prose">{{ features.body_html | trusted_html }}</div>{% endif %}
   {% if core and core.body_html %}
   <h2>Core modules</h2>
@@ -32,8 +35,9 @@
   {% endfor %}
   {% endif %}
   {% if not features and not modules %}
-  <p>The feature list is loading from The Logbook's repository. In the meantime, see the <a href="https://github.com/{{ source_repo }}">project on GitHub</a>.</p>
+  <p>The feature list is loading from The Logbook's repository. Until it's here, see the <a href="https://github.com/{{ source_repo }}">project on GitHub</a>.</p>
   {% endif %}
-  <p><a class="button" href="/install">Install it free</a> <a class="button secondary" href="/quote">Request a quote</a></p>
+  <p class="actions"><a class="button" href="/install">Install it free</a></p>
 </div></div>
+{{ ask() }}
 {% endblock %}

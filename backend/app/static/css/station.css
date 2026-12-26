@@ -1,0 +1,129 @@
+/* Made by scripts/draw_station.py: the fire station at the top of Home.
+   Change the drawing or its colours there, not here. */
+.station polygon, .station polyline { stroke: #14233a; stroke-width: 1.35; stroke-linejoin: round; }
+.station polygon { transition: fill 0.25s; }
+.station polyline { fill: none; }
+.station text { fill: #14233a; font-weight: 750; }
+.station .shadow { stroke: none; }
+.station .slab { fill: #9fb1c6; }
+.station .slab2 { fill: #8397b0; }
+.station .ground { fill: #c9d5e2; }
+.station .wall { fill: #ffffff; }
+.station .wall2 { fill: #dde6f0; }
+.station .cap { fill: #14233a; }
+.station .door { fill: #eef2f7; }
+.station .cubby { fill: #c3cedb; }
+.station .board { fill: #ffffff; }
+.station .shadow { fill: #dbe3ec; }
+.station .stripe { fill: #ffffff; }
+.station .tire { fill: #14233a; }
+.station .hub { fill: #d3dde8; }
+.station .l { fill: #eef2f7; }
+.station .r { fill: #d3dde8; }
+.station .t { fill: #ffffff; }
+.station .l.m { fill: #5d708a; }
+.station .r.m { fill: #5d708a; }
+.station .t.m { fill: #93a4b9; }
+.station .floor { fill: #ffffff; }
+.station .l.e { fill: #eef2f7; }
+.station .r.e { fill: #d3dde8; }
+.station .t.e { fill: #ffffff; }
+.station .coat.e { fill: #eef2f7; }
+.station .tag.e { fill: #eef2f7; }
+.station .screen.e { fill: #eef2f7; }
+.station .panel { fill: #e3eaf2; }
+.station .glass { fill: #dfe8f1; }
+.station .l.lamp { fill: #c3d2e2; }
+.station .r.lamp { fill: #c3d2e2; }
+.station .t.lamp { fill: #c3d2e2; }
+.station .trim { stroke: #ffffff; stroke-width: 3; }
+.station .ladder { stroke: #8a9ab0; stroke-width: 2.2; }
+
+/* The chosen room */
+#module-apparatus:checked ~ .stage .room-apparatus .floor { fill: #fdeaea; }
+#module-apparatus:checked ~ .stage .room-apparatus .l.e { fill: #c1121f; }
+#module-apparatus:checked ~ .stage .room-apparatus .r.e { fill: #8f0d17; }
+#module-apparatus:checked ~ .stage .room-apparatus .t.e { fill: #dc2f3a; }
+#module-apparatus:checked ~ .stage .room-apparatus .coat.e { fill: #c1121f; }
+#module-apparatus:checked ~ .stage .room-apparatus .tag.e { fill: #c1121f; }
+#module-apparatus:checked ~ .stage .room-apparatus .screen.e { fill: #c1121f; }
+#module-apparatus:checked ~ .stage .room-apparatus .panel { fill: #a50e1a; }
+#module-apparatus:checked ~ .stage .room-apparatus .glass { fill: #bcd9ee; }
+#module-apparatus:checked ~ .stage .room-apparatus .l.lamp { fill: #5aa9e6; }
+#module-apparatus:checked ~ .stage .room-apparatus .r.lamp { fill: #5aa9e6; }
+#module-apparatus:checked ~ .stage .room-apparatus .t.lamp { fill: #5aa9e6; }
+#module-apparatus:checked ~ .stage .room-apparatus .ladder { stroke: #ffffff; }
+#module-inventory:checked ~ .stage .room-inventory .floor { fill: #fdeaea; }
+#module-inventory:checked ~ .stage .room-inventory .l.e { fill: #c1121f; }
+#module-inventory:checked ~ .stage .room-inventory .r.e { fill: #8f0d17; }
+#module-inventory:checked ~ .stage .room-inventory .t.e { fill: #dc2f3a; }
+#module-inventory:checked ~ .stage .room-inventory .coat.e { fill: #c1121f; }
+#module-inventory:checked ~ .stage .room-inventory .tag.e { fill: #c1121f; }
+#module-inventory:checked ~ .stage .room-inventory .screen.e { fill: #c1121f; }
+#module-inventory:checked ~ .stage .room-inventory .panel { fill: #a50e1a; }
+#module-inventory:checked ~ .stage .room-inventory .glass { fill: #bcd9ee; }
+#module-inventory:checked ~ .stage .room-inventory .l.lamp { fill: #5aa9e6; }
+#module-inventory:checked ~ .stage .room-inventory .r.lamp { fill: #5aa9e6; }
+#module-inventory:checked ~ .stage .room-inventory .t.lamp { fill: #5aa9e6; }
+#module-inventory:checked ~ .stage .room-inventory .ladder { stroke: #ffffff; }
+#module-members:checked ~ .stage .room-members .floor { fill: #fdeaea; }
+#module-members:checked ~ .stage .room-members .l.e { fill: #c1121f; }
+#module-members:checked ~ .stage .room-members .r.e { fill: #8f0d17; }
+#module-members:checked ~ .stage .room-members .t.e { fill: #dc2f3a; }
+#module-members:checked ~ .stage .room-members .coat.e { fill: #c1121f; }
+#module-members:checked ~ .stage .room-members .tag.e { fill: #c1121f; }
+#module-members:checked ~ .stage .room-members .screen.e { fill: #c1121f; }
+#module-members:checked ~ .stage .room-members .panel { fill: #a50e1a; }
+#module-members:checked ~ .stage .room-members .glass { fill: #bcd9ee; }
+#module-members:checked ~ .stage .room-members .l.lamp { fill: #5aa9e6; }
+#module-members:checked ~ .stage .room-members .r.lamp { fill: #5aa9e6; }
+#module-members:checked ~ .stage .room-members .t.lamp { fill: #5aa9e6; }
+#module-members:checked ~ .stage .room-members .ladder { stroke: #ffffff; }
+#module-training:checked ~ .stage .room-training .floor { fill: #fdeaea; }
+#module-training:checked ~ .stage .room-training .l.e { fill: #c1121f; }
+#module-training:checked ~ .stage .room-training .r.e { fill: #8f0d17; }
+#module-training:checked ~ .stage .room-training .t.e { fill: #dc2f3a; }
+#module-training:checked ~ .stage .room-training .coat.e { fill: #c1121f; }
+#module-training:checked ~ .stage .room-training .tag.e { fill: #c1121f; }
+#module-training:checked ~ .stage .room-training .screen.e { fill: #c1121f; }
+#module-training:checked ~ .stage .room-training .panel { fill: #a50e1a; }
+#module-training:checked ~ .stage .room-training .glass { fill: #bcd9ee; }
+#module-training:checked ~ .stage .room-training .l.lamp { fill: #5aa9e6; }
+#module-training:checked ~ .stage .room-training .r.lamp { fill: #5aa9e6; }
+#module-training:checked ~ .stage .room-training .t.lamp { fill: #5aa9e6; }
+#module-training:checked ~ .stage .room-training .ladder { stroke: #ffffff; }
+#module-scheduling:checked ~ .stage .room-scheduling .floor { fill: #fdeaea; }
+#module-scheduling:checked ~ .stage .room-scheduling .l.e { fill: #c1121f; }
+#module-scheduling:checked ~ .stage .room-scheduling .r.e { fill: #8f0d17; }
+#module-scheduling:checked ~ .stage .room-scheduling .t.e { fill: #dc2f3a; }
+#module-scheduling:checked ~ .stage .room-scheduling .coat.e { fill: #c1121f; }
+#module-scheduling:checked ~ .stage .room-scheduling .tag.e { fill: #c1121f; }
+#module-scheduling:checked ~ .stage .room-scheduling .screen.e { fill: #c1121f; }
+#module-scheduling:checked ~ .stage .room-scheduling .panel { fill: #a50e1a; }
+#module-scheduling:checked ~ .stage .room-scheduling .glass { fill: #bcd9ee; }
+#module-scheduling:checked ~ .stage .room-scheduling .l.lamp { fill: #5aa9e6; }
+#module-scheduling:checked ~ .stage .room-scheduling .r.lamp { fill: #5aa9e6; }
+#module-scheduling:checked ~ .stage .room-scheduling .t.lamp { fill: #5aa9e6; }
+#module-scheduling:checked ~ .stage .room-scheduling .ladder { stroke: #ffffff; }
+#module-events:checked ~ .stage .room-events .floor { fill: #fdeaea; }
+#module-events:checked ~ .stage .room-events .l.e { fill: #c1121f; }
+#module-events:checked ~ .stage .room-events .r.e { fill: #8f0d17; }
+#module-events:checked ~ .stage .room-events .t.e { fill: #dc2f3a; }
+#module-events:checked ~ .stage .room-events .coat.e { fill: #c1121f; }
+#module-events:checked ~ .stage .room-events .tag.e { fill: #c1121f; }
+#module-events:checked ~ .stage .room-events .screen.e { fill: #c1121f; }
+#module-events:checked ~ .stage .room-events .panel { fill: #a50e1a; }
+#module-events:checked ~ .stage .room-events .glass { fill: #bcd9ee; }
+#module-events:checked ~ .stage .room-events .l.lamp { fill: #5aa9e6; }
+#module-events:checked ~ .stage .room-events .r.lamp { fill: #5aa9e6; }
+#module-events:checked ~ .stage .room-events .t.lamp { fill: #5aa9e6; }
+#module-events:checked ~ .stage .room-events .ladder { stroke: #ffffff; }
+
+/* Where a tap picks a room; later rooms stand in front */
+.station-room-apparatus { clip-path: polygon(22.7% 35.4%, 22.7% 16.8%, 40.3% 2.8%, 72.7% 28.7%, 72.7% 47.3%, 55.2% 61.2%); }
+.station-room-inventory { clip-path: polygon(55.2% 61.2%, 72.7% 47.3%, 72.7% 28.7%, 95.4% 46.8%, 95.4% 65.4%, 77.9% 79.3%); }
+.station-room-members { clip-path: polygon(4.6% 49.9%, 4.6% 31.3%, 22.7% 16.8%, 22.7% 35.4%, 36.4% 46.3%, 18.2% 60.7%); }
+.station-room-training { clip-path: polygon(18.2% 60.7%, 25.0% 55.3%, 26.1% 46.6%, 35.0% 40.2%, 33.4% 48.6%, 36.4% 46.3%, 52.6% 59.2%, 34.4% 73.6%); }
+.station-room-scheduling { clip-path: polygon(34.4% 73.6%, 52.6% 59.2%, 64.3% 68.5%, 46.1% 82.9%); }
+.station-room-events { clip-path: polygon(46.1% 82.9%, 64.3% 68.5%, 77.9% 79.3%, 59.7% 93.8%); }
+@media (prefers-reduced-motion: reduce) { .station polygon { transition: none; } }

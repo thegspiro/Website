@@ -213,7 +213,7 @@ COMPARE_ROWS = (
     (
         "code",
         "Can you see how it works?",
-        "Yes. All of the source code is public, so anyone can review or audit it.",
+        "Yes. All of the source code is public, and anyone can review or audit it.",
         "Usually not. The code is private to the vendor.",
     ),
     (
@@ -246,14 +246,14 @@ COMPARE_TRADEOFFS = (
     (
         "server",
         "Someone runs the server",
-        "A hosted service does this for you. The Logbook runs on a computer you "
-        "already have, such as an Unraid server, or on a cloud server. We can set "
-        "it up for you.",
+        "With a hosted service, the vendor does this. The Logbook runs on a computer "
+        "you already have, such as an Unraid server, or on a cloud server. We can "
+        "set it up for you.",
     ),
     (
         "refresh-cw",
         "Updates are your call",
-        "Nothing changes until you choose, but someone has to apply updates. A "
+        "Nothing changes until you say so, but someone has to apply updates. A "
         "support plan includes upgrade help as new versions ship.",
     ),
     (
@@ -265,8 +265,8 @@ COMPARE_TRADEOFFS = (
     (
         "headset",
         "Support is separate",
-        "Community help on GitHub is free. For a person with a set response time, "
-        "choose a support plan.",
+        "Community help on GitHub is free. If you want a person who answers within "
+        "a set time, choose a support plan.",
     ),
 )
 
@@ -339,12 +339,12 @@ SUPPORT_STEPS = (
     (
         "shield-check",
         "We set a priority",
-        "We read it, set its priority and, if we need more, ask you in the ticket.",
+        "We read it and set its priority. If we need to know more, we ask in the ticket.",
     ),
     (
         "wrench",
         "We work on it",
-        "Replies and files are kept together on the ticket, so nothing gets lost in " "email.",
+        "Replies and files stay together on the ticket, so nothing gets lost in email.",
     ),
     (
         "check",
@@ -425,7 +425,7 @@ async def _guard(request: Request, settings: Settings, form: Any) -> tuple[str |
             hashed,
         )
     if not await verify_turnstile(settings, form.get("cf-turnstile-response"), ip):
-        return "We could not confirm you are not a bot. Please try again.", hashed
+        return "We couldn't confirm that you're not a bot. Please try again.", hashed
     return None, hashed
 
 
