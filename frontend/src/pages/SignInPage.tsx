@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router';
 import { api, ApiError, type Me } from '../api';
 import { useAuth } from '../auth';
+import { askToSignIn, passkeyProblem, passkeysSupported, type SignInOptions } from '../passkeys';
 
 export function SignInPage() {
   const { me, loading, signedIn } = useAuth();
@@ -49,6 +50,22 @@ export function SignInPage() {
       }
       setError(err instanceof ApiError ? err.message : 'Something went wrong. Try again.');
       setCode('');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function signInWithPasskey() {
+    setBusy(true);
+    setError('');
+    try {
+      const options = await api<SignInOptions>('/passkey/options', { method: 'POST' });
+      const credential = await askToSignIn(options);
+      const data = await api<Me>('/passkey/sign-in', { method: 'POST', body: { credential } });
+      signedIn(data);
+      navigate(destination, { replace: true });
+    } catch (err) {
+      setError(passkeyProblem(err));
     } finally {
       setBusy(false);
     }
@@ -124,6 +141,16 @@ export function SignInPage() {
             Sign in
           </button>
         </form>
+      )}
+      {step === 'password' && passkeysSupported() && (
+        <button
+          type="button"
+          className="button-secondary mt-4 w-full"
+          disabled={busy}
+          onClick={() => void signInWithPasskey()}
+        >
+          Sign in with a passkey
+        </button>
       )}
       <p className="hint mt-6">
         Locked out or lost your phone? <a href="/contact">Contact support</a> and we will send you a new sign-in link.

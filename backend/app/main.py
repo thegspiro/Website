@@ -27,6 +27,7 @@ from app.routes import (
     admin_customers,
     admin_inquiries,
     admin_legal,
+    admin_passkeys,
     admin_quotes,
     admin_support,
     attachments,
@@ -34,6 +35,7 @@ from app.routes import (
     portal_api,
     portal_app,
     portal_export,
+    portal_passkeys,
     portal_quotes,
     public,
 )
@@ -105,6 +107,7 @@ def _site_paths() -> set[str]:
         admin_support.router,
         admin_quotes.router,
         admin_legal.router,
+        admin_passkeys.router,
         portal_app.router,
     ):
         for route in router.routes:
@@ -153,9 +156,11 @@ def create_app() -> FastAPI:
     app.include_router(admin_support.router)
     app.include_router(admin_quotes.router)
     app.include_router(admin_legal.router)
+    app.include_router(admin_passkeys.router)
     app.include_router(portal_api.router)
     app.include_router(portal_quotes.router)
     app.include_router(portal_export.router)
+    app.include_router(portal_passkeys.router)
     app.include_router(attachments.portal_router)
     app.include_router(attachments.download_router)
     app.include_router(portal_app.router)

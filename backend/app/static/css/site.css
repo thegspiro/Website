@@ -626,3 +626,6 @@ h2 .card-icon { width: 2.2rem; height: 2.2rem; margin: 0 0.35rem 0 0; vertical-a
 .ticket-side .card { padding: var(--space-4) var(--space-5); }
 .ticket-side .internal { border-top: 0; background: var(--warning-bg); border-color: var(--warning-border); }
 .ticket-side .internal h2, .ticket-side .internal .hint { color: var(--warning-text); }
+
+/* Passkeys ------------------------------------------------------------- */
+.passkey-sign-in { border-top: 1px solid var(--border); margin-top: var(--space-5); padding-top: var(--space-5); }
