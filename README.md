@@ -108,7 +108,8 @@ one to:
   message quoted below it, and the page shows whether the email went out. Email
   has to be set up first (see below). Their answer arrives in that mailbox. With
   `IMAP_HOST` set it is added to the page within a few minutes; otherwise paste
-  it in with **Add an answer they emailed you**.
+  it in with **Add an answer they emailed you**. Either way the request goes
+  back to new.
 - **Convert to ticket.** This makes a ticket handled by you with the whole
   conversation and your private notes (as an internal note), and closes the
   request. Pick a department or name a new one; the person becomes a contact

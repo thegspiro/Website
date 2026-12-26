@@ -12,6 +12,7 @@ from typing import Any
 
 from sqlalchemy import and_, func, not_, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.models import (
     TICKET_AWAITING_SUPPORT,
@@ -23,7 +24,7 @@ from app.models import (
     ResponseTarget,
     Ticket,
 )
-from app.routes.admin_inquiries import CONTACT, QUOTE, SERVICE_LABELS, unanswered_since
+from app.routes.admin_inquiries import CONTACT, QUOTE, SERVICE_LABELS, Kind
 from app.support import due_at, overdue_clause, response_targets
 
 # Rows shown per group; the heading counts all of them.
@@ -88,6 +89,30 @@ def _due_text(due: datetime | None, now: datetime) -> str:
     return f"{span_text(now - due)} late" if due < now else f"Due in {span_text(due - now)}"
 
 
+def _waiting_from(kind: Kind) -> Any:
+    """SQL for when the person started waiting: their first message since
+    support's last reply, or the day they wrote if support never replied."""
+    link = getattr(InquiryReply, kind.link)
+    answered = aliased(InquiryReply)
+    last_reply = (
+        select(func.max(answered.id))
+        .where(getattr(answered, kind.link) == kind.model.id, answered.author_type == "admin")
+        .correlate(kind.model)
+        .scalar_subquery()
+    )
+    first_answer = (
+        select(func.min(InquiryReply.created_at))
+        .where(
+            link == kind.model.id,
+            InquiryReply.author_type == "sender",
+            InquiryReply.id > last_reply,
+        )
+        .correlate(kind.model)
+        .scalar_subquery()
+    )
+    return func.coalesce(first_answer, kind.model.created_at)
+
+
 async def _inquiries(session: AsyncSession, now: datetime) -> dict[str, Any]:
     rows = []
     total = 0
@@ -97,37 +122,21 @@ async def _inquiries(session: AsyncSession, now: datetime) -> dict[str, Any]:
                 select(func.count()).select_from(kind.model).where(kind.model.status == "new")
             )
         ).scalar_one()
-        items = list(
-            (
-                await session.execute(
-                    select(kind.model)
-                    .where(kind.model.status == "new")
-                    .order_by(kind.model.created_at, kind.model.id)
-                    .limit(GROUP_SIZE * 5)
-                )
-            ).scalars()
+        since = _waiting_from(kind)
+        found = await session.execute(
+            select(kind.model, since)
+            .where(kind.model.status == "new")
+            .order_by(since, kind.model.id)
+            .limit(GROUP_SIZE)
         )
-        link = getattr(InquiryReply, kind.link)
-        replies: dict[int, list[InquiryReply]] = {}
-        if items:
-            found = await session.execute(
-                select(InquiryReply)
-                .where(link.in_([item.id for item in items]))
-                .order_by(InquiryReply.id)
-            )
-            for reply in found.scalars():
-                replies.setdefault(getattr(reply, kind.link), []).append(reply)
-        for item in items:
-            # Someone who answered a reply waits from that answer, not from
-            # the day they first wrote.
-            since = unanswered_since(item, replies.get(item.id, [])) or item.created_at
+        for item, waiting_from in found.all():
             rows.append(
                 {
                     "href": kind.path(item.id),
                     **_inquiry_text(item),
-                    "at": since,
+                    "at": waiting_from,
                     "late": False,
-                    "when": f"{span_text(now - since)} ago",
+                    "when": f"{span_text(now - waiting_from)} ago",
                 }
             )
     rows.sort(key=lambda row: row["at"])

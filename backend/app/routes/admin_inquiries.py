@@ -486,6 +486,9 @@ async def _add_message(
         await session.flush()
         if item.status == "new" or kind is CONTACT:
             item.status = kind.answered
+    else:
+        # Back among what waits for an admin, as when the mailbox is read.
+        item.status = "new"
     session.add(
         InquiryReply(
             **{kind.link: item.id},

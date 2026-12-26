@@ -211,6 +211,9 @@ async def test_quote_replies_and_answers(client, mail_on: Settings) -> None:  # 
     assert (await _send(client, page, "answer", body="Two stations.")).status_code == 303
     html = (await client.get(page)).text
     assert "Two stations." in html and "added by admin@example.org" in html
+    # Their answer needs a reply, so it is back on the dashboard's list.
+    assert (await _all(QuoteRequest))[0].status == "new"
+    assert f'href="{page}"' in (await client.get("/admin")).text
     assert len(await _all(EmailOutbox)) == 1
 
 

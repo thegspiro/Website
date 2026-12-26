@@ -161,6 +161,27 @@ async def test_new_inquiries_share_the_list(client) -> None:  # noqa: ANN001
 
 
 @integration
+async def test_answered_inquiries_do_not_crowd_out_a_longer_wait(client) -> None:  # noqa: ANN001
+    await _admin(client)
+    reopened = [_message(f"Reopened {i}", 500) for i in range(GROUP_SIZE + 1)]
+    await _add(*reopened, _message("Waiting longest", 24))
+    for author, hours in (("admin", 90), ("sender", 1)):
+        await _add(
+            *(
+                InquiryReply(
+                    contact_message_id=item.id,
+                    author_type=author,
+                    body="Hi",
+                    created_at=_ago(hours),
+                )
+                for item in reopened
+            )
+        )
+    [rows] = _groups((await client.get("/admin")).text).values()
+    assert rows[0] == ("Waiting longest", "1 d ago") and len(rows) == GROUP_SIZE
+
+
+@integration
 async def test_without_targets_tickets_come_first(client) -> None:  # noqa: ANN001
     await _admin(client)
     await _add(_message("A question", 90))
