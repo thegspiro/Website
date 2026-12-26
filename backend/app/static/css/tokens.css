@@ -111,9 +111,10 @@
   color-scheme: light dark;
 }
 
-/* The public pages, and the header and footer they share with /help: navy on
-   white with square corners. The portal and admin keep the values above. */
+/* The public pages and /help, whose body carries data-md-color-scheme: navy
+   on white with square corners. The portal and admin keep the values above. */
 .site-look,
+body[data-md-color-scheme],
 .site-header,
 .site-footer {
   --bg: #ffffff;
@@ -179,6 +180,7 @@
   }
 
   .site-look,
+  body[data-md-color-scheme],
   .site-header,
   .site-footer {
     --bg: #0f1a2c;

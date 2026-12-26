@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import re
 from pathlib import Path
 
 import pytest
@@ -293,3 +294,14 @@ def test_a_videos_page_it_does_not_know_is_left_alone(tmp_path: Path, text: str)
     assert (docs_site / "content" / "videos.md").read_text() == text
     assert not (docs_site / "content" / "videos").exists()
     assert (docs_site / "nav" / "root.nav.yml").read_text() == ROOT_NAV
+
+
+def test_help_has_the_public_pages_look() -> None:
+    static = HELP_CSS.parent.parent
+    # The theme's body carries the scheme attribute and takes no class.
+    tokens = (static / "css" / "tokens.css").read_text("utf-8")
+    assert tokens.count(".site-look,\n") == 2
+    assert tokens.count("body[data-md-color-scheme],\n") == 2
+    home = overlay_files(get_settings())["overrides/home.html"]
+    picture = re.search(r'class="lb-help-hero__station" src="/static/([^"]+)"', home)
+    assert picture and (static / picture.group(1)).is_file()

@@ -10,19 +10,22 @@
   {{ super() }}
   <section class="lb-help-hero">
     <div class="md-grid lb-help-hero__inner">
-      <h1 class="lb-help-hero__title">What do you need to do?</h1>
-      {% if "material/search" in config.plugins %}
-        <form class="lb-find" role="search" data-lb-find data-lb-index="{{ 'tasks/search.json' | url }}" data-lb-base="{{ '.' | url }}">
-          <label class="lb-find__box">
-            {% include ".icons/material/magnify.svg" %}
-            <span class="lb-find__label">Search help</span>
-            <input type="search" name="q" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="100" placeholder="Try “swap a shift”">
-          </label>
-          <p class="lb-find__status" role="status"></p>
-          <ul class="lb-find__results" hidden></ul>
-        </form>
-        <script src="/static/js/help-tasks.js" defer></script>
-      {% endif %}
+      <div class="lb-help-hero__text">
+        <h1 class="lb-help-hero__title">What do you need to do?</h1>
+        {% if "material/search" in config.plugins %}
+          <form class="lb-find" role="search" data-lb-find data-lb-index="{{ 'tasks/search.json' | url }}" data-lb-base="{{ '.' | url }}">
+            <label class="lb-find__box">
+              {% include ".icons/material/magnify.svg" %}
+              <span class="lb-find__label">Search help</span>
+              <input type="search" name="q" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="100" placeholder="Try “swap a shift”">
+            </label>
+            <p class="lb-find__status" role="status"></p>
+            <ul class="lb-find__results" hidden></ul>
+          </form>
+          <script src="/static/js/help-tasks.js" defer></script>
+        {% endif %}
+      </div>
+      <img class="lb-help-hero__station" src="/static/img/station/station.svg" width="1067" height="774" alt="">
     </div>
   </section>
 {% endblock %}
