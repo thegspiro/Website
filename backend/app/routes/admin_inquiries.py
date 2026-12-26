@@ -1,6 +1,6 @@
 """Admin pages for what arrives through the public forms: quote requests and
 contact messages. An admin can reply by email, add the person's emailed
-answer, and turn the conversation into a ticket."""
+answer, turn the conversation into a ticket, or delete it."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -21,7 +21,13 @@ from app.admin_auth import audit, check_csrf, require_admin, utcnow
 from app.admin_nav import admin_nav
 from app.config import Settings, get_settings
 from app.db import get_session
-from app.mail import delivery_text, email_inquiry_reply, mail_enabled, reading_enabled
+from app.mail import (
+    delivery_text,
+    email_inquiry_reply,
+    forget_new_request_alerts,
+    mail_enabled,
+    reading_enabled,
+)
 from app.models import (
     CONTACT_STATUSES,
     DEFAULT_PRIORITY,
@@ -219,6 +225,8 @@ async def _page(
             "csrf_token": admin_session.csrf_token,
             "item": item,
             "action": kind.path(item.id),
+            "kind": kind.name,
+            "kind_label": "quote request" if kind is QUOTE else "message",
             "statuses": kind.statuses,
             "version": record_version(item),
             "thread_version": thread_version(item, replies[-1].id if replies else None),
@@ -699,3 +707,127 @@ async def contact_to_ticket(
     settings: Settings = Depends(get_settings),
 ) -> Response:
     return await _convert(request, session, settings, auth, CONTACT, item_id)
+
+
+# Deleting -----------------------------------------------------------------
+
+# Both dashboard lists in full, each PAGE_SIZE (50) long.
+MAX_DELETE = 100
+KINDS = {kind.name: kind for kind in (QUOTE, CONTACT)}
+
+
+async def _find(
+    session: AsyncSession, wanted: list[tuple[str, int]], *, lock: bool = False
+) -> list[dict[str, Any]]:
+    """The items that still exist, with a token of what the admin saw: which
+    item, its newest message, and its status and notes."""
+    rows = []
+    # In one fixed order, so two deletes at once cannot lock each other out.
+    for name, item_id in sorted(set(wanted))[:MAX_DELETE]:
+        kind = KINDS[name]
+        try:
+            item = await _load(session, kind, item_id, lock=lock)
+        except HTTPException:
+            continue
+        replies = await _replies(session, kind, item_id, locking=lock)
+        newest = replies[-1].id if replies else 0
+        rows.append(
+            {
+                "kind": kind,
+                "item": item,
+                "person": person(item),
+                "about": item.department_name if isinstance(item, QuoteRequest) else item.subject,
+                "href": kind.path(item_id),
+                "replies": len(replies),
+                "email_ids": [r.email_id for r in replies if r.email_id is not None],
+                "token": f"{name}-{item_id}-{newest}-{record_version(item)}",
+            }
+        )
+    return rows
+
+
+def _confirm_page(
+    request: Request, auth: Auth, rows: list[dict[str, Any]], problem: str = "", status: int = 200
+) -> Response:
+    loose = [row for row in rows if row["item"].ticket_id is None]
+    return render(
+        request,
+        "admin/delete_inquiries.html",
+        {
+            "user": auth[1],
+            "csrf_token": auth[0].csrf_token,
+            "rows": loose,
+            "kept": len(rows) - len(loose),
+            "problem": problem,
+        },
+        status_code=status,
+        headers=NO_STORE,
+    )
+
+
+@router.get("/inquiries/delete", response_class=HTMLResponse)
+async def confirm_delete(
+    request: Request,
+    auth: Auth = Depends(require_admin),
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    """List what was picked and ask before anything is deleted."""
+    wanted = [
+        (name, int(value))
+        for name in KINDS
+        for value in request.query_params.getlist(name)
+        if re.fullmatch(r"[0-9]{1,9}", value)
+    ]
+    return _confirm_page(request, auth, await _find(session, wanted))
+
+
+@router.post("/inquiries/delete", response_class=HTMLResponse)
+async def delete_inquiries(
+    request: Request,
+    auth: Auth = Depends(require_admin),
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    """Delete quote requests and messages for good, with their replies.
+
+    One that became a ticket is refused: the ticket uses it to know that the
+    person is answered by email."""
+    await check_csrf(request, auth[0])
+    form = await request.form()
+    tokens = {str(value) for value in form.getlist("item")}
+    pattern = r"(quote|contact)-([0-9]{1,9})-[0-9]{1,10}-[0-9a-f]{64}"
+    matches = [re.fullmatch(pattern, t) for t in tokens]
+    rows = await _find(session, [(m[1], int(m[2])) for m in matches if m], lock=True)
+    if any(row["token"] not in tokens or row["item"].ticket_id is not None for row in rows):
+        return _confirm_page(
+            request,
+            auth,
+            rows,
+            "Something here got a new message, new notes or status, or became a ticket after you "
+            "opened this page. Nothing was deleted. Open it to check, then try again.",
+            409,
+        )
+    await forget_new_request_alerts(session, [(row["kind"].name, row["item"].id) for row in rows])
+    for row in rows:
+        kind, item = row["kind"], row["item"]
+        if row["email_ids"]:
+            # The sent copies quote the person's message. One still waiting to
+            # go out is left for the worker, which removes it afterwards.
+            await session.execute(
+                delete(EmailOutbox).where(
+                    EmailOutbox.id.in_(row["email_ids"]),
+                    or_(EmailOutbox.sent_at.is_not(None), EmailOutbox.gave_up_at.is_not(None)),
+                )
+            )
+        # The database deletes its replies with it.
+        await session.execute(delete(kind.model).where(kind.model.id == item.id))
+        await audit(
+            session,
+            request,
+            settings,
+            f"{kind.name}_deleted",
+            auth[1].id,
+            f"{kind.name}:{item.id}",
+        )
+    await session.commit()
+    return RedirectResponse("/admin#requests", status_code=303)

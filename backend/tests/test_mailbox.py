@@ -7,7 +7,7 @@ from datetime import timedelta
 from email.message import EmailMessage
 
 import pytest
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 
 from app import mailbox
 from app.admin_auth import utcnow
@@ -390,3 +390,19 @@ def test_imap_sign_in_problems_are_plain(monkeypatch: pytest.MonkeyPatch) -> Non
     with pytest.raises(mailbox.MailboxError, match="refused the sign-in: .*Invalid credentials"):
         mailbox.ImapMailbox(Settings(imap_host="imap.example.org"))
     assert fake.calls == [("logout",)]
+
+
+@integration
+async def test_an_answer_to_a_deleted_message_is_skipped(client, mail_on: Settings) -> None:  # noqa
+    item = await _contact()
+    await _admin(client)
+    target = mailbox.Target(contact_id=item, expected="pat@example.org")
+    async with get_sessionmaker()() as session:
+        await session.execute(delete(ContactMessage))
+        await session.commit()
+        # Deleted between finding the conversation and saving the answer.
+        assert await mailbox._add_to_inquiry(session, mail_on, target, "Hi", False) == (
+            mailbox.Target()
+        )
+    late = _mail(sender="pat@example.org", subject=f"Re: [Message #{item}] Hello")
+    assert await _read(mail_on, FakeMailbox(late)) == 0

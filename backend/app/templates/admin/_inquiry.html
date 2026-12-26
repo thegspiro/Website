@@ -129,5 +129,8 @@
     <h2>Status and private notes</h2>
     {% include "admin/_status_form.html" %}
   </section>
+  {% if not item.ticket_id %}
+  <p><a href="/admin/inquiries/delete?{{ kind }}={{ item.id }}">Delete this {{ kind_label }}</a></p>
+  {% endif %}
 </aside>
 </div>
