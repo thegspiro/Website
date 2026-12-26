@@ -271,6 +271,10 @@ them from a checkout of the-logbook (needs Pillow 13 with WebP) and redeploy:
 python3 scripts/refresh_screenshots.py /path/to/the-logbook
 ```
 
+The small `clip-` pictures in the demo at the top of Home are cut out of those
+screenshots at fixed positions, so check them after a refresh and adjust
+`CLIPS` in the script if the app's layout moved.
+
 The list of source files is at the top of the script; the page tests fail if
 a page names a picture that is not there. Icons come from Lucide and live in
 one sprite, `backend/app/static/img/icons.svg`.
