@@ -347,8 +347,15 @@ async def test_footer_groups_links(client) -> None:  # noqa: ANN001
 
 async def test_home_and_pricing_are_visual(client) -> None:  # noqa: ANN001
     home = (await client.get("/")).text
-    assert '<section class="facts" aria-label="At a glance">' in home
-    assert '<ul class="tour-grid bento">' in home
+    # The "enter it once" demo: three examples, each landing in three places.
+    assert home.count('<div class="demo-panel ') == 3
+    assert home.count("/static/img/screens/clip-") == 9
+    # The module picker's titles lead to sections that Features really has.
+    features = (await client.get("/features")).text
+    targets = re.findall(r'href="/features#(tour-[a-z]+)"', home)
+    assert len(targets) == 6
+    for target in targets:
+        assert f'id="{target}"' in features
     assert '<div class="cta-band">' in home
     pricing = (await client.get("/pricing")).text
     assert pricing.count('<li class="tier') == 6
@@ -439,3 +446,22 @@ async def test_install_and_faq_say_it_is_a_release_candidate(client) -> None:  #
     """Remove with the wording once The Logbook has a final release."""
     for path in ("/install", "/faq"):
         assert "is a release candidate" in (await client.get(path)).text, path
+
+
+async def test_home_pickers_match_the_stylesheet(client) -> None:  # noqa: ANN001
+    """The demo and the module picker on Home work without a script: the
+    stylesheet names each radio button, so a new one without its rules would
+    never show its panel. Exactly one of each group starts chosen."""
+    html = (await client.get("/")).text
+    css = (STATIC / "css" / "site.css").read_text("utf-8")
+    for group in ("demo", "module"):
+        radios = re.findall(rf'<input[^>]*name="{group}"[^>]*>', html)
+        assert len(radios) >= 3
+        assert sum(" checked" in tag for tag in radios) == 1
+        for tag in radios:
+            name = re.search(rf'id="{group}-([a-z]+)"', tag).group(1)
+            assert f'<label for="{group}-{name}">' in html
+            assert f"{group}-panel-{name}" in html
+            assert f'#{group}-{name}:checked ~ .{group}-tabs [for="{group}-{name}"]' in css
+            assert re.search(rf"#{group}-{name}:checked ~ [^,{{]*\.{group}-panel-{name}\b", css)
+            assert f"#{group}-{name}:focus-visible ~" in css
