@@ -1,0 +1,234 @@
+/* The public pages: navy on white, pale blue bands, dark rules and the
+   cutaway fire station. Colours and type come from the .site-look values in
+   tokens.css. site.css carries what these pages share with admin (forms,
+   cards, tables, notices); this file adds the rest. */
+@import url("site.css");
+@import url("station.css");
+
+.site-look { font-size: 1.0625rem; -webkit-font-smoothing: antialiased; }
+.site-look h1, .site-look h2, .site-look h3 { line-height: var(--leading-tight); letter-spacing: var(--tracking-tight); }
+.site-look .button { min-height: 2.9rem; padding: 0.65rem 1.25rem; font-weight: 650; line-height: 1.3; }
+.site-look .button.large { min-height: 3.25rem; padding: 0.85rem 1.5rem; font-size: inherit; }
+.site-look .button.secondary { background: transparent; border-color: var(--border-strong); color: var(--text); }
+.site-look .button.secondary:hover { background: var(--surface-2); border-color: var(--text); }
+.actions { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+
+/* Bands and rules */
+.band { background: var(--band); padding: 4.5rem 0; }
+.band-line { padding: 4.5rem 0; border-top: 1.5px solid var(--rule); }
+.band-line + .band, .wrap + .band { border-top: 1.5px solid var(--rule); }
+.section-title { margin: 0 0 var(--space-8); font-size: clamp(1.8rem, 3vw, 2.5rem); }
+
+/* Page heading */
+.page-head { background: var(--band); border-bottom: 1.5px solid var(--rule); }
+.page-head .wrap { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4) var(--space-12); align-items: end; padding-top: 4.25rem; padding-bottom: 2.75rem; }
+.page-head h1 { margin: 0; font-size: clamp(2.3rem, 4.6vw, 3.75rem); line-height: 1.05; letter-spacing: -0.035em; font-weight: 750; overflow-wrap: break-word; }
+.page-head h1 span { display: block; }
+.page-head h1:only-child { grid-column: 1 / -1; }
+.page-head .lead { margin: 0; font-size: 1.15rem; line-height: 1.55; color: var(--text-2); }
+
+/* Home: the station, its tabs and one panel a module. The chosen radio
+   button lights the room (station.css) and shows the panel. */
+.modules { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); }
+/* The hidden radio buttons sit behind the tabs, so that moving to one with
+   the keyboard scrolls to the tab that shows the outline. */
+.modules > input { grid-row: 2 / 3; top: 50%; scroll-margin: 8rem; }
+.stage { grid-row: 1; }
+.module-tabs { grid-row: 2; }
+.module-panels { grid-row: 3; }
+.stage { background: var(--band); }
+.stage .wrap { display: grid; grid-template-columns: minmax(0, 25rem) minmax(0, 1fr); gap: var(--space-4); align-items: center; padding-top: 2.5rem; padding-bottom: 2.25rem; }
+.stage-text { position: relative; z-index: 1; }
+.stage h1 { margin: 0; font-size: clamp(2.5rem, 4.7vw, 4rem); line-height: 1.04; letter-spacing: -0.035em; font-weight: 750; }
+.stage h1 span { display: block; }
+.stage .lead { margin: var(--space-5) 0 var(--space-6); font-size: 1.2rem; line-height: 1.55; color: var(--text-2); }
+.stage-watch { margin: var(--space-4) 0 0; }
+.stage-watch a { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px; font-weight: 650; }
+.stage-station { position: relative; }
+.station { display: block; width: 100%; height: auto; }
+.station-room { position: absolute; inset: 0; cursor: pointer; }
+.module-tabs { border-top: 1.5px solid var(--rule); border-bottom: 1.5px solid var(--rule); }
+.module-tabs .wrap { display: grid; grid-template-columns: repeat(6, 1fr); }
+.module-tabs label { display: flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: 3.75rem; padding: var(--space-2); border-left: 1.5px solid var(--rule); font-size: 1rem; font-weight: 650; line-height: 1.15; cursor: pointer; }
+.module-tabs label:last-child { border-right: 1.5px solid var(--rule); }
+.module-tabs label:hover { text-decoration: underline; text-underline-offset: 0.3em; }
+.module-tabs .icon { vertical-align: 0; }
+#module-apparatus:checked ~ .module-tabs [for="module-apparatus"],
+#module-inventory:checked ~ .module-tabs [for="module-inventory"],
+#module-members:checked ~ .module-tabs [for="module-members"],
+#module-training:checked ~ .module-tabs [for="module-training"],
+#module-scheduling:checked ~ .module-tabs [for="module-scheduling"],
+#module-events:checked ~ .module-tabs [for="module-events"] { background: var(--ink); color: var(--on-ink); }
+#module-apparatus:focus-visible ~ .module-tabs [for="module-apparatus"],
+#module-inventory:focus-visible ~ .module-tabs [for="module-inventory"],
+#module-members:focus-visible ~ .module-tabs [for="module-members"],
+#module-training:focus-visible ~ .module-tabs [for="module-training"],
+#module-scheduling:focus-visible ~ .module-tabs [for="module-scheduling"],
+#module-events:focus-visible ~ .module-tabs [for="module-events"] { position: relative; outline: 3px solid var(--link); outline-offset: 3px; }
+.module-panel { display: none; grid-template-columns: 2fr 3fr; gap: var(--space-16); align-items: center; min-height: 34rem; padding: 3rem 0; }
+#module-apparatus:checked ~ .module-panels .module-panel-apparatus,
+#module-inventory:checked ~ .module-panels .module-panel-inventory,
+#module-members:checked ~ .module-panels .module-panel-members,
+#module-training:checked ~ .module-panels .module-panel-training,
+#module-scheduling:checked ~ .module-panels .module-panel-scheduling,
+#module-events:checked ~ .module-panels .module-panel-events { display: grid; }
+.module-panel h2 { margin: 0; font-size: clamp(1.8rem, 3vw, 2.5rem); }
+.module-panel h2 a { color: inherit; text-decoration-thickness: 1.5px; }
+.module-panel p { margin: var(--space-3) 0 0; font-size: 1.2rem; line-height: 1.55; color: var(--text-muted); }
+.module-panel .crop { justify-self: end; }
+.crop, .entry-lands img { display: block; border: 1px solid var(--border); border-radius: var(--radius); }
+
+/* Home: what one entry turns into */
+.entry { display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: var(--space-10); padding: 1.9rem 0; border-top: 1px solid var(--border); }
+.entry h3 { margin: 0; font-size: var(--text-2xl); }
+.entry p { margin: var(--space-1) 0 0; color: var(--text-muted); }
+.entry-lands { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-8); }
+.entry-lands strong { display: flex; align-items: center; gap: 0.55rem; margin-bottom: var(--space-3); font-weight: 650; }
+.entry-lands strong::before { content: ""; flex: none; width: 11px; height: 11px; background: var(--brand); }
+.entry-lands img { width: 100%; }
+.demo-note { margin: 0; padding-top: 1.5rem; border-top: 1px solid var(--border); color: var(--text-muted); }
+
+.more-modules { display: grid; grid-template-columns: 1fr 2fr; gap: var(--space-12); }
+.module-names { list-style: none; margin: 0 0 var(--space-8); padding: 0; columns: 2; column-gap: var(--space-10); }
+.module-names li { break-inside: avoid; padding: 0.6rem 0; border-top: 1px solid var(--border); font-weight: 600; }
+
+.own-data { display: grid; grid-template-columns: 2fr 3fr; gap: var(--space-16); align-items: center; }
+.own-data > div { min-width: 0; }
+.own-data .section-title { margin-bottom: var(--space-6); }
+.facts { list-style: none; margin: 0 0 var(--space-6); padding: 0; }
+.facts li { display: grid; grid-template-columns: 2rem 1fr; gap: var(--space-4); align-items: center; padding: var(--space-3) 0; font-size: 1.15rem; font-weight: 550; line-height: 1.4; }
+.facts .icon { width: 2rem; height: 2rem; stroke-width: 1.5; vertical-align: 0; color: var(--link); }
+.own-data p { margin: var(--space-2) 0 0; }
+.release-note { color: var(--text-muted); font-size: 0.95rem; }
+.video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; margin: 0; border: 1.5px solid var(--rule); border-radius: var(--radius); background: var(--ink); }
+
+/* Closing band. The footer's own rule would double the edge. */
+.cta-band { background: var(--brand); color: var(--on-brand); padding: 4rem 0; }
+.cta-band .wrap { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-12); align-items: center; }
+.cta-band h2 { margin: 0; font-size: clamp(1.8rem, 3vw, 2.5rem); }
+.cta-band p { margin: var(--space-3) 0 0; max-width: 44rem; font-size: 1.1rem; }
+.cta-band a:not(.button) { color: var(--on-brand); }
+.site-look .cta-band .button { background: #ffffff; border-color: #ffffff; color: #7d0a13; }
+.site-look .cta-band .button:hover { background: #fdeaea; border-color: #fdeaea; }
+.cta-band :focus-visible { outline-color: #ffffff; }
+
+/* Features: a close-up of each room beside its module */
+.tour-row { border-bottom: 1px solid var(--border); }
+.tour-row .wrap { display: grid; grid-template-columns: 1.15fr 1fr; gap: 3.5rem; align-items: center; padding-top: 3rem; padding-bottom: 3rem; }
+.tour-row h2 { margin: 0; font-size: clamp(1.7rem, 2.6vw, 2.1rem); }
+.tour-row p { margin: 0.6rem 0 1.5rem; font-size: 1.1rem; color: var(--text-muted); }
+.room-picture { display: block; width: 100%; background: var(--band); border-radius: var(--radius); }
+.site-look .module.card { margin: 0; padding: var(--space-4) 0; border-width: 1px 0 0; border-radius: 0; background: none; }
+.module + .actions, .prose + .actions { margin-top: var(--space-8); }
+
+/* Prices, as a rate table */
+.rates { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: 0 var(--space-8); padding: 1.6rem 0; border-bottom: 1.5px solid var(--rule); }
+.rates > h2 { margin: 0; padding-top: 1.5rem; font-size: var(--text-xl); }
+.tiers { list-style: none; margin: 0; padding: 0; }
+.tier { display: grid; grid-template-columns: 11rem 11.5rem minmax(0, 1fr) auto; gap: var(--space-6); align-items: start; padding: 1.5rem 0; border-top: 1px solid var(--border); }
+.tier:first-child { border-top: 0; }
+.tier h3 { margin: 0; font-size: var(--text-xl); line-height: 1.3; }
+.tier-price { margin: 0; color: var(--text-muted); }
+.tier-price b { display: block; font-size: 1.9rem; font-weight: 750; line-height: 1.15; letter-spacing: -0.03em; color: var(--text); }
+.rates:first-child .tier-price b { color: var(--link); }
+.tier-list { margin: 0; padding: 0; list-style: none; color: var(--text-2); }
+.tier-list li { position: relative; margin-bottom: 0.35rem; padding-left: 1.2rem; line-height: 1.45; }
+.tier-list li::before { content: ""; position: absolute; left: 0; top: 0.6em; width: 7px; height: 7px; background: var(--brand); }
+.price-note { margin: 0; padding: 2.2rem 0 4.5rem; max-width: 52rem; color: var(--text-muted); }
+.price-note strong { color: var(--text); }
+.points { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-10); }
+.points li { padding-top: var(--space-4); border-top: 1.5px solid var(--rule); }
+.points h3 { margin: 0; font-size: var(--text-xl); }
+.points p { margin: var(--space-2) 0 0; color: var(--text-2); }
+.points + .actions { margin: var(--space-10) 0 0; }
+.steps { counter-reset: step; }
+.steps li { counter-increment: step; }
+.steps h3::before { content: counter(step) ". "; }
+
+/* Reading pages. Headings stand to the left of their text on wide screens. */
+.page { padding: 3.5rem 0 4.5rem; }
+.page > .wrap > :first-child { margin-top: 0; }
+.prose h2 { font-size: clamp(1.5rem, 2.4vw, 1.9rem); }
+.prose h3 { font-size: var(--text-xl); }
+.site-look .prose pre { overflow-wrap: normal; }
+.prose { overflow-wrap: break-word; }
+.story-picture { border-bottom: 1.5px solid var(--rule); padding: 2.5rem 0; }
+.story-picture img { display: block; width: 100%; max-width: 60rem; margin: 0 auto; }
+@media (min-width: 60.01rem) {
+  .split { max-width: none; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+  .split > * { grid-column: 2; min-width: 0; margin: 0 0 1.1rem; }
+  /* The rule above each heading does the job of a synced page's own lines. */
+  .split > hr { display: none; }
+  .split > h3 { margin: 0.9rem 0 0.4rem; }
+  /* Spanning rows keeps a tall heading from pushing its text apart. */
+  .split > h2 { grid-column: 1; grid-row: span 3; margin: 0; padding: 1.9rem 2rem 1.9rem 0; border-top: 1.5px solid var(--rule); }
+  .split > h2 + * { margin-top: 0; padding-top: 2.1rem; border-top: 1.5px solid var(--rule); }
+  .split > h2:first-child, .split > h2:first-child + * { padding-top: 0; border-top: 0; }
+  .split + .split { border-top: 1.5px solid var(--rule); margin-top: 1rem; padding-top: 2.1rem; }
+}
+.story > p:first-child { grid-column: 1 / -1; max-width: 52rem; margin-bottom: 2.5rem; font-size: 1.35rem; line-height: 1.5; }
+.story ul { list-style: none; padding: 0; }
+.story li { padding: 1.2rem 0; border-top: 1px solid var(--border); color: var(--text-2); }
+.story li strong { display: block; margin-bottom: 0.2rem; font-size: 1.15rem; color: var(--text); }
+.notice-line { margin: 0 0 var(--space-10); padding: var(--space-4) var(--space-5); border-left: 6px solid var(--brand); background: var(--band); }
+
+/* Forms: the questions, with something useful beside them on wide screens */
+.form-layout { display: grid; grid-template-columns: minmax(0, 40rem) minmax(0, 1fr); gap: var(--space-16); align-items: start; }
+.form-layout aside h2 { margin: 0 0 var(--space-5); font-size: var(--text-2xl); }
+.form-layout aside .points { grid-template-columns: 1fr; gap: var(--space-6); }
+.form-picture { display: block; width: 100%; background: var(--band); border-radius: var(--radius); }
+.site-look .field input:not([type="checkbox"]), .site-look .field select { min-height: 3rem; border-radius: var(--radius); }
+.site-look .field textarea { border-radius: var(--radius); }
+
+/* Shared cards and tables, without the rounded boxes */
+.site-look .card-icon { width: auto; height: auto; border: 0; background: none; color: var(--link); }
+.site-look .card-icon .icon { width: 1.9rem; height: 1.9rem; stroke-width: 1.6; }
+.site-look .section { padding: 2.75rem 0; }
+.site-look .section h2 { font-size: clamp(1.6rem, 2.6vw, 2.1rem); }
+.site-look .together { border: 1.5px solid var(--rule); border-top: 6px solid var(--brand); }
+.site-look .before-after { max-width: none; }
+.site-look .diagram { max-width: 56rem; }
+.site-look .diagram rect { rx: 4px; }
+
+@media (max-width: 60rem) {
+  .band, .band-line { padding: 3.25rem 0; }
+  .page { padding: 2.5rem 0 3.25rem; }
+  .page-head .wrap { grid-template-columns: minmax(0, 1fr); padding-top: 2.75rem; padding-bottom: 2.1rem; }
+  .stage .wrap { grid-template-columns: minmax(0, 1fr); gap: var(--space-5); padding-top: 2.2rem; padding-bottom: 1rem; }
+  .stage-station { margin: 0 -1rem; max-width: 44rem; }
+  .module-panel { grid-template-columns: minmax(0, 1fr); gap: 1.4rem; min-height: 0; padding: 2rem 0 2.5rem; align-content: start; }
+  .module-panel .crop { justify-self: start; }
+  .module-panels { min-height: 28rem; }
+  .entry { grid-template-columns: minmax(0, 1fr); gap: var(--space-5); }
+  .more-modules, .own-data, .form-layout { grid-template-columns: minmax(0, 1fr); gap: var(--space-8); }
+  .more-modules .section-title { margin: 0; }
+  .form-picture { display: none; }
+  .cta-band { padding: 3rem 0; }
+  .cta-band .wrap { grid-template-columns: minmax(0, 1fr); gap: var(--space-6); }
+  .rates { grid-template-columns: minmax(0, 1fr); }
+  .rates > h2 { padding: 0; }
+}
+@media (max-width: 47rem) {
+  .actions .button { flex: 1 1 100%; }
+  .cta-band .button { width: 100%; }
+  /* The tabs under the drawing name the rooms; painted labels would be too
+     small to read. */
+  .station text { display: none; }
+  .module-tabs .wrap { grid-template-columns: 1fr 1fr; padding: 0; }
+  .module-tabs label { justify-content: flex-start; min-height: 3.4rem; padding: var(--space-2) 1.1rem; border-left: 0; }
+  .module-tabs label:nth-child(even) { border-left: 1.5px solid var(--rule); }
+  .module-tabs label:last-child { border-right: 0; }
+  .module-tabs label:nth-child(n + 3) { border-top: 1.5px solid var(--rule); }
+  .entry-lands, .points { grid-template-columns: minmax(0, 1fr); gap: var(--space-6); }
+  .module-names { columns: 1; }
+  .tour-row .wrap { grid-template-columns: minmax(0, 1fr); gap: 1.4rem; padding-top: 2.4rem; padding-bottom: 2.4rem; }
+  .tour-row p { margin-bottom: 1.1rem; }
+}
+@media (max-width: 68rem) {
+  .tier { grid-template-columns: minmax(0, 1fr) auto; gap: 0.6rem var(--space-4); }
+  .tier-price { text-align: right; }
+  .tier-list, .tier .button { grid-column: 1 / -1; }
+  .tier .button { margin-top: var(--space-2); justify-self: start; }
+}
+@media (max-width: 47rem) { .tier .button { justify-self: stretch; } }
+@media (min-width: 47.01rem) and (max-width: 68rem) { .module-tabs .icon { display: none; } }

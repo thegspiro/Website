@@ -5,22 +5,49 @@
 <svg class="{{ cls }}" aria-hidden="true" focusable="false"><use href="/static/img/icons.svg#{{ name }}"></use></svg>
 {%- endmacro %}
 
-{% macro screen(name, alt, sizes="(min-width: 72rem) 36rem, 100vw", eager=False) -%}
-<img class="screen" src="/static/img/screens/{{ name }}.webp"
-  srcset="/static/img/screens/{{ name }}-720.webp 720w, /static/img/screens/{{ name }}.webp 1440w"
-  sizes="{{ sizes }}" width="1440" height="900" alt="{{ alt }}"{% if not eager %} loading="lazy"{% endif %} decoding="async">
+{# The part of a module's screen worth reading, cut to size. The sizes match
+   CROPS in scripts/refresh_screenshots.py. #}
+{% set crops = {
+  "apparatus": (772, 434),
+  "inventory": (592, 344),
+  "members": (565, 382),
+  "training": (740, 355),
+  "scheduling": (405, 295),
+  "events": (660, 366),
+} %}
+{% macro crop(name, alt, eager=False) -%}
+<img class="crop" src="/static/img/screens/crop-{{ name }}.webp" width="{{ crops[name][0] }}" height="{{ crops[name][1] }}" alt="{{ alt }}"{% if not eager %} loading="lazy"{% endif %} decoding="async">
 {%- endmacro %}
 
-{# The module itself without the app's side menu, for the tour. #}
-{% macro detail(name, alt, sizes, eager=False) -%}
-<img class="screen" src="/static/img/screens/{{ name }}-detail.webp"
-  srcset="/static/img/screens/{{ name }}-detail-592.webp 592w, /static/img/screens/{{ name }}-detail.webp 1184w"
-  sizes="{{ sizes }}" width="1184" height="740" alt="{{ alt }}"{% if not eager %} loading="lazy"{% endif %} decoding="async">
+{# A close-up of one room of the fire station (scripts/draw_station.py). The
+   heading beside it names the module, so it needs no description. #}
+{% macro room(name, eager=False) -%}
+<img class="room-picture" src="/static/img/station/{{ name }}.svg" width="600" height="400" alt=""{% if not eager %} loading="lazy"{% endif %} decoding="async">
 {%- endmacro %}
 
-{# The module tour shown on Home and Features. Each line names a screenshot,
-   an icon, a title, one sentence and the screenshot's description. #}
+{# The closing band on Home and Features. #}
+{% macro ask(help_link=False) -%}
+<section class="cta-band">
+  <div class="wrap">
+    <div>
+      <h2>Want a hand getting started?</h2>
+      <p>We can install it remotely, set it up for your department's rules, train your officers and handle upgrades. The quote depends on your department's size.{% if help_link %} You can also install it yourself with the guides in <a href="/help/">Help</a>.{% endif %}</p>
+    </div>
+    <a class="button large" href="/quote">Request a quote</a>
+  </div>
+</section>
+{%- endmacro %}
+
+{# The module tour shown on Home and Features, in the order the rooms stand in
+   the station. Each line names a module, an icon, a title, one sentence and
+   its screenshot's description. #}
 {% set tour = [
+  ("apparatus", "truck", "Apparatus",
+   "Each vehicle's maintenance, fuel logs and equipment stay together in one record.",
+   "Apparatus record for a brush truck with tabs for maintenance, fuel logs and equipment"),
+  ("inventory", "package", "Inventory and gear",
+   "Look up who has a piece of gear, where stock is kept and when inspections are due.",
+   "Inventory record for a bunker coat showing its location, value, inspection dates and who it is assigned to"),
   ("members", "users", "Members",
    "Each member's rank, station and status, in one roster that every other module reads.",
    "Member directory of the demo Oakville Fire Department, listing each member's rank, number, status and hire date"),
@@ -33,39 +60,30 @@
   ("events", "calendar-days", "Events and meetings",
    "Members check in to drills, meetings and public events, and their attendance is credited.",
    "Events list with check-in buttons for events happening now"),
-  ("inventory", "package", "Inventory and gear",
-   "Look up who has a piece of gear, where stock is kept and when inspections are due.",
-   "Inventory record for a bunker coat showing its location, value, inspection dates and who it is assigned to"),
-  ("apparatus", "truck", "Apparatus",
-   "Each vehicle's maintenance, fuel logs and equipment stay together in one record.",
-   "Apparatus record for a brush truck with tabs for maintenance, fuel logs and equipment"),
 ] %}
 
-{# A piece of a screenshot, for the "enter it once" demo on Home. Sizes match
+{# A piece of a screenshot, for "One entry, three places" on Home. Sizes match
    CLIPS in scripts/refresh_screenshots.py. #}
 {% macro clip(name, alt, width, height) -%}
 <img src="/static/img/screens/{{ name }}.webp" width="{{ width }}" height="{{ height }}" alt="{{ alt }}" decoding="async">
 {%- endmacro %}
 
-{# The demo at the top of Home: what is entered (left) and where it shows up
-   (right). All of it is the demo department's sample data. #}
+{# "One entry, three places" on Home: what is entered and where it shows up.
+   All of it is the demo department's sample data. #}
 {% set demo = [
-  {"id": "drill", "icon": "graduation-cap", "tab": "A drill", "entry": "Skills review",
-   "fields": [("When", "Thursday, 11:15 AM"), ("Length", "2 hours"), ("Who", "8 members")],
+  {"entry": "Skills review", "detail": "Thursday, 11:15 AM",
    "lands": [
      ("Check-in credited", "clip-checkin", 496, 72, "Events list row: Thursday Skills Review is happening now, check-in closes at 1:15 PM"),
      ("Hours counted", "clip-hours", 358, 103, "A member's training page showing 130 completed hours in 2026"),
      ("Requirements updated", "clip-requirement", 359, 103, "A member's required training at 100 percent, 1 of 1 requirements met"),
    ]},
-  {"id": "shift", "icon": "calendar-clock", "tab": "A shift", "entry": "Day duty crew",
-   "fields": [("When", "Saturday, 7:00 AM"), ("Seats", "3"), ("Rig", "Engine 1")],
+  {"entry": "Day duty crew", "detail": "Saturday, 7:00 AM",
    "lands": [
      ("Crew and open seats", "clip-crew", 400, 280, "Day duty crew for Saturday, November 21: an officer, an open driver seat and a firefighter"),
      ("On the week's calendar", "clip-week", 268, 89, "Shift scheduling total showing 22 shifts this week"),
      ("Department hours", "clip-dept-hours", 268, 89, "Shift scheduling total showing 633 department hours this month"),
    ]},
-  {"id": "gear", "icon": "package", "tab": "A piece of gear", "entry": "Bunker coat",
-   "fields": [("Tag", "OFD-1000"), ("Condition", "Good"), ("Status", "Assigned")],
+  {"entry": "Bunker coat", "detail": "OFD-1000",
    "lands": [
      ("Status and condition", "clip-gear", 368, 90, "Inventory record for a bunker coat marked assigned and in good condition"),
      ("Where it lives", "clip-location", 544, 177, "The coat's location: Station 1 headquarters, locker cage, turnout gear racks"),

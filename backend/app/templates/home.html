@@ -1,96 +1,100 @@
 {% extends "base.html" %}
-{% from "_visuals.html" import icon, detail, clip, tour, demo %}
+{% from "_visuals.html" import icon, crop, clip, ask, tour, demo %}
 {% set overview_video = "2IpX0L0YqGU" %}
 {% block title %}The Logbook: free, open-source fire department software{% endblock %}
 {% block description %}Free, open-source software for fire and EMS departments. Training, shifts, apparatus, inventory, meetings and elections in one system your department owns.{% endblock %}
 {% block main %}
-<section class="stage">
-  <div class="wrap">
-    <h1>Enter it once. <span>Use it everywhere.</span></h1>
-    <p class="lead">Free, open-source record keeping for fire and EMS departments, on a server your department owns.</p>
-    <div class="actions">
-      <a class="button large" href="/install">Install it free</a>
-      <a class="button secondary large" href="/pricing">Get help setting it up</a>
-    </div>
-    <p class="stage-watch"><a href="#overview">{{ icon("play") }} Watch the video</a></p>
-
-    {# Radio buttons pick the example, so the demo works without any script
-       and with the arrow keys. They come before the tabs and panels because
-       the stylesheet shows a panel with a sibling selector. #}
-    <fieldset class="demo">
-      <legend class="visually-hidden">Choose something to enter, and see where it shows up</legend>
-      {% for d in demo %}
-      <input class="visually-hidden" type="radio" name="demo" id="demo-{{ d.id }}" autocomplete="off"{% if loop.first %} checked{% endif %}>
-      {% endfor %}
-      <div class="demo-tabs">
-        {% for d in demo %}<label for="demo-{{ d.id }}">{{ icon(d.icon) }} {{ d.tab }}</label>{% endfor %}
-      </div>
-      {% for d in demo %}
-      <div class="demo-panel demo-panel-{{ d.id }}">
-        <div class="demo-entry">
-          <p class="demo-label">You enter</p>
-          <h2>{{ d.entry }}</h2>
-          <dl>
-            {% for name, value in d.fields %}<div><dt>{{ name }}</dt><dd>{{ value }}</dd></div>{% endfor %}
-          </dl>
+{# Radio buttons pick the module, so this works without any script and with
+   the arrow keys. They come before the drawing, the tabs and the panels
+   because the stylesheet lights a room and shows a panel with a sibling
+   selector. A tap on a room picks it too (static/css/station.css). #}
+<div class="modules" role="group" aria-label="Modules">
+  {% for name, icon_name, title, text, alt in tour %}
+  <input class="visually-hidden" type="radio" name="module" id="module-{{ name }}" autocomplete="off"{% if loop.first %} checked{% endif %}>
+  {% endfor %}
+  <section class="stage">
+    <div class="wrap">
+      <div class="stage-text">
+        <h1>Enter it once. <span>Use it everywhere.</span></h1>
+        <p class="lead">Free, open-source record keeping for fire and EMS departments, on a server your department owns.</p>
+        <div class="actions">
+          <a class="button large" href="/install">Install it free</a>
+          <a class="button secondary large" href="/pricing">Get help setting it up</a>
         </div>
-        <svg class="demo-wires" viewBox="0 0 100 420" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M0 210C60 210 40 65 100 65"/><path d="M0 210H100"/><path d="M0 210C60 210 40 355 100 355"/></svg>
-        <ul class="demo-lands" aria-label="Where it shows up">
-          {% for title, name, width, height, alt in d.lands %}
-          <li><strong>{{ title }}</strong>{{ clip(name, alt, width, height) }}</li>
-          {% endfor %}
-        </ul>
+        <p class="stage-watch"><a href="#overview">{{ icon("play") }} Watch the video</a></p>
       </div>
-      {% endfor %}
-    </fieldset>
+      <div class="stage-station">
+        {% include "_station.html" %}
+        {# The tabs below carry the names; these only make the rooms tappable. #}
+        {% for name, icon_name, title, text, alt in tour %}<label class="station-room station-room-{{ name }}" for="module-{{ name }}"></label>{% endfor %}
+      </div>
+    </div>
+  </section>
+  <div class="module-tabs">
+    <div class="wrap">
+      {% for name, icon_name, title, text, alt in tour %}<label for="module-{{ name }}">{{ icon(icon_name) }} <span>{{ title }}</span></label>{% endfor %}
+    </div>
+  </div>
+  <div class="module-panels wrap">
+    {% for name, icon_name, title, text, alt in tour %}
+    <section class="module-panel module-panel-{{ name }}">
+      <div>
+        <h2><a href="/features#tour-{{ name }}">{{ title }}</a></h2>
+        <p>{{ text }}</p>
+      </div>
+      {{ crop(name, alt, eager=loop.first) }}
+    </section>
+    {% endfor %}
+  </div>
+</div>
+
+<section class="band-line">
+  <div class="wrap">
+    <h2 class="section-title">One entry, three places</h2>
+    {% for d in demo %}
+    <div class="entry">
+      <div>
+        <h3>{{ d.entry }}</h3>
+        <p>{{ d.detail }}</p>
+      </div>
+      <ul class="entry-lands">
+        {% for title, name, width, height, alt in d.lands %}
+        <li><strong>{{ title }}</strong>{{ clip(name, alt, width, height) }}</li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endfor %}
     <p class="demo-note">Sample data from a made-up department. <a href="/one-place">Read about keeping your data in one place</a></p>
   </div>
 </section>
 
-<section class="section home-section">
-  <div class="wrap">
+{% if module_titles %}
+<section class="band-line">
+  <div class="wrap more-modules">
     <h2 class="section-title">Every module reads the same records</h2>
-    {# Wide screens: pick a module on the left. Phones: swipe through cards. #}
-    <div class="modules" role="group" aria-label="Modules">
-      {% for name, icon_name, title, text, alt in tour %}
-      <input class="visually-hidden" type="radio" name="module" id="module-{{ name }}" autocomplete="off"{% if loop.first %} checked{% endif %}>
-      {% endfor %}
-      <div class="module-tabs">
-        {% for name, icon_name, title, text, alt in tour %}<label for="module-{{ name }}">{{ icon(icon_name) }} {{ title }}</label>{% endfor %}
-      </div>
-      <div class="module-panels">
-        {% for name, icon_name, title, text, alt in tour %}
-        <div class="module-panel module-panel-{{ name }}">
-          <h3><a href="/features#tour-{{ name }}">{{ title }}</a></h3>
-          <p>{{ text }}</p>
-          <div class="module-picture">{{ detail(name, alt, sizes="(min-width: 60rem) 50rem, 120vw") }}</div>
-        </div>
-        {% endfor %}
-      </div>
+    <div>
+      <ul class="module-names" aria-label="Every module">
+        {% for title in module_titles %}<li>{{ title }}</li>{% endfor %}
+      </ul>
+      <p><a class="button secondary" href="/features">Explore every module</a></p>
     </div>
-    {% if module_titles %}
-    <p class="pill-intro">Plus every other module in the current release:</p>
-    <ul class="pill-list" aria-label="Every module">
-      {% for title in module_titles %}<li>{{ title }}</li>{% endfor %}
-    </ul>
-    {% endif %}
-    <p><a class="button secondary" href="/features">Explore every module</a></p>
   </div>
 </section>
+{% endif %}
 
-<section class="section alt home-section" aria-labelledby="overview-title">
+<section class="band" aria-labelledby="overview-title">
   <div class="wrap own-data">
     <div>
       <h2 class="section-title" id="overview-title">Your server, your data</h2>
-      <ul class="checks-list">
-        <li>{{ icon("check") }} Hardware or a cloud account your department controls</li>
-        <li>{{ icon("check") }} No per-member fees and no subscription tiers</li>
-        <li>{{ icon("check") }} Open source under the MIT License</li>
+      <ul class="facts">
+        <li>{{ icon("server") }} <span>Hardware or a cloud account your department controls</span></li>
+        <li>{{ icon("receipt") }} <span>No per-member fees and no subscription tiers</span></li>
+        <li>{{ icon("code") }} <span>Open source under the MIT License</span></li>
       </ul>
       <p><a href="/install">See the install options</a></p>
       <p><a href="/our-story">Read why we built it</a></p>
       {% if latest or stats %}
-      <p class="hero-meta">
+      <p class="release-note">
         {% if latest %}Latest release: <a href="/changelog">{{ latest.name }}</a>{% endif %}
         {% if latest and stats %} · {% endif %}
         {% if stats %}<a href="{{ stats.html_url }}">Open source on GitHub</a>{% endif %}
@@ -106,17 +110,5 @@
   </div>
 </section>
 
-<section class="section home-section">
-  <div class="wrap">
-    <div class="cta-band">
-      <div>
-        <h2>Want a hand getting started?</h2>
-        <p>We can install it remotely, set it up for your department's rules, train your officers and handle upgrades. The quote depends on your department's size. You can also install it yourself with the guides in <a href="/help/">Help</a>.</p>
-      </div>
-      <div class="actions">
-        <a class="button large" href="/quote">Request a quote</a>
-      </div>
-    </div>
-  </div>
-</section>
+{{ ask(help_link=True) }}
 {% endblock %}
