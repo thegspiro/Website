@@ -362,7 +362,8 @@ def close_up(name: str) -> str:
 def outline(name: str, frame: tuple[float, float, float, float]) -> str:
     """The room's floor and the space above it, as percentages of the drawing."""
     x1, y1, x2, y2, up = ROOMS[name]
-    up = min(up, 2.6)
+    # The rooms along the back wall carry their names above the doors.
+    up = HEIGHT if y1 == 0 else min(up, 2.6)
     corners = [
         project(x1, y2),
         project(x1, y2, up),

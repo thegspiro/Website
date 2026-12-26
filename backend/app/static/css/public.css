@@ -29,7 +29,13 @@
 
 /* Home: the station, its tabs and one panel a module. The chosen radio
    button lights the room (station.css) and shows the panel. */
-.modules { position: relative; }
+.modules { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); }
+/* The hidden radio buttons sit behind the tabs, so that moving to one with
+   the keyboard scrolls to the tab that shows the outline. */
+.modules > input { grid-row: 2 / 3; top: 50%; scroll-margin: 8rem; }
+.stage { grid-row: 1; }
+.module-tabs { grid-row: 2; }
+.module-panels { grid-row: 3; }
 .stage { background: var(--band); }
 .stage .wrap { display: grid; grid-template-columns: minmax(0, 25rem) minmax(0, 1fr); gap: var(--space-4); align-items: center; padding-top: 2.5rem; padding-bottom: 2.25rem; }
 .stage-text { position: relative; z-index: 1; }

@@ -483,6 +483,9 @@ async def test_home_pickers_match_the_stylesheet(client) -> None:  # noqa: ANN00
         assert f"#module-{name}:focus-visible ~" in css
         assert f"#module-{name}:checked ~ .stage .room-{name} " in station
         assert f".station-room-{name} {{ clip-path: polygon(" in station
+    # Keyboard focus has to scroll to the tabs, where the outline is. Without
+    # the end line, the buttons would sit halfway down the whole section.
+    assert ".modules > input { grid-row: 2 / 3; top: 50%;" in css
 
 
 def test_station_drawing_is_up_to_date() -> None:
