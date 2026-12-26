@@ -571,8 +571,11 @@ async def send_pending(
             await asyncio.to_thread(sender, settings, row)
         except (smtplib.SMTPException, OSError, ValueError) as exc:
             failed += 1
-            row = await session.get(EmailOutbox, row_id, populate_existing=True)
+            row = await session.get(
+                EmailOutbox, row_id, populate_existing=True, with_for_update=True
+            )
             if row is None:  # deleted with its inquiry in the meantime
+                await session.commit()
                 continue
             row.last_error = one_line(f"{type(exc).__name__}: {exc}", 255)
             if row.attempts >= MAX_ATTEMPTS:
@@ -583,8 +586,11 @@ async def send_pending(
                 logger.warning("email {} ({}) failed: {}", row.id, row.kind, row.last_error)
         else:
             sent += 1
-            row = await session.get(EmailOutbox, row_id, populate_existing=True)
+            row = await session.get(
+                EmailOutbox, row_id, populate_existing=True, with_for_update=True
+            )
             if row is None:
+                await session.commit()
                 continue
             row.sent_at = now
             row.last_error = ""
