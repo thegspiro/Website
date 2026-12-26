@@ -43,7 +43,7 @@ export function RatingForm({ ticketId, rating }: { ticketId: number; rating: Tic
       <p className="hint">
         {saved
           ? 'You can change your rating at any time.'
-          : 'Your rating helps us improve support for every department.'}
+          : 'Tell us how this one went. We use ratings to improve support.'}
       </p>
       {error && (
         <div className="alert" role="alert">
