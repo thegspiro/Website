@@ -2,17 +2,22 @@
 {% block title %}{{ "Install free fire department software" if kind == "install" else "Fire department software FAQ" }} · The Logbook{% endblock %}
 {% block description %}{% if kind == "install" %}How to install The Logbook on your department's own server. Step-by-step instructions for Unraid, and guides for Docker, Linux and cloud servers.{% else %}What The Logbook costs, what you need to run it, how to bring in your records and who can see them, plus answers for members and administrators.{% endif %}{% endblock %}
 {% block main %}
-<div class="page"><div class="wrap">
+<section class="page-head"><div class="wrap">
   {% if kind == "install" %}
   <h1>Install The Logbook</h1>
   <p class="lead">Unraid is the quickest way to install it. The <a href="/help/">Help</a> pages also cover Docker, Linux hosts and cloud servers. If you'd rather not do it yourself, <a href="/quote">request a quote for install help</a>.</p>
-  <p>The current version is a release candidate, which means it is nearly complete. We suggest bringing in every member first and starting with the core features. Turn on other modules as you go.</p>
   {% else %}
   <h1>Frequently asked questions</h1>
-  <div class="prose">{{ buyer_faq }}</div>
+  {% endif %}
+</div></section>
+<div class="page"><div class="wrap">
+  {% if kind == "install" %}
+  <p class="notice-line">The current version is a release candidate, which means it is nearly complete. We suggest bringing in every member first and starting with the core features. Turn on other modules as you go.</p>
+  {% else %}
+  <div class="prose split">{{ buyer_faq }}</div>
   {% endif %}
   {% if item %}
-  <div class="prose">{{ item.body_html | trusted_html }}</div>
+  <div class="prose split">{{ item.body_html | trusted_html }}</div>
   {% else %}
   <p>This page is loading from The Logbook's repository. See <a href="/help/">Help</a> in the meantime.</p>
   {% endif %}

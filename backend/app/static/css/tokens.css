@@ -34,6 +34,10 @@
   --ink-2: #1e293b;
   --on-ink: #ffffff;
 
+  /* Public pages: the pale blue bands and the dark rules between them */
+  --band: #e4ebf3;
+  --rule: #14233a;
+
   /* Forms */
   --input-bg: #f8fafc;
   --input-border: #64748b;
@@ -61,6 +65,7 @@
 
   /* Type */
   --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-site: "Public Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --text-xs: 0.8125rem;
   --text-sm: 0.875rem;
@@ -106,6 +111,36 @@
   color-scheme: light dark;
 }
 
+/* The public pages, and the header and footer they share with /help: navy on
+   white with square corners. The portal and admin keep the values above. */
+.site-look,
+.site-header,
+.site-footer {
+  --bg: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #f1f5f9;
+  --border: #cdd6e1;
+  --border-strong: #64748b;
+  --text: #14233a;
+  --text-2: #2c3d56;
+  --text-muted: #3d4c63;
+  --link: #8f0d17;
+  --brand: #a50f19;
+  --brand-dark: #7d0a13;
+  --ink: #14233a;
+  --ink-2: #22344f;
+  --input-bg: #ffffff;
+  --font: var(--font-site);
+  --radius-sm: 3px;
+  --radius: 4px;
+  --radius-lg: 4px;
+  --radius-xl: 4px;
+  --radius-pill: 4px;
+  --shadow-sm: none;
+  --shadow-md: 0 8px 20px -12px rgb(20 35 58 / 0.35);
+  --max: 79.5rem;
+}
+
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #0f172a;
@@ -121,6 +156,8 @@
     --brand-tint: #450a0a;
     --ink: #020617;
     --ink-2: #0f172a;
+    --band: #16233a;
+    --rule: #64779a;
     --input-bg: #1e293b;
     --input-border: #94a3b8;
     --danger-bg: #450a0a;
@@ -139,5 +176,23 @@
     --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
     --shadow-md: 0 8px 24px -12px rgb(0 0 0 / 0.6);
     --shadow-lg: 0 30px 60px -20px rgb(0 0 0 / 0.7);
+  }
+
+  .site-look,
+  .site-header,
+  .site-footer {
+    --bg: #0f1a2c;
+    --surface: #0f1a2c;
+    --surface-2: #1d2c47;
+    --border: #33455f;
+    --border-strong: #94a3b8;
+    --text: #ffffff;
+    --text-2: #e4ebf3;
+    --text-muted: #cdd6e1;
+    --link: #fecaca;
+    --ink: #22344f;
+    --ink-2: #2c3d56;
+    --input-bg: #16233a;
+    --shadow-md: 0 8px 20px -12px rgb(0 0 0 / 0.6);
   }
 }

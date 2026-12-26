@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -347,8 +349,11 @@ async def test_footer_groups_links(client) -> None:  # noqa: ANN001
 
 async def test_home_and_pricing_are_visual(client) -> None:  # noqa: ANN001
     home = (await client.get("/")).text
-    # The "enter it once" demo: three examples, each landing in three places.
-    assert home.count('<div class="demo-panel ') == 3
+    # The fire station, with a tappable room and a panel for each module.
+    assert home.count('<svg class="station"') == 1
+    assert home.count('class="room room-') == 6
+    # "One entry, three places": three examples, each landing in three places.
+    assert home.count('<div class="entry">') == 3
     assert home.count("/static/img/screens/clip-") == 9
     # The module picker's titles lead to sections that Features really has.
     features = (await client.get("/features")).text
@@ -356,13 +361,20 @@ async def test_home_and_pricing_are_visual(client) -> None:  # noqa: ANN001
     assert len(targets) == 6
     for target in targets:
         assert f'id="{target}"' in features
-    assert '<div class="cta-band">' in home
+    assert '<section class="cta-band">' in home
     pricing = (await client.get("/pricing")).text
     assert pricing.count('<li class="tier') == 6
-    assert pricing.count('<span class="step-icon">') == 3
+    assert pricing.count('<section class="rates">') == 3
     # Each tier says how it is priced and leads somewhere.
-    for price in ("Free", "From $380, one time", "$95 an hour", "From $95 a month"):
-        assert f'<p class="tier-price">{price}</p>' in pricing
+    prices = re.findall(r'<p class="tier-price">(.*?)</p>', pricing)
+    assert [re.sub(r"</?b>", "", price) for price in prices] == [
+        "Free",
+        "From $380 one time",
+        "From $1,000 one time",
+        "$95 an hour",
+        "$800 for 10 hours",
+        "From $95 a month",
+    ]
 
 
 async def test_home_shows_the_overview_video(client) -> None:  # noqa: ANN001
@@ -425,7 +437,7 @@ async def test_faq_answers_buyers_before_the_synced_questions(client) -> None:  
 
 
 async def test_pricing_shows_starting_prices_and_their_limits(client) -> None:  # noqa: ANN001
-    html = (await client.get("/pricing")).text
+    html = re.sub(r"</?b>", "", (await client.get("/pricing")).text)
     for price in (
         "From $380",
         "From $1,000",
@@ -451,19 +463,45 @@ async def test_install_and_faq_say_it_is_a_release_candidate(client) -> None:  #
 
 
 async def test_home_pickers_match_the_stylesheet(client) -> None:  # noqa: ANN001
-    """The demo and the module picker on Home work without a script: the
-    stylesheet names each radio button, so a new one without its rules would
-    never show its panel. Exactly one of each group starts chosen."""
+    """The module picker on Home works without a script: the stylesheets name
+    each radio button, so a new one without its rules would never light its
+    room or show its panel. Exactly one starts chosen."""
     html = (await client.get("/")).text
-    css = (STATIC / "css" / "site.css").read_text("utf-8")
-    for group in ("demo", "module"):
-        radios = re.findall(rf'<input[^>]*name="{group}"[^>]*>', html)
-        assert len(radios) >= 3
-        assert sum(" checked" in tag for tag in radios) == 1
-        for tag in radios:
-            name = re.search(rf'id="{group}-([a-z]+)"', tag).group(1)
-            assert f'<label for="{group}-{name}">' in html
-            assert f"{group}-panel-{name}" in html
-            assert f'#{group}-{name}:checked ~ .{group}-tabs [for="{group}-{name}"]' in css
-            assert re.search(rf"#{group}-{name}:checked ~ [^,{{]*\.{group}-panel-{name}\b", css)
-            assert f"#{group}-{name}:focus-visible ~" in css
+    css = (STATIC / "css" / "public.css").read_text("utf-8")
+    station = (STATIC / "css" / "station.css").read_text("utf-8")
+    radios = re.findall(r'<input[^>]*name="module"[^>]*>', html)
+    assert len(radios) == 6
+    assert sum(" checked" in tag for tag in radios) == 1
+    for tag in radios:
+        name = re.search(r'id="module-([a-z]+)"', tag).group(1)
+        assert f'<label for="module-{name}">' in html
+        assert f'class="station-room station-room-{name}" for="module-{name}"' in html
+        assert f'class="room room-{name}"' in html
+        assert f"module-panel-{name}" in html
+        assert f'#module-{name}:checked ~ .module-tabs [for="module-{name}"]' in css
+        assert re.search(rf"#module-{name}:checked ~ [^,{{]*\.module-panel-{name}\b", css)
+        assert f"#module-{name}:focus-visible ~" in css
+        assert f"#module-{name}:checked ~ .stage .room-{name} " in station
+        assert f".station-room-{name} {{ clip-path: polygon(" in station
+
+
+def test_station_drawing_is_up_to_date() -> None:
+    """The drawing, its pictures and station.css all come from the script."""
+    script = Path(__file__).resolve().parents[2] / "scripts" / "draw_station.py"
+    done = subprocess.run(
+        [sys.executable, str(script), "--check"], capture_output=True, text=True, check=False
+    )
+    assert done.returncode == 0, done.stderr
+
+
+async def test_public_pages_use_their_own_look_and_font(client) -> None:  # noqa: ANN001
+    html = (await client.get("/")).text
+    assert '<link rel="stylesheet" href="/static/css/public.css">' in html
+    assert '<body class="site-look">' in html
+    font = re.search(r'<link rel="preload" href="(/static/fonts/[^"]+)" as="font"', html)
+    assert font is not None
+    response = await client.get(font.group(1))
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "font/woff2"
+    chrome = (STATIC / "css" / "chrome.css").read_text("utf-8")
+    assert f'url("..{font.group(1).removeprefix("/static")}")' in chrome

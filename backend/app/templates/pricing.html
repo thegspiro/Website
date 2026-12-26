@@ -1,130 +1,111 @@
 {% extends "base.html" %}
-{% from "_visuals.html" import icon %}
 {% block title %}Fire department software support and pricing · The Logbook{% endblock %}
 {% block description %}The Logbook is free to run. Paid help starts at $95 an hour, $380 for a remote install or $95 a month, and every job is quoted before it is billed.{% endblock %}
 {% block main %}
-<section class="page-hero">
+<section class="page-head"><div class="wrap">
+  <h1>The software is free. <span>Help is optional.</span></h1>
+  <p class="lead">You can download The Logbook and run it yourself at no charge. If your department would rather have a person help, these are the starting prices.</p>
+</div></section>
+<div class="wrap">
+  <section class="rates">
+    <h2>Run it yourself</h2>
+    <ul class="tiers">
+      <li class="tier">
+        <h3>Community</h3>
+        <p class="tier-price"><b>Free</b></p>
+        <ul class="tier-list">
+          <li>Install and admin guides in <a href="/help/">Help</a></li>
+          <li>Questions and bug reports on <a href="https://github.com/{{ source_repo }}/issues">GitHub</a></li>
+          <li>Answered as time allows</li>
+        </ul>
+        <a class="button secondary" href="/help/">Read the guides</a>
+      </li>
+    </ul>
+  </section>
+  <section class="rates">
+    <h2>One-time jobs</h2>
+    <ul class="tiers">
+      <li class="tier">
+        <h3>Install help</h3>
+        <p class="tier-price">From <b>$380</b> one time</p>
+        <ul class="tier-list">
+          <li>Up to 4 hours of work</li>
+          <li>Remote install on your computer, Unraid server or cloud account</li>
+          <li>Secure web access, such as a Cloudflare Tunnel</li>
+          <li>A walkthrough for your first administrator</li>
+        </ul>
+        <a class="button" href="/quote?service=install">Get a quote</a>
+      </li>
+      <li class="tier">
+        <h3>Full setup</h3>
+        <p class="tier-price">From <b>$1,000</b> one time</p>
+        <ul class="tier-list">
+          <li>Everything in install help</li>
+          <li>Your existing records moved in</li>
+          <li>Training for your officers</li>
+          <li>The price may come down if it takes less time or is simpler than expected</li>
+        </ul>
+        <a class="button" href="/quote?service=setup">Get a quote</a>
+      </li>
+    </ul>
+  </section>
+  <section class="rates">
+    <h2>Help when you need it</h2>
+    <ul class="tiers">
+      <li class="tier">
+        <h3>Hourly sessions</h3>
+        <p class="tier-price"><b>$95</b> an hour</p>
+        <ul class="tier-list">
+          <li>Screen-share sessions for setup, data moves or training</li>
+          <li>For a one-off question or a single job</li>
+        </ul>
+        <a class="button" href="/quote?service=hourly">Get a quote</a>
+      </li>
+      <li class="tier">
+        <h3>Prepaid hours</h3>
+        <p class="tier-price"><b>$800</b> for 10 hours</p>
+        <ul class="tier-list">
+          <li>Use them any time in the next 12 months</li>
+          <li>Ask for a refund of hours you have not used</li>
+        </ul>
+        <a class="button" href="/quote?service=block">Get a quote</a>
+      </li>
+      <li class="tier">
+        <h3>Monthly support</h3>
+        <p class="tier-price">From <b>$95</b> a month</p>
+        <ul class="tier-list">
+          <li>1 hour of work included each month, or more on a larger plan</li>
+          <li>First reply to a ticket within one business day</li>
+          <li>Upgrade help as new versions ship, within your hours</li>
+          <li>Pay for a year up front and get 2 months free</li>
+        </ul>
+        <a class="button" href="/quote?service=retainer">Get a quote</a>
+      </li>
+    </ul>
+  </section>
+  <p class="price-note"><strong>These are starting prices, and your actual price may differ.</strong> It depends on how long the work takes and how complex it is, and it may include a discount. Your written quote sets the price. Nothing is billed until you accept it.</p>
+</div>
+
+<section class="band-line">
   <div class="wrap">
-    <h1>The software is free. Help is optional.</h1>
-    <p class="lead">You can download The Logbook and run it yourself at no charge. If your department would rather have a person help, these are the starting prices.</p>
+    <h2 class="section-title">What you pay for</h2>
+    <ul class="points">
+      <li><h3>You pay for time worked</h3><p>We bill for the time we spend on your project. Waiting on your department, a vendor or anyone else for the next step is not billed.</p></li>
+      <li><h3>Your accounts stay yours</h3><p>For a cloud install, your department owns the AWS or Cloudflare account and adds us to it. We build inside it. When the work is done, our access is removed.</p></li>
+      <li><h3>Monthly plans have limits</h3><p>A plan covers a set number of hours each month. It is not unlimited help. If you need more, we agree on the extra time with you before we start it.</p></li>
+    </ul>
   </div>
 </section>
-<div class="wrap">
-  <ul class="tiers">
-    <li class="tier">
-      <span class="tier-icon">{{ icon("users") }}</span>
-      <h2>Community</h2>
-      <p class="tier-price">Free</p>
-      <ul class="tier-list">
-        <li>{{ icon("check") }} <span>Install and admin guides in <a href="/help/">Help</a></span></li>
-        <li>{{ icon("check") }} <span>Questions and bug reports on <a href="https://github.com/{{ source_repo }}/issues">GitHub</a></span></li>
-        <li>{{ icon("check") }} <span>Answered as time allows</span></li>
-      </ul>
-      <a class="button secondary block" href="/help/">Read the guides</a>
-    </li>
-    <li class="tier">
-      <span class="tier-icon">{{ icon("server") }}</span>
-      <h2>Install help</h2>
-      <p class="tier-price">From $380, one time</p>
-      <ul class="tier-list">
-        <li>{{ icon("check") }} <span>Up to 4 hours of work</span></li>
-        <li>{{ icon("check") }} <span>Remote install on your computer, Unraid server or cloud account</span></li>
-        <li>{{ icon("check") }} <span>Secure web access, such as a Cloudflare Tunnel</span></li>
-        <li>{{ icon("check") }} <span>A walkthrough for your first administrator</span></li>
-      </ul>
-      <a class="button block" href="/quote?service=install">Get a quote</a>
-    </li>
-    <li class="tier">
-      <span class="tier-icon">{{ icon("database") }}</span>
-      <h2>Full setup</h2>
-      <p class="tier-price">From $1,000, one time</p>
-      <ul class="tier-list">
-        <li>{{ icon("check") }} <span>Everything in install help</span></li>
-        <li>{{ icon("check") }} <span>Your existing records moved in</span></li>
-        <li>{{ icon("check") }} <span>Training for your officers</span></li>
-        <li>{{ icon("check") }} <span>The price may come down if it takes less time or is simpler than expected</span></li>
-      </ul>
-      <a class="button block" href="/quote?service=setup">Get a quote</a>
-    </li>
-    <li class="tier">
-      <span class="tier-icon">{{ icon("clock") }}</span>
-      <h2>Hourly sessions</h2>
-      <p class="tier-price">$95 an hour</p>
-      <ul class="tier-list">
-        <li>{{ icon("check") }} <span>Screen-share sessions for setup, data moves or training</span></li>
-        <li>{{ icon("check") }} <span>For a one-off question or a single job</span></li>
-      </ul>
-      <a class="button block" href="/quote?service=hourly">Get a quote</a>
-    </li>
-    <li class="tier">
-      <span class="tier-icon">{{ icon("receipt") }}</span>
-      <h2>Prepaid hours</h2>
-      <p class="tier-price">$800 for 10 hours</p>
-      <ul class="tier-list">
-        <li>{{ icon("check") }} <span>Use them any time in the next 12 months</span></li>
-        <li>{{ icon("check") }} <span>Ask for a refund of hours you have not used</span></li>
-      </ul>
-      <a class="button block" href="/quote?service=block">Get a quote</a>
-    </li>
-    <li class="tier tier-dark">
-      <span class="tier-icon">{{ icon("headset") }}</span>
-      <h2>Monthly support</h2>
-      <p class="tier-price">From $95 a month</p>
-      <ul class="tier-list">
-        <li>{{ icon("check") }} <span>1 hour of work included each month, or more on a larger plan</span></li>
-        <li>{{ icon("check") }} <span>First reply to a ticket within one business day</span></li>
-        <li>{{ icon("check") }} <span>Upgrade help as new versions ship, within your hours</span></li>
-        <li>{{ icon("check") }} <span>Pay for a year up front and get 2 months free</span></li>
-      </ul>
-      <a class="button block" href="/quote?service=retainer">Get a quote</a>
-    </li>
-  </ul>
-  <p class="price-note"><strong>These are starting prices, and your actual price may differ.</strong> It depends on how long the work takes and how complex it is, and it may include a discount. Your written quote sets the price. Nothing is billed until you accept it.</p>
 
-  <section class="section">
-    <h2 class="section-title centered">What you pay for</h2>
-    <div class="grid">
-      <div class="card">
-        <span class="card-icon">{{ icon("clock") }}</span>
-        <h3>You pay for time worked</h3>
-        <p>We bill for the time we spend on your project. Waiting on your department, a vendor or anyone else for the next step is not billed.</p>
-      </div>
-      <div class="card">
-        <span class="card-icon">{{ icon("lock") }}</span>
-        <h3>Your accounts stay yours</h3>
-        <p>For a cloud install, your department owns the AWS or Cloudflare account and adds us to it. We build inside it. When the work is done, our access is removed.</p>
-      </div>
-      <div class="card">
-        <span class="card-icon">{{ icon("headset") }}</span>
-        <h3>Monthly plans have limits</h3>
-        <p>A plan covers a set number of hours each month. It is not unlimited help. If you need more, we agree on the extra time with you before we start it.</p>
-      </div>
-    </div>
-  </section>
-
-  <section class="section">
-    <h2 class="section-title centered">How a quote works</h2>
-    <ol class="steps">
-      <li>
-        <span class="step-icon">{{ icon("file-text") }}</span>
-        <p class="eyebrow">Step 1</p>
-        <h3>Tell us what you need</h3>
-        <p>Fill in the <a href="/quote">quote form</a> with a little about your department and the job.</p>
-      </li>
-      <li>
-        <span class="step-icon">{{ icon("mail") }}</span>
-        <p class="eyebrow">Step 2</p>
-        <h3>Get a written quote</h3>
-        <p>We reply by email within two business days. If we have questions, we ask those first, then send a written quote.</p>
-      </li>
-      <li>
-        <span class="step-icon">{{ icon("check") }}</span>
-        <p class="eyebrow">Step 3</p>
-        <h3>Accept it and we start</h3>
-        <p>Work and billing begin only after you accept the quote.</p>
-      </li>
+<section class="band">
+  <div class="wrap">
+    <h2 class="section-title">How a quote works</h2>
+    <ol class="points steps">
+      <li><h3>Tell us what you need</h3><p>Fill in the <a href="/quote">quote form</a> with a little about your department and the job.</p></li>
+      <li><h3>Get a written quote</h3><p>We reply by email within two business days. If we have questions, we ask those first, then send a written quote.</p></li>
+      <li><h3>Accept it and we start</h3><p>Work and billing begin only after you accept the quote.</p></li>
     </ol>
-    <p class="actions centered"><a class="button large" href="/quote">Request a quote</a> <a class="button secondary large" href="/support-policy">How support works</a></p>
-  </section>
-</div>
+    <p class="actions"><a class="button large" href="/quote">Request a quote</a> <a class="button secondary large" href="/support-policy">How support works</a></p>
+  </div>
+</section>
 {% endblock %}

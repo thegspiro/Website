@@ -271,9 +271,18 @@ them from a checkout of the-logbook (needs Pillow 13 with WebP) and redeploy:
 python3 scripts/refresh_screenshots.py /path/to/the-logbook
 ```
 
-The small `clip-` pictures in the demo at the top of Home are cut out of those
-screenshots at fixed positions, so check them after a refresh and adjust
-`CLIPS` in the script if the app's layout moved.
+The small `clip-` pictures on Home and the `crop-` pictures on Home and Features
+are cut out of those screenshots at fixed positions, so check them after a
+refresh and adjust `CLIPS` and `CROPS` in the script if the app's layout moved.
+
+The cutaway fire station is drawn by a script (standard library only). Each room
+stands for one module. To change the drawing, edit the script and run it; it
+writes the Home drawing, the pictures and `station.css`, and a backend test
+fails if they are out of date:
+
+```sh
+python3 scripts/draw_station.py
+```
 
 The list of source files is at the top of the script; the page tests fail if
 a page names a picture that is not there. Icons come from Lucide and live in
@@ -475,10 +484,13 @@ proxies `/api` and `/static` to an API on `127.0.0.1:8077`.
 
 Colours, type sizes, spacing, corners and shadows are defined once, as CSS
 custom properties, in `backend/app/static/css/tokens.css`, with a dark-mode
-value wherever one differs. `site.css` (public pages, admin and attachment
-pages) imports it, and the portal links it from `frontend/index.html` and maps
-its Tailwind `brand` colours onto it in `frontend/src/index.css`. Change a
-value there, not in the stylesheets that use it. Keep every text colour at 7:1
+value wherever one differs. `site.css` (admin and attachment pages) imports it.
+`public.css` adds the public pages' look on top of `site.css`; their colours,
+square corners and font (Public Sans) are the `.site-look` values in
+`tokens.css`, which the shared header and footer use on /help too. The portal
+links `tokens.css` from `frontend/index.html` and maps its Tailwind `brand`
+colours onto it in `frontend/src/index.css`. Change a value there, not in the
+stylesheets that use it. Keep every text colour at 7:1
 contrast or better on the surfaces it sits on. A backend test fails if a
 stylesheet or template uses a token that `tokens.css` does not define.
 
@@ -486,4 +498,6 @@ stylesheet or template uses a token that `tokens.css` does not define.
 
 The logo, favicon and screenshots in `backend/app/static/img/` are copied from
 The Logbook's repository, which is MIT licensed. The icons are from
-[Lucide](https://lucide.dev) (ISC License).
+[Lucide](https://lucide.dev) (ISC License). The font on the public pages is
+[Public Sans](https://public-sans.digital.gov) (SIL Open Font License 1.1, see
+`backend/app/static/fonts/public-sans-OFL.txt`).
