@@ -1,94 +1,76 @@
 {% extends "base.html" %}
-{% from "_visuals.html" import icon, screen, detail, tour %}
+{% from "_visuals.html" import icon, detail, clip, tour, demo %}
 {% set overview_video = "2IpX0L0YqGU" %}
 {% block title %}The Logbook: free, open-source fire department software{% endblock %}
 {% block description %}Free, open-source software for fire and EMS departments. Training, shifts, apparatus, inventory, meetings and elections in one system your department owns.{% endblock %}
 {% block main %}
-<section class="hero">
+<section class="stage">
   <div class="wrap">
-    <p class="eyebrow-pill">Free and open source · MIT License</p>
-    <h1>One place for your department's records</h1>
-    <p class="lead">A free, open-source platform for fire and EMS departments. Training, shifts, apparatus, inventory, meetings and elections in one system your department runs and owns.</p>
+    <h1>Enter it once. <span>Use it everywhere.</span></h1>
+    <p class="lead">Free, open-source record keeping for fire and EMS departments, on a server your department owns.</p>
     <div class="actions">
       <a class="button large" href="/install">Install it free</a>
       <a class="button secondary large" href="/pricing">Get help setting it up</a>
-      <a class="button secondary large" href="#overview">{{ icon("play") }} Watch the video</a>
     </div>
-    {% if latest or stats %}
-    <p class="hero-meta">
-      {% if latest %}Latest release: <a href="/changelog">{{ latest.name }}</a>{% endif %}
-      {% if latest and stats %} · {% endif %}
-      {% if stats %}<a href="{{ stats.html_url }}">Open source on GitHub</a>{% endif %}
-    </p>
-    {% endif %}
-    <figure class="browser">
-      <div class="browser-bar" aria-hidden="true"><span></span><span></span><span></span></div>
-      {{ screen("dashboard", "The Logbook's dashboard for a member of the demo Oakville Fire Department: items that need them, quick actions to log training, take a shift or clock in, and the next 30 days of shifts", sizes="(min-width: 64rem) 64rem, 100vw", eager=True) }}
-    </figure>
-  </div>
-</section>
+    <p class="stage-watch"><a href="#overview">{{ icon("play") }} Watch the video</a></p>
 
-<section class="facts" aria-label="At a glance">
-  <div class="wrap">
-    <ul>
-      <li>{{ icon("server") }} Runs on your own server</li>
-      <li>{{ icon("credit-card") }} No per-member fees</li>
-      <li>{{ icon("code") }} Open source, MIT License</li>
-      <li>{{ icon("lock") }} Your data stays yours</li>
-    </ul>
-  </div>
-</section>
-
-<section class="section" id="overview" aria-labelledby="overview-title">
-  <div class="wrap overview">
-    <p class="eyebrow">Watch</p>
-    <h2 class="section-title" id="overview-title">See The Logbook in action</h2>
-    <iframe class="video" src="https://www.youtube-nocookie.com/embed/{{ overview_video }}?rel=0" title="The Logbook overview video" width="1280" height="720" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="fullscreen; encrypted-media; picture-in-picture"></iframe>
-    <p><a href="https://www.youtube.com/watch?v={{ overview_video }}">Watch on YouTube</a></p>
-  </div>
-</section>
-
-<section class="section">
-  <div class="wrap">
-    <div class="grid">
-      <div class="card message-card">
-        <div class="flow" role="img" aria-label="Spreadsheets, binders, group texts and paid services all replaced by one Logbook">
-          <span class="chip">{{ icon("sheet") }}</span><span class="chip">{{ icon("notebook-pen") }}</span><span class="chip">{{ icon("message-square") }}</span><span class="chip">{{ icon("credit-card") }}</span>
-          <span class="arrow" aria-hidden="true">&rarr;</span>
-          <span class="chip brand-chip"><img src="/static/img/logo-128.png" alt="" width="28" height="28"></span>
-        </div>
-        <h2>Enter it once. Use it everywhere.</h2>
-        <p>A training session counts toward member hours, compliance and reports at once. One list of rooms serves events, training and meetings.</p>
-        <p><a href="/one-place">See how fewer places for data helps</a></p>
-      </div>
-      <div class="card message-card">
-        <div class="flow" role="img" aria-label="Your department's own server, locked to your department">
-          <span class="chip brand-chip">{{ icon("server") }}</span><span class="chip">{{ icon("lock") }}</span><span class="chip">{{ icon("heart-handshake") }}</span>
-        </div>
-        <h2>Your department comes first, not the vendor.</h2>
-        <p>Open source and self-hosted: your department owns its data and its server, and pays no per-member or subscription fee.</p>
-        <p><a href="/our-story">Read why we built it</a></p>
-      </div>
-    </div>
-  </div>
-</section>
-
-<section class="section alt">
-  <div class="wrap">
-    <p class="eyebrow">What's inside</p>
-    <h2 class="section-title">Every module reads the same records</h2>
-    <ul class="tour-grid bento">
-      {% for name, icon_name, title, text, alt in tour %}
-      <li class="tour-card">
-        {{ detail(name, alt, sizes="(min-width: 72rem) 23rem, (min-width: 40rem) 50vw, 100vw") }}
-        <h3>{{ icon(icon_name) }} {{ title }}</h3>
-        <p>{{ text }}</p>
-      </li>
+    {# Radio buttons pick the example, so the demo works without any script
+       and with the arrow keys. They come before the tabs and panels because
+       the stylesheet shows a panel with a sibling selector. #}
+    <fieldset class="demo">
+      <legend class="visually-hidden">Choose something to enter, and see where it shows up</legend>
+      {% for d in demo %}
+      <input class="visually-hidden" type="radio" name="demo" id="demo-{{ d.id }}" autocomplete="off"{% if loop.first %} checked{% endif %}>
       {% endfor %}
-    </ul>
+      <div class="demo-tabs">
+        {% for d in demo %}<label for="demo-{{ d.id }}">{{ icon(d.icon) }} {{ d.tab }}</label>{% endfor %}
+      </div>
+      {% for d in demo %}
+      <div class="demo-panel demo-panel-{{ d.id }}">
+        <div class="demo-entry">
+          <p class="demo-label">You enter</p>
+          <h2>{{ d.entry }}</h2>
+          <dl>
+            {% for name, value in d.fields %}<div><dt>{{ name }}</dt><dd>{{ value }}</dd></div>{% endfor %}
+          </dl>
+        </div>
+        <svg class="demo-wires" viewBox="0 0 100 420" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M0 210C60 210 40 65 100 65"/><path d="M0 210H100"/><path d="M0 210C60 210 40 355 100 355"/></svg>
+        <ul class="demo-lands" aria-label="Where it shows up">
+          {% for title, name, width, height, alt in d.lands %}
+          <li><strong>{{ title }}</strong>{{ clip(name, alt, width, height) }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% endfor %}
+    </fieldset>
+    <p class="demo-note">Sample data from a made-up department. <a href="/one-place">Read about keeping your data in one place</a></p>
+  </div>
+</section>
+
+<section class="section home-section">
+  <div class="wrap">
+    <h2 class="section-title">Every module reads the same records</h2>
+    {# Wide screens: pick a module on the left. Phones: swipe through cards. #}
+    <div class="modules" role="group" aria-label="Modules">
+      {% for name, icon_name, title, text, alt in tour %}
+      <input class="visually-hidden" type="radio" name="module" id="module-{{ name }}" autocomplete="off"{% if loop.first %} checked{% endif %}>
+      {% endfor %}
+      <div class="module-tabs">
+        {% for name, icon_name, title, text, alt in tour %}<label for="module-{{ name }}">{{ icon(icon_name) }} {{ title }}</label>{% endfor %}
+      </div>
+      <div class="module-panels">
+        {% for name, icon_name, title, text, alt in tour %}
+        <div class="module-panel module-panel-{{ name }}">
+          <h3><a href="/features#tour-{{ name }}">{{ title }}</a></h3>
+          <p>{{ text }}</p>
+          <div class="module-picture">{{ detail(name, alt, sizes="(min-width: 60rem) 50rem, 120vw") }}</div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
     {% if module_titles %}
     <p class="pill-intro">Plus every other module in the current release:</p>
-    <ul class="pill-list" aria-label="Modules">
+    <ul class="pill-list" aria-label="Every module">
       {% for title in module_titles %}<li>{{ title }}</li>{% endfor %}
     </ul>
     {% endif %}
@@ -96,46 +78,40 @@
   </div>
 </section>
 
-<section class="section">
-  <div class="wrap split">
-    <svg class="diagram own-server" viewBox="0 0 420 300" role="img" aria-labelledby="own-title own-desc">
-      <title id="own-title">Your department's own server</title>
-      <desc id="own-desc">Officers' computers, members' phones and the station's tablet all connect to one server the department controls, on Unraid, Docker or a cloud account of its own. No vendor sits in between.</desc>
-      <path class="edge" d="M110 60 C170 60 170 150 210 150"/>
-      <path class="edge" d="M110 150 H210"/>
-      <path class="edge" d="M110 240 C170 240 170 150 210 150"/>
-      <rect class="box" x="10" y="35" width="100" height="50" rx="10"/>
-      <use href="/static/img/icons.svg#laptop" x="20" y="48" width="24" height="24" class="glyph"/>
-      <text x="50" y="65" font-size="13">Officers</text>
-      <rect class="box" x="10" y="125" width="100" height="50" rx="10"/>
-      <use href="/static/img/icons.svg#smartphone" x="20" y="138" width="24" height="24" class="glyph"/>
-      <text x="50" y="155" font-size="13">Members</text>
-      <rect class="box" x="10" y="215" width="100" height="50" rx="10"/>
-      <use href="/static/img/icons.svg#users" x="20" y="228" width="24" height="24" class="glyph"/>
-      <text x="50" y="245" font-size="13">Station</text>
-      <rect class="hub" x="210" y="95" width="200" height="110" rx="14"/>
-      <use href="/static/img/icons.svg#server" x="290" y="108" width="40" height="40" class="hub-glyph"/>
-      <text class="hub-text" x="310" y="170" text-anchor="middle" font-size="15">Your server</text>
-      <text class="hub-text" x="310" y="190" text-anchor="middle" font-size="12">Unraid, Docker or your cloud</text>
-    </svg>
+<section class="section alt home-section" aria-labelledby="overview-title">
+  <div class="wrap own-data">
     <div>
-      <h2>Your server, your data</h2>
+      <h2 class="section-title" id="overview-title">Your server, your data</h2>
       <ul class="checks-list">
-        <li>{{ icon("check") }} Runs on hardware or a cloud account your department controls</li>
+        <li>{{ icon("check") }} Hardware or a cloud account your department controls</li>
         <li>{{ icon("check") }} No per-member fees and no subscription tiers</li>
-        <li>{{ icon("check") }} Open source, so it keeps working whoever maintains it</li>
+        <li>{{ icon("check") }} Open source under the MIT License</li>
       </ul>
       <p><a href="/install">See the install options</a></p>
+      <p><a href="/our-story">Read why we built it</a></p>
+      {% if latest or stats %}
+      <p class="hero-meta">
+        {% if latest %}Latest release: <a href="/changelog">{{ latest.name }}</a>{% endif %}
+        {% if latest and stats %} · {% endif %}
+        {% if stats %}<a href="{{ stats.html_url }}">Open source on GitHub</a>{% endif %}
+      </p>
+      {% endif %}
+    </div>
+    {# "Watch the video" jumps here, not to the section: on phones the text
+       above would otherwise fill the screen. #}
+    <div id="overview">
+      <iframe class="video" src="https://www.youtube-nocookie.com/embed/{{ overview_video }}?rel=0" title="The Logbook overview video" width="1280" height="720" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="fullscreen; encrypted-media; picture-in-picture"></iframe>
+      <p><a href="https://www.youtube.com/watch?v={{ overview_video }}">Watch the overview on YouTube</a></p>
     </div>
   </div>
 </section>
 
-<section class="section">
+<section class="section home-section">
   <div class="wrap">
     <div class="cta-band">
       <div>
         <h2>Want a hand getting started?</h2>
-        <p>Remote install, setup for your department's rules, officer training and upgrades, quoted for your department's size. Or install it yourself with the guides in <a href="/help/">Help</a>.</p>
+        <p>We can install it remotely, set it up for your department's rules, train your officers and handle upgrades. The quote depends on your department's size. You can also install it yourself with the guides in <a href="/help/">Help</a>.</p>
       </div>
       <div class="actions">
         <a class="button large" href="/quote">Request a quote</a>

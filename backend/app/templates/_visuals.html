@@ -31,12 +31,44 @@
    "Build the schedule and fill open seats. Time-off requests are in the same calendar.",
    "Shift scheduling week view with open seats and the day's crews"),
   ("events", "calendar-days", "Events and meetings",
-   "Drills, meetings and public events with check-in that credits attendance.",
+   "Members check in to drills, meetings and public events, and their attendance is credited.",
    "Events list with check-in buttons for events happening now"),
   ("inventory", "package", "Inventory and gear",
    "Look up who has a piece of gear, where stock is kept and when inspections are due.",
    "Inventory record for a bunker coat showing its location, value, inspection dates and who it is assigned to"),
   ("apparatus", "truck", "Apparatus",
-   "Vehicles with their maintenance, fuel logs and equipment kept together.",
+   "Each vehicle's maintenance, fuel logs and equipment stay together in one record.",
    "Apparatus record for a brush truck with tabs for maintenance, fuel logs and equipment"),
+] %}
+
+{# A piece of a screenshot, for the "enter it once" demo on Home. Sizes match
+   CLIPS in scripts/refresh_screenshots.py. #}
+{% macro clip(name, alt, width, height) -%}
+<img src="/static/img/screens/{{ name }}.webp" width="{{ width }}" height="{{ height }}" alt="{{ alt }}" decoding="async">
+{%- endmacro %}
+
+{# The demo at the top of Home: what is entered (left) and where it shows up
+   (right). All of it is the demo department's sample data. #}
+{% set demo = [
+  {"id": "drill", "icon": "graduation-cap", "tab": "A drill", "entry": "Skills review",
+   "fields": [("When", "Thursday, 11:15 AM"), ("Length", "2 hours"), ("Who", "8 members")],
+   "lands": [
+     ("Check-in credited", "clip-checkin", 496, 72, "Events list row: Thursday Skills Review is happening now, check-in closes at 1:15 PM"),
+     ("Hours counted", "clip-hours", 358, 103, "A member's training page showing 130 completed hours in 2026"),
+     ("Requirements updated", "clip-requirement", 359, 103, "A member's required training at 100 percent, 1 of 1 requirements met"),
+   ]},
+  {"id": "shift", "icon": "calendar-clock", "tab": "A shift", "entry": "Day duty crew",
+   "fields": [("When", "Saturday, 7:00 AM"), ("Seats", "3"), ("Rig", "Engine 1")],
+   "lands": [
+     ("Crew and open seats", "clip-crew", 400, 280, "Day duty crew for Saturday, November 21: an officer, an open driver seat and a firefighter"),
+     ("On the week's calendar", "clip-week", 268, 89, "Shift scheduling total showing 22 shifts this week"),
+     ("Department hours", "clip-dept-hours", 268, 89, "Shift scheduling total showing 633 department hours this month"),
+   ]},
+  {"id": "gear", "icon": "package", "tab": "A piece of gear", "entry": "Bunker coat",
+   "fields": [("Tag", "OFD-1000"), ("Condition", "Good"), ("Status", "Assigned")],
+   "lands": [
+     ("Status and condition", "clip-gear", 368, 90, "Inventory record for a bunker coat marked assigned and in good condition"),
+     ("Where it lives", "clip-location", 544, 177, "The coat's location: Station 1 headquarters, locker cage, turnout gear racks"),
+     ("When it's due", "clip-inspection", 544, 92, "The coat's inspection dates: last on 6/24/2026, next due 6/24/2027, every 365 days"),
+   ]},
 ] %}
