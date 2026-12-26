@@ -13,7 +13,7 @@ It is planned to be served at `thelogbook.us`, with the documentation at
 | Help docs | `/help/` | Built from The Logbook's own `docs-site/` and served as files |
 | Forms | `/quote`, `/contact` | Stored in MySQL; CSRF token, honeypot, per-IP rate limit, optional Turnstile |
 | Customer portal | `/portal/` | React app for department contacts: sign in, a home page with support hours left, open tickets and quotes to answer, open tickets, read and add replies, see the department's details |
-| Admin | `/admin` | Password + authenticator code; its own workspace with a sidebar (counts of waiting tickets and new requests), a dashboard of number tiles and chat-style tickets; quote requests, messages, departments and contacts, tickets, content-refresh status |
+| Admin | `/admin` | Password + authenticator code; its own workspace with a sidebar (counts of waiting tickets and new requests), a "Next up" dashboard and chat-style tickets; quote requests, messages, departments and contacts, tickets, content-refresh status |
 
 ### Content that stays current
 
@@ -100,18 +100,26 @@ and each contact may download 10 times an hour.
 
 ### Quote requests and messages
 
-What people send through the public quote and contact forms is listed on the
-admin dashboard. Open one to:
+What people send through the public quote and contact forms is listed under
+**Inquiries** in the admin menu, and new ones also show on the dashboard. Open
+one to:
 
 - **Reply.** The person gets your reply by email from `MAIL_FROM`, with their
   message quoted below it, and the page shows whether the email went out. Email
   has to be set up first (see below). Their answer arrives in that mailbox. With
   `IMAP_HOST` set it is added to the page within a few minutes; otherwise paste
-  it in with **Add an answer they emailed you**.
+  it in with **Add an answer they emailed you**. Either way the request goes
+  back to new.
 - **Convert to ticket.** This makes a ticket handled by you with the whole
   conversation and your private notes (as an internal note), and closes the
   request. Pick a department or name a new one; the person becomes a contact
   there. Someone who is already a contact keeps their department.
+- **Delete.** Tick spam in the lists, or open one and choose
+  delete. After a confirmation page it is gone for good, with its private notes
+  and replies; only backups made earlier still hold it. A reply still waiting
+  to be emailed is sent first, then removed. If something changes after the
+  confirmation page opens, nothing is deleted. One that became a ticket cannot
+  be deleted, because the ticket depends on it.
 
 A person who became a contact this way has no portal sign-in yet, so replies on
 their ticket are emailed to them in full, without files, and quiet-ticket
@@ -137,8 +145,12 @@ page to move them to the portal; once they sign up, they get the usual notices.
   and add hours they bought. Billable time logged on their tickets counts
   against those hours. The portal's department page shows the plan, the hours
   left and a usage bar, but never your time notes or invoice notes.
-- **Dashboard:** "Support at a glance" shows tickets waiting by priority,
-  overdue and unassigned counts, and the departments with the fewest hours left.
+- **Dashboard:** "Next up" lists what to answer, soonest first: late tickets,
+  tickets due within a day, new inquiries (longest wait first), then the rest.
+  Each group shows up to 10. Without response targets, tickets are listed by
+  priority above the inquiries. Beside it are the departments with the fewest
+  hours left and recent ratings. One line at the bottom says whether email and
+  site updates work; it opens by itself when something needs attention.
 - **Follow-up on quiet tickets:** a ticket set to "Waiting on customer" with
   no new message for `TICKET_REMINDER_DAYS` (7 by default) gets one reminder
   email to the department. If they still have not replied by
@@ -209,8 +221,9 @@ details never end up sitting in an inbox.
 
 Emails are saved with the change they report, and the worker sends them
 within a minute. A failed send is retried with a growing delay, up to 8
-tries. The admin dashboard shows how many are waiting, any that could not be
-sent, and the last error.
+tries. The status line at the bottom of the admin dashboard opens to show how
+many are waiting, any that could not be sent, and the last error. A failure
+holds it open for seven days.
 
 #### Answers people send by email
 
@@ -235,8 +248,8 @@ Google Workspace, IMAP access must be on for the mailbox (Admin console > Apps
   stored. Only the inbox is read, so a Gmail filter that archives answers hides
   them from the site.
 
-The first read looks back seven days. The admin dashboard's Email section shows
-when the mailbox was last read, or why it could not be.
+The first read looks back seven days. The status line at the bottom of the admin
+dashboard opens to show when the mailbox was last read, or why it could not be.
 
 ### Legal pages
 

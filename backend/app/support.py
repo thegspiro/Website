@@ -213,24 +213,7 @@ async def ticket_tools(session: AsyncSession, ticket: Ticket) -> dict[str, objec
 
 
 async def support_overview(session: AsyncSession, now: datetime) -> dict[str, object]:
-    """Numbers for the admin dashboard's "Support at a glance" panel."""
-    waiting = dict(
-        (
-            await session.execute(
-                select(Ticket.priority, func.count())
-                .where(Ticket.status.in_(TICKET_AWAITING_SUPPORT))
-                .group_by(Ticket.priority)
-            )
-        ).all()
-    )
-    overdue = (
-        await session.execute(
-            select(func.count())
-            .select_from(Ticket)
-            .join(ResponseTarget, ResponseTarget.priority == Ticket.priority)
-            .where(overdue_clause(now))
-        )
-    ).scalar_one()
+    """What the admin dashboard shows beside its "Next up" list."""
     unassigned = (
         await session.execute(
             select(func.count())
@@ -258,11 +241,7 @@ async def support_overview(session: AsyncSession, now: datetime) -> dict[str, ob
         ),
         key=lambda row: row["left"],
     )
-    most = max((waiting.get(p, 0) for p in PRIORITY_LABELS), default=0)
     return {
-        "waiting": [(p, waiting.get(p, 0)) for p in PRIORITY_LABELS],
-        "waiting_max": most,
-        "overdue": overdue,
         "unassigned": unassigned,
         "hours": hours[:8],
         "satisfaction": await satisfaction(session, now),
@@ -286,6 +265,7 @@ async def satisfaction(session: AsyncSession, now: datetime) -> dict[str, object
     return {
         "days": SATISFACTION_DAYS,
         "total": total,
+        "satisfied": satisfied,
         "percent": round(100 * satisfied / total) if total else None,
         "scores": [(score, label, counts.get(score, 0)) for score, label in RATING_LABELS.items()],
         "most": max(counts.values(), default=0),

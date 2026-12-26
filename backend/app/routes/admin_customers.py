@@ -1115,14 +1115,3 @@ async def ticket_answer(
     )
     await session.commit()
     return RedirectResponse(f"/admin/tickets/{ticket.id}", status_code=303)
-
-
-async def tickets_waiting(session: AsyncSession) -> int:
-    """Tickets that need an answer from support, shown on the dashboard."""
-    return (
-        await session.execute(
-            select(func.count())
-            .select_from(Ticket)
-            .where(Ticket.status.in_(("new", "waiting_on_us")))
-        )
-    ).scalar_one()

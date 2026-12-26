@@ -234,6 +234,7 @@ async def test_worker_sends_retries_and_gives_up(db, mail_on: Settings) -> None:
         "enabled": True,
         "waiting": 0,
         "gave_up": 1,
+        "gave_up_lately": 1,
         "last_error": bad.last_error,
     }
 
