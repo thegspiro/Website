@@ -78,7 +78,7 @@
   </div>
 </section>
 
-<section class="section alt home-section" id="overview" aria-labelledby="overview-title">
+<section class="section alt home-section" aria-labelledby="overview-title">
   <div class="wrap own-data">
     <div>
       <h2 class="section-title" id="overview-title">Your server, your data</h2>
@@ -97,7 +97,9 @@
       </p>
       {% endif %}
     </div>
-    <div>
+    {# "Watch the video" jumps here, not to the section: on phones the text
+       above would otherwise fill the screen. #}
+    <div id="overview">
       <iframe class="video" src="https://www.youtube-nocookie.com/embed/{{ overview_video }}?rel=0" title="The Logbook overview video" width="1280" height="720" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="fullscreen; encrypted-media; picture-in-picture"></iframe>
       <p><a href="https://www.youtube.com/watch?v={{ overview_video }}">Watch the overview on YouTube</a></p>
     </div>

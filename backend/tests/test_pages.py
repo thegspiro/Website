@@ -389,7 +389,9 @@ async def test_home_shows_the_overview_video(client) -> None:  # noqa: ANN001
     ]
     assert policy["script-src"] == "'self' https://challenges.cloudflare.com"
     assert f'href="https://www.youtube.com/watch?v={source.group(2)}"' in html
-    assert 'href="#overview"' in html and 'id="overview"' in html
+    # "Watch the video" jumps to the player itself, not to text above it.
+    assert 'href="#overview"' in html
+    assert re.search(r'<div id="overview">\s*<iframe\b', html)
 
 
 async def test_public_pages_have_their_own_title_and_description(client) -> None:  # noqa: ANN001
