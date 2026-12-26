@@ -48,7 +48,7 @@ export function InvitePage() {
       return;
     }
     if (password !== confirm) {
-      setError('The two passwords do not match.');
+      setError('The two passwords don’t match.');
       return;
     }
     setBusy(true);
@@ -84,7 +84,7 @@ export function InvitePage() {
     <div className="mx-auto max-w-2xl">
       <h1 className="mb-2 text-3xl font-bold">Welcome, {details.name}</h1>
       <p className="mb-6">
-        Set up your sign-in for <strong>{details.department}</strong>. You will sign in as{' '}
+        Set up your sign-in for <strong>{details.department}</strong>. You’ll sign in as{' '}
         <strong>{details.email}</strong>.
       </p>
       {error && (

@@ -38,7 +38,7 @@ function PlanCard({ plan }: { plan: DepartmentInfo['plan'] }) {
           <dt className="font-semibold">Plan</dt>
           <dd>{plan.name || 'None on file'}</dd>
           <dt className="font-semibold">Renews</dt>
-          <dd>{plan.renews_on ?? '—'}</dd>
+          <dd>{plan.renews_on ?? 'No date set'}</dd>
         </dl>
         {bought > 0 ? (
           <div>
@@ -59,7 +59,7 @@ function PlanCard({ plan }: { plan: DepartmentInfo['plan'] }) {
             </p>
           </div>
         ) : (
-          <p className="hint">No prepaid support hours. Ask us for a quote any time.</p>
+          <p className="hint">No prepaid support hours. You can ask us for a quote any time.</p>
         )}
       </div>
     </section>
@@ -105,7 +105,7 @@ export function DepartmentPage() {
           <dt className="font-semibold">Type</dt>
           <dd>{DEPARTMENT_TYPES[dept.department_type] ?? dept.department_type}</dd>
           <dt className="font-semibold">Location</dt>
-          <dd>{dept.location || '—'}</dd>
+          <dd>{dept.location || 'Not on file'}</dd>
           <dt className="font-semibold">The Logbook runs on</dt>
           <dd>{HOSTING[dept.hosting] ?? dept.hosting}</dd>
         </dl>

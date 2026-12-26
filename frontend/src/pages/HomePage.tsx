@@ -134,7 +134,7 @@ export function HomePage() {
                 <div>
                   <p className="hint font-semibold">Support hours</p>
                   <p className="mt-1">No prepaid hours.</p>
-                  <p className="hint">Ask us for a quote any time.</p>
+                  <p className="hint">You can ask us for a quote any time.</p>
                 </div>
               )}
             </Tile>
@@ -189,7 +189,7 @@ export function HomePage() {
               <TicketList tickets={data.tickets.tickets.slice(0, RECENT)} />
             ) : (
               <div className="card">
-                <p>Your department has no tickets yet. Open one when you need help and we will reply here.</p>
+                <p>No tickets yet. When you need help, open one and we’ll reply here.</p>
               </div>
             )}
           </section>

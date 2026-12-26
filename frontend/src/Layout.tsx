@@ -57,12 +57,15 @@ export function Layout() {
           {me && (
             <div className="flex flex-wrap items-center gap-3">
               <span className="text-sm text-slate-700 dark:text-slate-200">{me.department.name}</span>
-              <span
-                aria-hidden="true"
-                className="flex size-9 items-center justify-center rounded-full bg-red-50 text-sm font-extrabold text-brand-dark dark:bg-red-950 dark:text-red-100"
-              >
-                {initials(me.user.name)}
-              </span>
+              <Link to="/account" className="flex items-center gap-2 font-semibold no-underline">
+                <span
+                  aria-hidden="true"
+                  className="flex size-9 items-center justify-center rounded-full bg-red-50 text-sm font-extrabold text-brand-dark dark:bg-red-950 dark:text-red-100"
+                >
+                  {initials(me.user.name)}
+                </span>
+                <span className="underline underline-offset-2">Account</span>
+              </Link>
               <button type="button" className="button-secondary py-1" onClick={handleSignOut}>
                 Sign out
               </button>

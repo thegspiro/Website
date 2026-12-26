@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_visuals.html" import icon %}
 {% block title %}Compare fire department software · The Logbook{% endblock %}
-{% block description %}Rent your fire department software or own it? How The Logbook compares with a typical hosted subscription on cost, data and support, and where renting is easier.{% endblock %}
+{% block description %}Should your department rent its software or own it? The Logbook next to a typical hosted subscription, including where renting is easier.{% endblock %}
 {% block main %}
 {#- Compares The Logbook with the typical hosted subscription model, never
     with a named product. Every statement about The Logbook can be checked in
@@ -9,7 +9,7 @@
     that model in general and say where products differ. -#}
 <div class="page"><div class="wrap">
   <h1>The Logbook compared with other applications</h1>
-  <p class="lead">Most department software is rented: the vendor runs it and you pay a subscription. The Logbook is open source software that your department owns and runs. Here is what that changes, including where renting is easier.</p>
+  <p class="lead">Most department software is rented. The vendor runs it and you pay a subscription. The Logbook is open source, and your department owns and runs it. That changes a few things, and some of them are easier when you rent.</p>
 
   <div class="before-after models">
     <div class="card model">
@@ -59,7 +59,7 @@
   </section>
 
   <section class="section">
-    <h2>Where renting is easier, and how we close the gap</h2>
+    <h2>Where renting is easier, and how we can help</h2>
     <div class="grid">
       {% for ic, title, text in tradeoffs %}
       <div class="card">

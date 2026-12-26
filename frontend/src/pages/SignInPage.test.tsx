@@ -31,7 +31,7 @@ describe('sign-in', () => {
     await user.click(screen.getByRole('button', { name: 'Sign in' }));
 
     expect(await screen.findByRole('heading', { name: 'Tickets' })).toBeInTheDocument();
-    expect(await screen.findByText(/no tickets yet/)).toBeInTheDocument();
+    expect(await screen.findByText(/no tickets yet/i)).toBeInTheDocument();
     const login = calls.find((c) => c.url === '/api/portal/login');
     expect(bodyOf(login!.init)).toEqual({ email: 'chief@example.org', password: 'a long customer password' });
     const mfa = calls.find((c) => c.url === '/api/portal/mfa');
