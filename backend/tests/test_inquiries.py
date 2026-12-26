@@ -252,7 +252,7 @@ async def test_convert_copies_everything_to_a_new_department(
     assert stored.ticket_id == ticket.id and stored.status == "closed"
     html = (await client.get(page)).text
     assert f'href="/admin/tickets/{ticket.id}"' in html and f"{page}/reply" not in html
-    assert f'href="/admin/tickets/{ticket.id}"' in (await client.get("/admin")).text
+    assert f'href="/admin/tickets/{ticket.id}"' in (await client.get("/admin/inquiries")).text
     assert f'href="{page}"' in (await client.get(f"/admin/tickets/{ticket.id}")).text
     actions = [a.action for a in await _all(AdminAuditLog)]
     assert {"contact_reply", "contact_answer_added", "contact_to_ticket"} <= set(actions)
@@ -481,16 +481,16 @@ async def test_deleting_several_asks_first(client) -> None:  # noqa: ANN001
     spam, keep = await _contact(subject="Buy <now>"), await _contact(subject="Keep me")
     quote = await _quote()
     await _admin(client)
-    dashboard = (await client.get("/admin")).text
-    assert f'form="delete-inquiries" name="contact" value="{spam}"' in dashboard
-    assert f'form="delete-inquiries" name="quote" value="{quote}"' in dashboard
+    listed = (await client.get("/admin/inquiries")).text
+    assert f'form="delete-inquiries" name="contact" value="{spam}"' in listed
+    assert f'form="delete-inquiries" name="quote" value="{quote}"' in listed
     query = f"contact={spam}&quote={quote}&contact=999999&contact=x"
     page = await client.get(f"/admin/inquiries/delete?{query}")
     assert "Delete 2 items?" in page.text and "Buy &lt;now&gt;" in page.text
     assert len(await _all(ContactMessage)) == 2  # looking deletes nothing
 
     _, done = await _delete(client, query)
-    assert done.status_code == 303 and done.headers["location"] == "/admin#requests"
+    assert done.status_code == 303 and done.headers["location"] == "/admin/inquiries"
     assert [c.id for c in await _all(ContactMessage)] == [keep]
     assert await _all(QuoteRequest) == []
     logged = {(a.action, a.target) for a in await _all(AdminAuditLog)}

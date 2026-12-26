@@ -10,6 +10,7 @@ import re
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
@@ -252,6 +253,80 @@ async def _page(
             "errors": ticket_errors or {},
         },
         status_code=status_code,
+        headers=NO_STORE,
+    )
+
+
+# The lists ----------------------------------------------------------------
+
+PAGE_SIZE = 50
+
+
+def _pager(
+    status: str | None, key: str, page: int, has_next: bool, **other: int
+) -> dict[str, str | None]:
+    """Previous/next links for one list, keeping the filter and the other list's page."""
+
+    def link(target: int) -> str:
+        params: dict[str, str | int] = {k: v for k, v in other.items() if v > 1}
+        if status:
+            params["status"] = status
+        if target > 1:
+            params[key] = target
+        query = urlencode(sorted(params.items()))
+        return f"/admin/inquiries?{query}" if query else "/admin/inquiries"
+
+    return {
+        "prev": link(page - 1) if page > 1 else None,
+        "next": link(page + 1) if has_next else None,
+    }
+
+
+async def _list(
+    session: AsyncSession, kind: Kind, status: str | None, page: int
+) -> tuple[list[Item], bool]:
+    """One page, newest first, and whether another follows. A status this
+    kind does not have matches nothing."""
+    # One extra row tells whether a next page exists. id breaks ties between
+    # submissions in the same second so rows never shift between pages.
+    query = (
+        select(kind.model)
+        .order_by(kind.model.created_at.desc(), kind.model.id.desc())
+        .offset((page - 1) * PAGE_SIZE)
+        .limit(PAGE_SIZE + 1)
+    )
+    if status:
+        query = query.where(
+            kind.model.status == (status if status in kind.statuses else "__none__")
+        )
+    rows = list((await session.execute(query)).scalars())
+    return rows[:PAGE_SIZE], len(rows) > PAGE_SIZE
+
+
+@router.get("/inquiries", response_class=HTMLResponse)
+async def inquiries(
+    request: Request,
+    status: str | None = None,
+    qpage: int = Query(default=1, ge=1, le=100000),
+    cpage: int = Query(default=1, ge=1, le=100000),
+    auth: Auth = Depends(require_admin),
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    quotes, more_quotes = await _list(session, QUOTE, status, qpage)
+    contacts, more_contacts = await _list(session, CONTACT, status, cpage)
+    return render(
+        request,
+        "admin/inquiries.html",
+        {
+            "user": auth[1],
+            "csrf_token": auth[0].csrf_token,
+            "quotes": quotes,
+            "contacts": contacts,
+            "quote_pages": _pager(status, "qpage", qpage, more_quotes, cpage=cpage),
+            "contact_pages": _pager(status, "cpage", cpage, more_contacts, qpage=qpage),
+            "status": status or "",
+            "statuses": sorted(set(REQUEST_STATUSES) | set(CONTACT_STATUSES)),
+        },
         headers=NO_STORE,
     )
 
@@ -705,7 +780,7 @@ async def contact_to_ticket(
 
 # Deleting -----------------------------------------------------------------
 
-# Both dashboard lists in full, each PAGE_SIZE (50) long.
+# Both lists in full, each PAGE_SIZE (50) long.
 MAX_DELETE = 100
 KINDS = {kind.name: kind for kind in (QUOTE, CONTACT)}
 
@@ -821,4 +896,4 @@ async def delete_inquiries(
             f"{kind.name}:{item.id}",
         )
     await session.commit()
-    return RedirectResponse("/admin#requests", status_code=303)
+    return RedirectResponse("/admin/inquiries", status_code=303)

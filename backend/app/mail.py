@@ -573,6 +573,15 @@ async def outbox_status(session: AsyncSession, settings: Settings) -> dict[str, 
             select(func.count()).select_from(EmailOutbox).where(EmailOutbox.gave_up_at.is_not(None))
         )
     ).scalar_one()
+    # Rows that gave up are kept, so an old failure stops asking for attention
+    # after a week.
+    gave_up_lately = (
+        await session.execute(
+            select(func.count())
+            .select_from(EmailOutbox)
+            .where(EmailOutbox.gave_up_at >= utcnow() - timedelta(days=7))
+        )
+    ).scalar_one()
     last_error = (
         await session.execute(
             select(EmailOutbox.last_error)
@@ -585,5 +594,6 @@ async def outbox_status(session: AsyncSession, settings: Settings) -> dict[str, 
         "enabled": mail_enabled(settings),
         "waiting": waiting,
         "gave_up": gave_up,
+        "gave_up_lately": gave_up_lately,
         "last_error": last_error or "",
     }

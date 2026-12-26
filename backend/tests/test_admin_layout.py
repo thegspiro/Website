@@ -25,6 +25,7 @@ async def test_admin_has_its_own_shell(client) -> None:  # noqa: ANN001
     for href in (
         "/admin",
         "/admin/tickets",
+        "/admin/inquiries",
         "/admin/departments",
         "/admin/canned",
         "/admin/categories",
@@ -51,24 +52,9 @@ async def test_sidebar_counts_waiting_tickets_and_new_requests(client) -> None: 
         '<span class="side-count">2<span class="visually-hidden"> waiting</span></span>'
         in tickets_link
     )
-    # No new quote requests or messages: the Dashboard link shows no count.
-    dashboard_link = side.split('href="/admin"', 1)[1].split("</a>", 1)[0]
-    assert "side-count" not in dashboard_link
-
-
-async def test_dashboard_leads_with_number_tiles(client) -> None:  # noqa: ANN001
-    await _admin(client)
-    html = (await client.get("/admin")).text
-    assert "<h1>Dashboard</h1>" in html
-    tiles = html.split('<div class="kpis">', 1)[1].split("</div>", 1)[0]
-    for label in (
-        "Tickets waiting on you",
-        "Overdue",
-        "Open, nobody handling",
-        "New quote requests",
-        "New messages",
-    ):
-        assert f'<span class="kpi-label">{label}</span>' in tiles, label
+    # No new quote requests or messages: the Inquiries link shows no count.
+    inquiries_link = side.split('href="/admin/inquiries"', 1)[1].split("</a>", 1)[0]
+    assert "side-count" not in inquiries_link
 
 
 async def test_signed_out_pages_use_the_small_card(client) -> None:  # noqa: ANN001

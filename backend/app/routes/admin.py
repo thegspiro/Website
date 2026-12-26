@@ -5,10 +5,10 @@ from datetime import timedelta
 from functools import partial
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from loguru import logger
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.admin_auth import (
@@ -31,16 +31,12 @@ from app.db import get_session
 from app.mail import outbox_status, reading_enabled
 from app.mailbox import READ_JOB
 from app.models import (
-    CONTACT_STATUSES,
-    REQUEST_STATUSES,
     AdminSession,
     AdminUser,
-    ContactMessage,
-    QuoteRequest,
     SyncState,
 )
+from app.next_up import next_up
 from app.ratelimit import get_redis, hit
-from app.routes.admin_customers import tickets_waiting
 from app.security import (
     check_form_token,
     client_ip,
@@ -56,7 +52,6 @@ router = APIRouter(prefix="/admin", dependencies=[Depends(admin_nav)])
 
 LOGIN_COOKIE = "lb_admin_form"
 NO_STORE = {"Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow"}
-PAGE_SIZE = 50
 
 
 def _set_session_cookie(response: Response, settings: Settings, token: str, max_age: int) -> None:
@@ -268,104 +263,65 @@ async def logout(
     return response
 
 
-def _status_filter(value: str | None, allowed: tuple[str, ...]) -> str | None:
-    return value if value in allowed else None
+def _system_status(
+    mail: dict[str, object], reading: SyncState | None, jobs: list[SyncState]
+) -> tuple[bool, str]:
+    """Whether email and the site's updates are fine, and one line saying so."""
+    problems = []
+    if not mail["enabled"]:
+        problems.append("Email is off")
+    if mail["gave_up_lately"]:
+        problems.append("Some email could not be sent")
+    if reading is not None and reading.last_error:
+        problems.append("Mailbox not read")
+    if any(job.last_error for job in jobs):
+        problems.append("Site updates are failing")
+    if problems:
+        return False, ". ".join(problems)
+    if not any(job.last_success_at for job in jobs):
+        return True, "Email is on. Site updates have not run yet"
+    return True, "Email and site updates are working"
 
 
 @router.get("", response_class=HTMLResponse)
 async def dashboard(
     request: Request,
-    status: str | None = None,
-    qpage: int = Query(default=1, ge=1, le=100000),
-    cpage: int = Query(default=1, ge=1, le=100000),
     auth: tuple[AdminSession, AdminUser] = Depends(require_admin),
     session: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
 ) -> Response:
+    # The request lists used to be on this page; saved links to a filtered
+    # list or a later page of it still work.
+    old = {k: v for k, v in request.query_params.items() if k in ("status", "qpage", "cpage")}
+    if old:
+        return RedirectResponse(f"/admin/inquiries?{urlencode(old)}", status_code=303)
     admin_session, user = auth
-    quote_status = _status_filter(status, REQUEST_STATUSES)
-    contact_status = _status_filter(status, CONTACT_STATUSES)
-
-    # One extra row tells whether a next page exists. id breaks ties between
-    # submissions in the same second so rows never shift between pages.
-    quotes_q = (
-        select(QuoteRequest)
-        .order_by(QuoteRequest.created_at.desc(), QuoteRequest.id.desc())
-        .offset((qpage - 1) * PAGE_SIZE)
-        .limit(PAGE_SIZE + 1)
-    )
-    contacts_q = (
-        select(ContactMessage)
-        .order_by(ContactMessage.created_at.desc(), ContactMessage.id.desc())
-        .offset((cpage - 1) * PAGE_SIZE)
-        .limit(PAGE_SIZE + 1)
-    )
-    if status:
-        quotes_q = quotes_q.where(QuoteRequest.status == (quote_status or "__none__"))
-        contacts_q = contacts_q.where(ContactMessage.status == (contact_status or "__none__"))
-
-    new_counts = {
-        "quotes": (
-            await session.execute(
-                select(func.count()).select_from(QuoteRequest).where(QuoteRequest.status == "new")
-            )
-        ).scalar_one(),
-        "contacts": (
-            await session.execute(
-                select(func.count())
-                .select_from(ContactMessage)
-                .where(ContactMessage.status == "new")
-            )
-        ).scalar_one(),
-    }
-    new_counts["tickets"] = await tickets_waiting(session)
+    now = utcnow()
     jobs = list((await session.execute(select(SyncState).order_by(SyncState.job))).scalars())
+    reading_on = reading_enabled(settings)
     reading = next((j for j in jobs if j.job == READ_JOB), None)
-    quotes = list((await session.execute(quotes_q)).scalars())
-    contacts = list((await session.execute(contacts_q)).scalars())
+    jobs = [j for j in jobs if j.job != READ_JOB]
+    mail = await outbox_status(session, settings)
+    system_ok, system_text = _system_status(mail, reading if reading_on else None, jobs)
     return render(
         request,
         "admin/dashboard.html",
         {
             "user": user,
             "csrf_token": admin_session.csrf_token,
-            "quotes": quotes[:PAGE_SIZE],
-            "contacts": contacts[:PAGE_SIZE],
-            "quote_pages": _pager(status, "qpage", qpage, len(quotes) > PAGE_SIZE, cpage=cpage),
-            "contact_pages": _pager(status, "cpage", cpage, len(contacts) > PAGE_SIZE, qpage=qpage),
-            "new_counts": new_counts,
-            "jobs": [j for j in jobs if j.job != READ_JOB],
-            "reading_on": reading_enabled(settings),
+            "next_up": await next_up(session, now, user.id),
+            "support": await support_overview(session, now),
+            "jobs": jobs,
+            "reading_on": reading_on,
             "reading": reading,
-            "mail": await outbox_status(session, settings),
-            "support": await support_overview(session, utcnow()),
+            "mail": mail,
+            "system_ok": system_ok,
+            "system_text": system_text,
             "priority_labels": PRIORITY_LABELS,
             "hours_text": hours_text,
-            "status": status or "",
-            "statuses": sorted(set(REQUEST_STATUSES) | set(CONTACT_STATUSES)),
         },
         headers=NO_STORE,
     )
-
-
-def _pager(
-    status: str | None, key: str, page: int, has_next: bool, **other: int
-) -> dict[str, str | None]:
-    """Previous/next links for one list, keeping the filter and the other list's page."""
-
-    def link(target: int) -> str:
-        params: dict[str, str | int] = {k: v for k, v in other.items() if v > 1}
-        if status:
-            params["status"] = status
-        if target > 1:
-            params[key] = target
-        query = urlencode(sorted(params.items()))
-        return f"/admin?{query}" if query else "/admin"
-
-    return {
-        "prev": link(page - 1) if page > 1 else None,
-        "next": link(page + 1) if has_next else None,
-    }
 
 
 @router.post("/sync")

@@ -264,12 +264,16 @@ async def test_dashboard_pages_through_older_requests(client) -> None:  # noqa: 
             )
         await session.commit()
     await _sign_in(client, secret)
-    first = await client.get("/admin?status=new")
+    first = await client.get("/admin/inquiries?status=new")
     assert "Dept 51" in first.text and "Dept 00" not in first.text
-    assert 'href="/admin?qpage=2&amp;status=new"' in first.text
-    second = await client.get("/admin?qpage=2&status=new")
+    assert 'href="/admin/inquiries?qpage=2&amp;status=new"' in first.text
+    second = await client.get("/admin/inquiries?qpage=2&status=new")
     assert "Dept 00" in second.text and "Dept 01" in second.text and "Dept 51" not in second.text
     assert "Newer quote requests" in second.text
+    # Links saved when the lists were on the dashboard still work.
+    moved = await client.get("/admin?qpage=2&status=new&other=1")
+    assert moved.status_code == 303
+    assert moved.headers["location"] == "/admin/inquiries?qpage=2&status=new"
 
 
 def test_only_admin_pages_are_kept_as_the_next_page() -> None:

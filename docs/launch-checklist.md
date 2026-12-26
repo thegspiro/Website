@@ -36,10 +36,11 @@ item says how to check it.
       `MAIL_FROM` set. `MAIL_NOTIFY_TO` set if alerts should go somewhere
       other than `MAIL_FROM`.
 - [ ] `IMAP_HOST=imap.gmail.com` set to add emailed answers to their
-      conversations, and the dashboard's Email section shows the last read.
+      conversations, and the status line at the bottom of the dashboard
+      opens to show the last read.
 - [ ] `SECURITY_CONTACT` set, and `/.well-known/security.txt` shows it.
-- [ ] The admin dashboard's Email section says email is on and shows no
-      failures.
+- [ ] The status line at the bottom of the admin dashboard says email is
+      working.
 - [ ] Open a test ticket from a test department. The alert arrives, and its
       link opens the ticket after sign-in.
 
