@@ -488,6 +488,34 @@ async def test_home_pickers_match_the_stylesheet(client) -> None:  # noqa: ANN00
     assert ".modules > input { grid-row: 2 / 3; top: 50%;" in css
 
 
+@pytest.mark.parametrize(
+    ("x", "y", "expected"),
+    [
+        (19.0, 46.0, "members"),  # the desk
+        (48.0, 11.0, "apparatus"),  # the painted name
+        (67.0, 34.0, "apparatus"),  # the right-hand garage door
+        (60.0, 43.0, "apparatus"),  # the engine's windshield
+        (35.5, 36.0, "apparatus"),  # the engine's rear wheel
+        (80.0, 37.0, "inventory"),  # the painted name
+        (30.0, 48.0, "training"),  # the classroom screen
+    ],
+)
+def test_a_tap_on_the_station_picks_the_room_drawn_there(x: float, y: float, expected: str) -> None:
+    """Tap areas that reach into the room behind would open the wrong module.
+    Points are percentages of the drawing; the last area that holds one wins."""
+    css = (STATIC / "css" / "station.css").read_text("utf-8")
+    picked = None
+    for name, shape in re.findall(r"\.station-room-([a-z]+) \{ clip-path: polygon\(([^)]*)\)", css):
+        points = [tuple(float(n) for n in re.findall(r"[\d.]+", pair)) for pair in shape.split(",")]
+        inside = False
+        for (ax, ay), (bx, by) in zip(points, points[1:] + points[:1], strict=True):
+            if (ay > y) != (by > y) and x < (bx - ax) * (y - ay) / (by - ay) + ax:
+                inside = not inside
+        if inside:
+            picked = name
+    assert picked == expected
+
+
 def test_station_drawing_is_up_to_date() -> None:
     """The drawing, its pictures and station.css all come from the script."""
     script = Path(__file__).resolve().parents[2] / "scripts" / "draw_station.py"

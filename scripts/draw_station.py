@@ -360,21 +360,27 @@ def close_up(name: str) -> str:
 
 
 def outline(name: str, frame: tuple[float, float, float, float]) -> str:
-    """The room's floor and the space above it, as percentages of the drawing."""
-    x1, y1, x2, y2, up = ROOMS[name]
-    # The rooms along the back wall carry their names above the doors.
-    up = HEIGHT if y1 == 0 else min(up, 2.6)
-    corners = [
-        project(x1, y2),
-        project(x1, y2, up),
-        project(x1, y1, up),
-        project(x2, y1, up),
+    """The room's floor and the outer walls behind it, as percentages of the
+    drawing. The space above a floor's other edges shows the next room."""
+    x1, y1, x2, y2, _ = ROOMS[name]
+    left_wall = HEIGHT if x1 == 0 else 0
+    back_wall = HEIGHT if y1 == 0 else 0
+    corners = [project(x1, y2), project(x1, y2, left_wall)]
+    if name == "training":
+        # The screen stands in front of the members' office.
+        corners += [project(x1, 8.9), project(4.55, 8.9, 1.85), project(4.67, 6.3, 1.85)]
+        corners.append(project(x1, 6.3))
+    corners += [
+        project(x1, y1, left_wall),
+        project(x1, y1, back_wall),
+        project(x2, y1, back_wall),
         project(x2, y1),
         project(x2, y2),
     ]
     left, top, width, height = frame
     return ", ".join(
-        f"{(px - left) / width * 100:.1f}% {(py - top) / height * 100:.1f}%" for px, py in corners
+        f"{(px - left) / width * 100:.1f}% {(py - top) / height * 100:.1f}%"
+        for px, py in dict.fromkeys(corners)
     )
 
 
