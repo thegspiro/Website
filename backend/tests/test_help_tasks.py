@@ -9,7 +9,15 @@ import pytest
 
 from app.config import get_settings
 from app.help_theme import apply_overlay, overlay_files
-from app.help_theme.task_titles import ALSO_FIND, ALSO_TASKS, COMMON, GUIDES, NOT_TASKS, TITLES
+from app.help_theme.task_titles import (
+    ALSO_FIND,
+    ALSO_TASKS,
+    COMMON,
+    GUIDES,
+    MAIN_STEPS,
+    NOT_TASKS,
+    TITLES,
+)
 from app.help_theme.tasks import (
     blocks,
     first_steps,
@@ -226,6 +234,39 @@ def test_long_notes_are_folded_and_a_table_in_the_steps_is_not(tmp_path: Path) -
     assert places == sorted(places)
 
 
+def test_every_list_of_steps_is_in_sight(tmp_path: Path) -> None:
+    docs_site = _clone(tmp_path)
+    long = "word " * 200
+    (tmp_path / "docs/training/02-training.md").write_text(
+        "# Training\n\n## Asking to Be Excused from a Training Session _(2026-11-11)_\n\n"
+        "A member can ask.\n\n**Turning it on**:\n\n1. Tick it.\n2. Save it.\n\n"
+        f"**Asking**:\n\n1. Open the session.\n2. Send the request (next section).\n\n{long}\n\n"
+        "**Deciding**:\n\n1. Open the request.\n2. Approve it.\n\n"
+        "## Afterwards\n\nNothing to do.\n",
+        "utf-8",
+    )
+    split_tasks(docs_site)
+    page = (docs_site / "content/tasks/training/ask-to-be-excused-from-training.md").read_text(
+        "utf-8"
+    )
+    # The member's own steps first, and only the long note is folded.
+    order = [
+        "A member can ask.",
+        "**Asking**:",
+        "1. Open the session.",
+        "<summary>More details</summary>",
+        "</details>",
+        "**Deciding**:",
+        "1. Open the request.",
+        "**Turning it on**:",
+        "1. Tick it.",
+    ]
+    places = [page.index(text) for text in order]
+    assert places == sorted(places)
+    assert page.count("<details") == 1
+    assert "([next section](../../../../docs/training/02-training.md#afterwards))" in page
+
+
 def test_without_guides_nothing_changes(tmp_path: Path) -> None:
     content = tmp_path / "docs-site" / "content"
     content.mkdir(parents=True)
@@ -286,7 +327,7 @@ def test_a_repeated_heading_gets_a_numbered_anchor() -> None:
 
 
 def test_named_sections_are_in_known_guides() -> None:
-    keys = {*TITLES, *NOT_TASKS, *ALSO_TASKS, *ALSO_FIND, *(key for _, key in COMMON)}
+    keys = {*TITLES, *MAIN_STEPS, *NOT_TASKS, *ALSO_TASKS, *ALSO_FIND, *(key for _, key in COMMON)}
     assert {key.partition("#")[0] for key in keys} <= set(GUIDES)
     assert not NOT_TASKS & {*TITLES, *ALSO_TASKS}
     folders = [slug for slug, _, _ in GUIDES.values()]

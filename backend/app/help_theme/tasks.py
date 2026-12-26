@@ -38,6 +38,7 @@ from app.help_theme.task_titles import (
     COMMON_PAGES,
     DEFAULT_ICON,
     GUIDES,
+    MAIN_STEPS,
     NOT_TASKS,
     PAGES,
     TITLES,
@@ -73,6 +74,8 @@ _ISO_DATE = r"_\(\d{4}-\d{2}-\d{2}\)_"
 _INLINE_DATE_RE = re.compile(
     rf"(?m)\s*{_ISO_DATE}(?=[;,.:)])|^([ \t]*){_ISO_DATE}[ \t]*|[ \t]*{_ISO_DATE}"
 )
+# Not "your next section save", which is about the app.
+_NEXT_SECTION_RE = re.compile(r"(?<=\()next section(?=\))|(?<=[Ss]ee )the next section\b")
 _STEP_RE = re.compile(r"^(\d+)\.\s+\S")
 _COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
 _IMAGE_RE = re.compile(r"^!\[")
@@ -442,6 +445,15 @@ class Links:
         up = posixpath.relpath(source, f"docs-site/content/{posixpath.dirname(task.path)}")
         return up + ("/" if path.endswith("/") else "") + mark + anchor
 
+    def next_section(self, task: Task, section: Section, text: str) -> str:
+        """ "The next section" means nothing on a page of its own: link it."""
+        sections = task.guide.sections
+        place = sections.index(section) + 1
+        if place == len(sections):
+            return text
+        target = self.target(task, f"#{sections[place].anchor}")
+        return _NEXT_SECTION_RE.sub(lambda m: f"[{m.group(0)}]({target})", text)
+
     def text(self, task: Task, text: str) -> str:
         """Every link in the text, leaving examples in code alone."""
 
@@ -510,6 +522,44 @@ def _with_steps(parts: list[str]) -> list[str]:
     return out
 
 
+def _intro_size(parts: list[str]) -> int:
+    """1 when the last block leads into the list after it ("**Asking**:")."""
+    last = parts[-1:]
+    if not last or last[0].startswith(("|", "<", "!", "- ")):
+        return 0
+    return int(_words(last) <= LAST_WORDS or last[0].rstrip("*").endswith(":"))
+
+
+def _more(parts: list[str]) -> list[str]:
+    """What follows the main steps. Any further steps stay in sight, with the
+    line that leads into them; the notes between are folded when long."""
+    out: list[str] = []
+    while True:
+        start, end, count = first_steps(parts)
+        if count < MIN_STEPS:
+            return out + _fold("More details", parts)
+        intro = start - _intro_size(parts[:start])
+        out += _fold("More details", parts[:intro])
+        out += [*parts[intro:start], '<div class="lb-steps" markdown>', *parts[start:end], "</div>"]
+        parts = parts[end:]
+
+
+def _lead_with(parts: list[str], number: int) -> list[str]:
+    """The blocks with the given list of steps moved to the front, after the
+    first paragraph. The lists that came before it go to the end."""
+    places, at = [], 0
+    while True:
+        start, end, count = first_steps(parts[at:])
+        if count < MIN_STEPS:
+            break
+        places.append(at + start - _intro_size(parts[at : at + start]))
+        at += end
+    if not 1 < number <= len(places) or not places[0]:
+        return parts
+    first, main = places[0], places[number - 1]
+    return parts[:first] + parts[main:] + parts[first:main]
+
+
 def related(task: Task) -> list[Task]:
     """Tasks inside this one, then those beside it, then the guide's nearest."""
     tasks = task.guide.tasks
@@ -526,7 +576,8 @@ def related(task: Task) -> list[Task]:
 
 def task_page(task: Task, links: Links) -> str:
     guide, section = task.guide, task.section
-    parts = blocks(links.text(task, _undated(section.body)))
+    body = links.next_section(task, section, links.text(task, _undated(section.body)))
+    parts = _lead_with(blocks(body), MAIN_STEPS.get(_key(guide, section), 1))
     start, end, _ = first_steps(parts)
     if not end:
         start = end = 1  # no list: the first paragraph says what to do
@@ -560,13 +611,13 @@ def task_page(task: Task, links: Links) -> str:
     more = rest[shown:]
     what_ifs: list[str] = []
     for child in task.sections[1:]:
-        body = blocks(links.text(task, _undated(child.body)))
+        body = blocks(links.next_section(task, child, links.text(task, _undated(child.body))))
         if _WHAT_IF_RE.match(plain(child.heading)):
             what_ifs += [f"## If something goes wrong {{ #{child.anchor} }}", *body]
         else:
             name = _DATE_RE.sub("", links.text(task, child.heading))
             more += [f"## {name} {{ #{child.anchor} }}", *body]
-    out += _fold("More details", _with_steps(more))
+    out += _more(more)
     out += what_ifs
     out += [video.line for video in videos[1:]]
 

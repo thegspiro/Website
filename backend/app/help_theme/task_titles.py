@@ -91,7 +91,11 @@ NOT_TASKS = frozenset({
     "18-storefront#telling-the-vendor-and-telling-the-members",
 })  # fmt: skip
 # Sections that tell the reader what to do without a numbered list.
-ALSO_TASKS = frozenset({"03-scheduling#opening-a-check"})
+ALSO_TASKS = frozenset({"01-membership#setting-up-lists", "03-scheduling#opening-a-check"})
+
+# Sections with several lists of steps, where the task's own is not the first:
+# which one the page starts with, counted from 1.
+MAIN_STEPS = {"02-training#asking-to-be-excused-from-a-training-session": 2}
 
 TITLES = {
     "00-getting-started#first-login": "Sign in for the first time",
@@ -114,6 +118,7 @@ TITLES = {
     "01-membership#setting-a-members-level-on-a-rig": "Set a member's EVOC level on a rig",
     "01-membership#the-station": "Set up an ID card check-in station",
     "01-membership#turning-the-board-on": "Turn on the hours board",
+    "01-membership#setting-up-lists": "Set up the hours board's lists",
     "01-membership#past-members": "Add past members to your history",
     "01-membership#documents": "Add documents to your history",
     "01-membership#articles": "Write a history article",
