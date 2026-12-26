@@ -36,7 +36,9 @@ A background worker checks The Logbook's repository every
   `backend/app/help_theme/`. Every help page gets the site's header and
   footer (rendered from the same templates as every other page), a help bar
   with search, the help sections as tabs, and `static/css/help.css`. The help
-  home page asks "What do you need to do?" over a search box; the site is
+  home page asks "What do you need to do?" over a search box, beside the
+  drawing of the station. Help takes its colours, corners and font from the
+  same values in `static/css/tokens.css` as the public pages. The site is
   called "The Logbook Help"; there is no light/dark switch, the pages follow
   the device like the rest of the site. The help tabs for Features, Why The
   Logbook and FAQ are dropped, and `/help/features/`, `/help/why/` and
