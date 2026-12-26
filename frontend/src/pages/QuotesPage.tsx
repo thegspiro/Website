@@ -48,8 +48,8 @@ export function QuotesPage() {
       {quotes && quotes.length === 0 && (
         <div className="card">
           <p>
-            No quotes yet. When we price work for your department, it appears here for you to accept or decline. To ask
-            for one, <Link to="/tickets/new">open a ticket</Link>.
+            No quotes yet. When we send your department a quote, you can accept or decline it here. To ask for one,{' '}
+            <Link to="/tickets/new">open a ticket</Link>.
           </p>
         </div>
       )}

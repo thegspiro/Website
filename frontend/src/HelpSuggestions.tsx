@@ -50,7 +50,7 @@ export function HelpSuggestions({ text }: { text: string }) {
           <h2 className="text-base font-semibold" id="help-suggestions-title">
             These guides might help
           </h2>
-          <p className="hint mb-2">They open in a new tab, so you will not lose what you have typed.</p>
+          <p className="hint mb-2">They open in a new tab, so you won’t lose what you’ve typed.</p>
           <ul className="space-y-2">
             {suggestions.map((s) => (
               <li key={s.url}>

@@ -43,8 +43,8 @@ export function QuotePage() {
       );
       setDone(
         result.status === 'accepted'
-          ? `Thank you. You accepted this quote${result.minutes_added ? ` and ${hoursText(result.minutes_added)} of support time was added to your department` : ''}. We will be in touch to get started.`
-          : 'You declined this quote. If you would like a different one, open a ticket and tell us what would work better.'
+          ? `Thank you. You accepted this quote${result.minutes_added ? ` and ${hoursText(result.minutes_added)} of support time was added to your department` : ''}. We’ll be in touch to get started.`
+          : 'You declined this quote. If you’d like a different one, open a ticket and tell us what to change.'
       );
       setConfirming(null);
       await load();
@@ -141,7 +141,7 @@ export function QuotePage() {
         <p className="hint">Accepting adds {hoursText(hoursMinutes)} of support time to your department.</p>
       )}
       {quote.status === 'sent' && quote.expired && (
-        <p>This quote has expired. Open a ticket if you would like an updated one.</p>
+        <p>This quote has expired. If you still want the work done, open a ticket and ask for a new one.</p>
       )}
       {open && !confirming && (
         <div className="flex flex-wrap gap-3">

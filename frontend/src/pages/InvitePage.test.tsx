@@ -53,7 +53,7 @@ describe('invite', () => {
     await user.type(screen.getByLabelText('Password again'), 'a different password!');
     await user.type(screen.getByLabelText('Code your authenticator app shows'), '123456');
     await user.click(screen.getByRole('button', { name: 'Finish setup' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('The two passwords do not match.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('The two passwords don’t match.');
     expect(calls.some((c) => c.url === '/api/portal/invite/complete')).toBe(false);
 
     await user.clear(screen.getByLabelText('Password again'));

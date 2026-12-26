@@ -70,7 +70,7 @@ def _reminder_this_spell(ticket: Ticket) -> datetime | None:
 
 def resolve_note(settings: Settings) -> str:
     return (
-        f"We have not heard back on this ticket for {settings.ticket_auto_resolve_days} days, "
+        f"We haven't heard back on this ticket for {settings.ticket_auto_resolve_days} days, "
         "so we marked it resolved. If you still need help, reply here and the ticket "
         "will reopen."
     )

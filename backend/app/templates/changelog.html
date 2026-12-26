@@ -15,6 +15,6 @@
   {% else %}
   <p>No releases have been published yet.</p>
   {% endif %}
-  <p>Every change, as it lands, is in the <a href="https://github.com/{{ source_repo }}/commits">project's history on GitHub</a>{% if stats and stats.pushed_at %} (last updated {{ stats.pushed_at[:10] }}){% endif %}.</p>
+  <p>You can follow every change in the <a href="https://github.com/{{ source_repo }}/commits">project's history on GitHub</a>{% if stats and stats.pushed_at %} (last updated {{ stats.pushed_at[:10] }}){% endif %}.</p>
 </div></div>
 {% endblock %}

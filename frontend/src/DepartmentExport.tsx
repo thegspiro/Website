@@ -47,8 +47,8 @@ export function DepartmentExport() {
         Your data
       </h2>
       <p className="mb-4">
-        Download your department&apos;s details, contacts, tickets and their conversations, and quotes as one JSON file.
-        Attached files are listed by name; download them from each ticket.
+        Download your department&apos;s details, contacts, quotes and tickets, with their conversations, as one JSON
+        file. It lists attached files by name only. Download the files themselves from each ticket.
       </p>
       {error && (
         <div className="alert" role="alert">
