@@ -3,8 +3,10 @@
 {% block title %}One place for fire department records · The Logbook{% endblock %}
 {% block description %}Enter a member, a training session or a location once and every module uses it. How The Logbook replaces spreadsheets, binders and group texts.{% endblock %}
 {% block main %}
-<div class="page"><div class="wrap">
+<section class="page-head"><div class="wrap">
   <h1>One place for your department's data</h1>
+</div></section>
+<div class="page"><div class="wrap">
   <div class="before-after">
     <div class="card scattered">
       <h2>Today</h2>
@@ -53,7 +55,7 @@
       <text x="570" y="303" text-anchor="middle">Meetings</text>
     </g>
   </svg>
-  <div class="prose">{{ body }}</div>
-  <p><a class="button" href="/features">See every module</a> <a class="button secondary" href="/quote">Get help moving your records</a></p>
+  <div class="prose split">{{ body }}</div>
+  <p class="actions"><a class="button" href="/features">See every module</a> <a class="button secondary" href="/quote">Get help moving your records</a></p>
 </div></div>
 {% endblock %}

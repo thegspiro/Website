@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -347,15 +349,32 @@ async def test_footer_groups_links(client) -> None:  # noqa: ANN001
 
 async def test_home_and_pricing_are_visual(client) -> None:  # noqa: ANN001
     home = (await client.get("/")).text
-    assert '<section class="facts" aria-label="At a glance">' in home
-    assert '<ul class="tour-grid bento">' in home
-    assert '<div class="cta-band">' in home
+    # The fire station, with a tappable room and a panel for each module.
+    assert home.count('<svg class="station"') == 1
+    assert home.count('class="room room-') == 6
+    # "One entry, three places": three examples, each landing in three places.
+    assert home.count('<div class="entry">') == 3
+    assert home.count("/static/img/screens/clip-") == 9
+    # The module picker's titles lead to sections that Features really has.
+    features = (await client.get("/features")).text
+    targets = re.findall(r'href="/features#(tour-[a-z]+)"', home)
+    assert len(targets) == 6
+    for target in targets:
+        assert f'id="{target}"' in features
+    assert '<section class="cta-band">' in home
     pricing = (await client.get("/pricing")).text
     assert pricing.count('<li class="tier') == 6
-    assert pricing.count('<span class="step-icon">') == 3
+    assert pricing.count('<section class="rates">') == 3
     # Each tier says how it is priced and leads somewhere.
-    for price in ("Free", "From $380, one time", "$95 an hour", "From $95 a month"):
-        assert f'<p class="tier-price">{price}</p>' in pricing
+    prices = re.findall(r'<p class="tier-price">(.*?)</p>', pricing)
+    assert [re.sub(r"</?b>", "", price) for price in prices] == [
+        "Free",
+        "From $380 one time",
+        "From $1,000 one time",
+        "$95 an hour",
+        "$800 for 10 hours",
+        "From $95 a month",
+    ]
 
 
 async def test_home_shows_the_overview_video(client) -> None:  # noqa: ANN001
@@ -382,7 +401,9 @@ async def test_home_shows_the_overview_video(client) -> None:  # noqa: ANN001
     ]
     assert policy["script-src"] == "'self' https://challenges.cloudflare.com"
     assert f'href="https://www.youtube.com/watch?v={source.group(2)}"' in html
-    assert 'href="#overview"' in html and 'id="overview"' in html
+    # "Watch the video" jumps to the player itself, not to text above it.
+    assert 'href="#overview"' in html
+    assert re.search(r'<div id="overview">\s*<iframe\b', html)
 
 
 async def test_public_pages_have_their_own_title_and_description(client) -> None:  # noqa: ANN001
@@ -416,7 +437,7 @@ async def test_faq_answers_buyers_before_the_synced_questions(client) -> None:  
 
 
 async def test_pricing_shows_starting_prices_and_their_limits(client) -> None:  # noqa: ANN001
-    html = (await client.get("/pricing")).text
+    html = re.sub(r"</?b>", "", (await client.get("/pricing")).text)
     for price in (
         "From $380",
         "From $1,000",
@@ -439,3 +460,79 @@ async def test_install_and_faq_say_it_is_a_release_candidate(client) -> None:  #
     """Remove with the wording once The Logbook has a final release."""
     for path in ("/install", "/faq"):
         assert "is a release candidate" in (await client.get(path)).text, path
+
+
+async def test_home_pickers_match_the_stylesheet(client) -> None:  # noqa: ANN001
+    """The module picker on Home works without a script: the stylesheets name
+    each radio button, so a new one without its rules would never light its
+    room or show its panel. Exactly one starts chosen."""
+    html = (await client.get("/")).text
+    css = (STATIC / "css" / "public.css").read_text("utf-8")
+    station = (STATIC / "css" / "station.css").read_text("utf-8")
+    radios = re.findall(r'<input[^>]*name="module"[^>]*>', html)
+    assert len(radios) == 6
+    assert sum(" checked" in tag for tag in radios) == 1
+    for tag in radios:
+        name = re.search(r'id="module-([a-z]+)"', tag).group(1)
+        assert f'<label for="module-{name}">' in html
+        assert f'class="station-room station-room-{name}" for="module-{name}"' in html
+        assert f'class="room room-{name}"' in html
+        assert f"module-panel-{name}" in html
+        assert f'#module-{name}:checked ~ .module-tabs [for="module-{name}"]' in css
+        assert re.search(rf"#module-{name}:checked ~ [^,{{]*\.module-panel-{name}\b", css)
+        assert f"#module-{name}:focus-visible ~" in css
+        assert f"#module-{name}:checked ~ .stage .room-{name} " in station
+        assert f".station-room-{name} {{ clip-path: polygon(" in station
+    # Keyboard focus has to scroll to the tabs, where the outline is. Without
+    # the end line, the buttons would sit halfway down the whole section.
+    assert ".modules > input { grid-row: 2 / 3; top: 50%;" in css
+
+
+@pytest.mark.parametrize(
+    ("x", "y", "expected"),
+    [
+        (19.0, 46.0, "members"),  # the desk
+        (48.0, 11.0, "apparatus"),  # the painted name
+        (67.0, 34.0, "apparatus"),  # the right-hand garage door
+        (60.0, 43.0, "apparatus"),  # the engine's windshield
+        (35.5, 36.0, "apparatus"),  # the engine's rear wheel
+        (80.0, 37.0, "inventory"),  # the painted name
+        (30.0, 48.0, "training"),  # the classroom screen
+    ],
+)
+def test_a_tap_on_the_station_picks_the_room_drawn_there(x: float, y: float, expected: str) -> None:
+    """Tap areas that reach into the room behind would open the wrong module.
+    Points are percentages of the drawing; the last area that holds one wins."""
+    css = (STATIC / "css" / "station.css").read_text("utf-8")
+    picked = None
+    for name, shape in re.findall(r"\.station-room-([a-z]+) \{ clip-path: polygon\(([^)]*)\)", css):
+        points = [tuple(float(n) for n in re.findall(r"[\d.]+", pair)) for pair in shape.split(",")]
+        inside = False
+        for (ax, ay), (bx, by) in zip(points, points[1:] + points[:1], strict=True):
+            if (ay > y) != (by > y) and x < (bx - ax) * (y - ay) / (by - ay) + ax:
+                inside = not inside
+        if inside:
+            picked = name
+    assert picked == expected
+
+
+def test_station_drawing_is_up_to_date() -> None:
+    """The drawing, its pictures and station.css all come from the script."""
+    script = Path(__file__).resolve().parents[2] / "scripts" / "draw_station.py"
+    done = subprocess.run(
+        [sys.executable, str(script), "--check"], capture_output=True, text=True, check=False
+    )
+    assert done.returncode == 0, done.stderr
+
+
+async def test_public_pages_use_their_own_look_and_font(client) -> None:  # noqa: ANN001
+    html = (await client.get("/")).text
+    assert '<link rel="stylesheet" href="/static/css/public.css">' in html
+    assert '<body class="site-look">' in html
+    font = re.search(r'<link rel="preload" href="(/static/fonts/[^"]+)" as="font"', html)
+    assert font is not None
+    response = await client.get(font.group(1))
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "font/woff2"
+    chrome = (STATIC / "css" / "chrome.css").read_text("utf-8")
+    assert f'url("..{font.group(1).removeprefix("/static")}")' in chrome

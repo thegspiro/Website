@@ -9,7 +9,11 @@ guides. Run this after those guides refresh their images:
 Each picture is cropped to the top of the screen, resized and saved as WebP
 in a full and a half width, so pages can offer the smaller one to phones. A
 "-detail" pair leaves out the app's side menu, so the module itself is large
-enough to read in the smaller tiles.
+enough to read in the smaller tiles. The "clip-" pictures are small pieces of
+those details for "One entry, three places" on Home, and the "crop-" pictures
+are the part of each module worth reading, for Home and Features. Both are cut
+at fixed positions, so look at them after a refresh and adjust CLIPS and CROPS
+if the app's layout moved.
 Needs Pillow with WebP support (pip install Pillow==13.0.0).
 """
 
@@ -37,6 +41,29 @@ SOURCES = {
     "inventory": "docs/training/images/05-06-item-detail.png",
     "apparatus": "docs/training/images/06-03-apparatus-detail.png",
 }
+# name -> (source name, box inside its "-detail" picture: left, top, right, bottom).
+# The sizes and descriptions are repeated in templates/_visuals.html ("demo").
+CLIPS = {
+    "clip-checkin": ("events", (64, 352, 560, 424)),
+    "clip-hours": ("training", (405, 288, 763, 391)),
+    "clip-requirement": ("training", (779, 288, 1138, 391)),
+    "clip-crew": ("scheduling", (738, 370, 1138, 650)),
+    "clip-week": ("scheduling", (310, 203, 578, 292)),
+    "clip-dept-hours": ("scheduling", (870, 203, 1138, 292)),
+    "clip-gear": ("inventory", (32, 125, 400, 215)),
+    "clip-location": ("inventory", (594, 237, 1138, 414)),
+    "clip-inspection": ("inventory", (594, 648, 1138, 740)),
+}
+# name -> box inside its "-detail" picture. The sizes are repeated in
+# templates/_visuals.html ("crops").
+CROPS = {
+    "members": (75, 295, 640, 677),
+    "training": (28, 285, 768, 640),
+    "scheduling": (735, 365, 1140, 660),
+    "events": (60, 350, 720, 716),
+    "inventory": (8, 126, 600, 470),
+    "apparatus": (8, 126, 780, 560),
+}
 PHONE = ("dashboard-phone", "frontend/public/screenshots/narrow-dashboard.png")
 
 
@@ -56,6 +83,11 @@ def screen(source: Path, name: str) -> None:
     _save(detail, f"{name}-detail")
     half = (DETAIL[0] // 2, DETAIL[1] // 2)
     _save(detail.resize(half, Image.LANCZOS), f"{name}-detail-592")
+    for clip, (origin, box) in CLIPS.items():
+        if origin == name:
+            _save(detail.crop(box), clip)
+    if name in CROPS:
+        _save(detail.crop(CROPS[name]), f"crop-{name}")
 
 
 def phone(source: Path, name: str) -> None:
@@ -81,7 +113,7 @@ def main() -> int:
     for name, rel in SOURCES.items():
         screen(root / rel, name)
     phone(root / PHONE[1], PHONE[0])
-    print(f"Wrote {len(SOURCES) * 4 + 1} images to {OUT}")
+    print(f"Wrote {len(SOURCES) * 4 + len(CLIPS) + len(CROPS) + 1} images to {OUT}")
     return 0
 
 

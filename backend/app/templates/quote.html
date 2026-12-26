@@ -4,11 +4,14 @@
 {% block description %}Ask for a written quote for installing, moving records into or supporting The Logbook. Nothing is billed until you accept.{% endblock %}
 {% block head %}<script src="/static/js/quote-form.js" defer></script>{% if turnstile_site_key %}<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>{% endif %}{% endblock %}
 {% block main %}
-<div class="page"><div class="wrap">
+<section class="page-head"><div class="wrap">
   <h1>Request a quote</h1>
   <p class="lead">Tell us who you are and what you need. We'll reply by email within two business days. We usually have a few questions before we write the quote, and nothing is billed until you accept it.</p>
+</div></section>
+<div class="page"><div class="wrap">
   {% if problem %}<div class="notice" role="alert">{{ problem }}</div>{% endif %}
   {% if errors %}<div class="notice" role="alert">Please fix the {{ errors|length }} field{{ "s" if errors|length != 1 }} marked below.</div>{% endif %}
+  <div class="form-layout">
   <form class="form" method="post" action="/quote" novalidate>
     {{ form_guard(form_token, turnstile_site_key) }}
     {{ text_field("contact_name", "Your name", values, errors, required=True, autocomplete="name") }}
@@ -69,5 +72,14 @@
     <p class="hint">We use what you send to answer you and prepare your quote.{% for href, title in legal_links if href == "/privacy" %} See our <a href="{{ href }}">{{ title }}</a>.{% endfor %}</p>
     <button class="button" type="submit">Get my quote</button>
   </form>
+  <aside aria-labelledby="quote-steps">
+    <h2 id="quote-steps">How a quote works</h2>
+    <ol class="points steps">
+      <li><h3>Tell us what you need</h3><p>Fill in the quote form with a little about your department and the job.</p></li>
+      <li><h3>Get a written quote</h3><p>We reply by email within two business days. If we have questions, we ask those first, then send a written quote.</p></li>
+      <li><h3>Accept it and we start</h3><p>Work and billing begin only after you accept the quote.</p></li>
+    </ol>
+  </aside>
+  </div>
 </div></div>
 {% endblock %}

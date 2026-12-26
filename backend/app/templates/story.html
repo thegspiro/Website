@@ -2,8 +2,11 @@
 {% block title %}Our story · The Logbook{% endblock %}
 {% block description %}Our old records platform miscounted hours and couldn't hold everything, so we built The Logbook. It is open source, and your department runs it.{% endblock %}
 {% block main %}
-<div class="page"><div class="wrap">
+<section class="page-head"><div class="wrap">
   <h1>Our story</h1>
-  <div class="prose">{{ body }}</div>
+</div></section>
+<div class="band story-picture"><div class="wrap"><img src="/static/img/station/station.svg" width="1000" height="680" alt="Cutaway drawing of a fire station, with rooms for apparatus, inventory, members, training, shifts and events" decoding="async"></div></div>
+<div class="page"><div class="wrap">
+  <div class="prose split story">{{ body }}</div>
 </div></div>
 {% endblock %}
