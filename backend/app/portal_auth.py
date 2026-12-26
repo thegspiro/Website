@@ -2,8 +2,9 @@
 
 Accounts are created by an admin. The contact finishes theirs through a
 one-time invite link, choosing a password and enrolling an authenticator, so
-every portal sign-in needs both. The flow mirrors the admin one: a short
-"password" stage session, then a new "full" session after the TOTP code.
+every portal sign-in needs both, or a passkey they added while signed in (see
+app.passkeys). The flow mirrors the admin one: a short "password" stage
+session, then a new "full" session after the TOTP code.
 
 The portal is a same-origin single-page app. Every API call must carry
 `X-Requested-With: logbook-portal`, a header a cross-site form cannot send

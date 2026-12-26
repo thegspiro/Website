@@ -26,10 +26,12 @@ conformance.
 
 ## Known limitations
 
-- **Signing in to the customer portal needs an authenticator app** for a
+- **Setting up a customer portal sign-in needs an authenticator app** for a
   one-time code. This protects your department's records, but it can be
-  hard with some assistive technology. If it is a barrier for you, tell us
-  and we will work out another way with you.
+  hard with some assistive technology. Once you are signed in you can add a
+  passkey under Account, and then sign in without typing a password or code.
+  If setting up is a barrier for you, tell us and we will work out another
+  way with you.
 - **The help guides** at [/help](/help/) are built from The Logbook's own
   documentation with a different toolkit, so they look and behave a little
   differently from the rest of the site.

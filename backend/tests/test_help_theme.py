@@ -11,6 +11,7 @@ from app.config import get_settings
 from app.help_theme import (
     BASE_CONFIG,
     HELP_CSS,
+    HELP_JS,
     HIDDEN_PAGES,
     OverlayError,
     apply_overlay,
@@ -108,6 +109,8 @@ def test_overlay_files_and_fingerprint() -> None:
     assert "site_name: The Logbook Help" in files["mkdocs.yml"]
     version = hashlib.sha256(HELP_CSS.read_bytes()).hexdigest()[:12]
     assert f'href="/static/css/help.css?v={version}"' in files["overrides/main.html"]
+    version = hashlib.sha256(HELP_JS.read_bytes()).hexdigest()[:12]
+    assert f'src="/static/js/help-tasks.js?v={version}"' in files["overrides/home.html"]
     assert fingerprint(files) == fingerprint(dict(files))
     changed = {**files, "overrides/main.html": files["overrides/main.html"] + " "}
     assert fingerprint(changed) != fingerprint(files)
@@ -123,7 +126,7 @@ def test_help_bar_carries_the_sections_and_search_on_one_line() -> None:
     # The theme's own, second line of sections is left out; the help home
     # page's heading and large search box still go in its place.
     assert "{% block tabs %}{% endblock %}" in files["overrides/main.html"]
-    assert "data-lb-search" in files["overrides/home.html"]
+    assert "data-lb-find" in files["overrides/home.html"]
 
 
 def _docs_site(tmp_path: Path) -> Path:

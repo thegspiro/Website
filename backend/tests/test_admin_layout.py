@@ -30,6 +30,7 @@ async def test_admin_has_its_own_shell(client) -> None:  # noqa: ANN001
         "/admin/categories",
         "/admin/targets",
         "/admin/legal",
+        "/admin/passkeys",
     ):
         assert f'href="{href}"' in side, href
     assert side.count('aria-current="page"') == 1

@@ -21,6 +21,7 @@
   {{ side_link("/admin/categories", "Categories", "puzzle") }}
   {{ side_link("/admin/targets", "Response targets", "clock") }}
   {{ side_link("/admin/legal", "Legal pages", "file-text") }}
+  {{ side_link("/admin/passkeys", "Passkeys", "lock") }}
   <p class="side-heading">Site</p>
   <a class="side-link" href="/"><svg class="icon" aria-hidden="true" focusable="false"><use href="/static/img/icons.svg#door-open"></use></svg><span>Public site</span></a>
 </nav>
@@ -68,5 +69,6 @@
     </div>
   </main>
   {% endif %}
+  {% block scripts %}{% endblock %}
 </body>
 </html>

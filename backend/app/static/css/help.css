@@ -90,8 +90,8 @@ body {
   #__search:checked ~ .lb-help-bar .md-search__inner { width: 30rem; }
 }
 /* Help home has its own large search box, so the bar's box shows there only
-   while it is in use. Not display: none, so the large box, the keyboard
-   shortcuts and Tab can still open it. */
+   while it is in use. Not display: none, so the large box's "Search every
+   guide", the keyboard shortcuts and Tab can still open it. */
 @media screen and (min-width: 60em) {
   #__search:not(:checked) ~ .lb-help-bar:has(~ .md-container .lb-help-hero) .md-search:not(:focus-within) {
     opacity: 0;
@@ -99,54 +99,206 @@ body {
   }
 }
 
-/* Help home: a short heading and a search box on the site's hero tint. */
-.lb-help-hero {
-  background: linear-gradient(180deg, var(--bg-via) 0%, var(--bg) 100%);
-  color: var(--text);
-  text-align: center;
-}
-.lb-help-hero__inner {
-  padding: 2.4rem 0.8rem 1.6rem;
-}
+/* Help home: a heading and the task search on the site's dark panel. */
+.lb-help-hero { background: var(--ink); color: var(--on-ink); }
+.lb-help-hero__inner { padding: 2.4rem 0.8rem 2.6rem; }
 .lb-help-hero__title {
-  margin: 0 0 0.6rem;
-  font-size: 2.2rem;
+  margin: 0 0 1.4rem;
+  font-size: 2.4rem;
   font-weight: 800;
-  line-height: var(--leading-tight);
-  letter-spacing: var(--tracking-tight);
-  color: var(--text);
+  line-height: 1.05;
+  letter-spacing: -0.035em;
+  text-align: center;
+  text-wrap: balance;
 }
-.lb-help-hero__lead {
-  max-width: 32rem;
-  margin: 0 auto 1.2rem;
-  font-size: 0.9rem;
-  line-height: var(--leading);
-  color: var(--text-2);
-}
-.lb-help-hero__search {
+.lb-find { max-width: 34rem; margin: 0 auto; }
+.lb-find__box {
   display: flex;
-  width: 100%;
-  font-family: inherit;
   align-items: center;
-  gap: 0.5rem;
-  max-width: 28rem;
-  margin: 0 auto;
-  padding: 0.6rem 1rem;
+  gap: 0.6rem;
+  min-height: 2.8rem;
+  padding: 0 1rem;
   background: var(--surface);
   border: 1px solid var(--input-border);
-  border-radius: var(--radius-pill);
-  box-shadow: var(--shadow-sm);
-  color: var(--text-muted);
-  font-size: 0.85rem;
+  border-radius: 0.7rem;
+  color: var(--text);
   cursor: text;
+}
+.lb-find__box:focus-within { outline: 3px solid #fecaca; outline-offset: 2px; }
+.lb-find__box svg { width: 1.2rem; height: 1.2rem; fill: var(--link); flex: none; }
+.lb-find__label,
+.lb-find__status { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.lb-find input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.6rem 0;
+  background: none;
+  border: 0;
+  outline: 0;
+  color: inherit;
+  font: 600 0.9rem/1.4 var(--font);
+}
+.lb-find input::placeholder { color: var(--text-muted); font-weight: 400; opacity: 1; }
+.lb-find__results {
+  margin: 0.4rem 0 0;
+  padding: 0;
+  overflow: hidden;
+  background: var(--surface);
+  border-radius: 0.7rem;
+  color: var(--text);
+  list-style: none;
+}
+.lb-find__results[hidden] { display: none; }
+.lb-find__results li + li { border-top: 1px solid var(--border); }
+.lb-find__results a,
+.lb-find__results button {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 0.1rem 0.8rem;
+  width: 100%;
+  min-height: 2.4rem;
+  padding: 0.6rem 1rem;
+  color: inherit;
+  font-family: var(--font);
+  font-size: 0.8rem;
   text-align: left;
+  cursor: pointer;
 }
-.lb-help-hero__search:hover { border-color: var(--link); }
-.lb-help-hero__search:focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
-.lb-help-hero__search svg { width: 1.2rem; height: 1.2rem; fill: currentcolor; flex: none; }
+.lb-find__results button { color: var(--link); font-weight: 700; }
+.lb-find__results :is(a, button):is(:hover, :focus-visible) { background: var(--brand-tint); }
+.lb-find__results :is(a, button):focus-visible { outline: 3px solid var(--link); outline-offset: -3px; }
+.lb-find__results small { grid-column: 1; color: var(--text-2); font-size: 0.7rem; }
+.lb-find__video,
+.md-typeset .lb-links span {
+  padding: 0.1rem 0.45rem;
+  background: var(--brand);
+  border-radius: var(--radius-pill);
+  color: var(--on-brand);
+  font-size: 0.65rem;
+  font-weight: 700;
+}
+.lb-find__video { grid-area: 1 / 2 / span 2; }
 @media screen and (max-width: 44.9375em) {
-  .lb-help-hero__title { font-size: 1.6rem; }
+  .lb-help-hero__inner { padding: 1.5rem 0.8rem 1.6rem; }
+  .lb-help-hero__title { margin-bottom: 1rem; font-size: 1.85rem; }
 }
+
+/* Task pages, their lists and the help home page sit straight on the page,
+   without the guides' card (backend/app/help_theme/tasks.py writes them). */
+.md-content__inner:has(> :is(.lb-crumbs, .lb-grid)) {
+  max-width: 44rem;
+  margin-inline: auto;
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+.md-content__inner:has(> .lb-grid) { max-width: none; }
+.md-typeset .lb-crumbs { margin: 0; color: var(--text-2); font-size: 0.75rem; font-weight: 600; }
+.md-typeset .lb-crumbs + h1 {
+  margin: 0.4rem 0 1rem;
+  font-size: 2rem;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
+.md-typeset :is(.lb-crumbs, .lb-links, .lb-guide-note) a { text-decoration: underline; text-underline-offset: 0.15em; }
+
+.md-typeset .lb-grid > ul {
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+  gap: 0 2rem;
+  margin: 0 0 1.6rem;
+  list-style: none;
+}
+.md-typeset .lb-grid > ul > li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-height: 2.6rem;
+  margin: 0;
+  border-bottom: 1px solid var(--border-strong);
+}
+.md-typeset .lb-grid a { color: var(--text); font-weight: 700; }
+/* The whole row is the link. */
+.md-typeset .lb-grid a::after { content: ""; position: absolute; inset: 0; }
+.md-typeset .lb-grid li:hover a { color: var(--link); }
+.md-typeset .lb-grid a:focus-visible { outline: 0; }
+.md-typeset .lb-grid a:focus-visible::after { outline: 3px solid var(--link); outline-offset: -2px; }
+.md-typeset .lb-grid .twemoji { flex: none; color: var(--link); }
+.md-typeset .lb-grid .twemoji svg { width: 1.1rem; max-height: none; height: 1.1rem; }
+.md-typeset .lb-grid span:not(.twemoji) { margin-left: auto; color: var(--text-2); font-size: 0.7rem; white-space: nowrap; }
+
+.md-typeset .lb-links > ul { margin: 0 0 1.4rem; padding: 0; list-style: none; }
+.md-typeset .lb-links > ul > li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8rem;
+  min-height: 2.3rem;
+  margin: 0;
+  border-bottom: 1px solid var(--border-strong);
+}
+
+/* Numbered steps: large numbers joined by a line. The count runs on when a
+   note or picture between two steps splits the list. */
+.lb-steps { counter-reset: lb-step; margin: 1.2rem 0; }
+.md-typeset .lb-steps > ol { margin: 0; list-style: none; }
+.md-typeset .lb-steps > ol > li {
+  position: relative;
+  counter-increment: lb-step;
+  margin: 0;
+  padding: 0.2rem 0 1.1rem 2.7rem;
+}
+.lb-steps > ol > li::before {
+  content: counter(lb-step);
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 1.8rem;
+  height: 1.8rem;
+  background: var(--brand);
+  border-radius: 50%;
+  color: var(--on-brand);
+  font-weight: 800;
+}
+.lb-steps > ol > li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 2.1rem;
+  bottom: 0.3rem;
+  left: 0.825rem;
+  width: 0.15rem;
+  background: var(--border-strong);
+}
+.md-typeset .lb-steps > ol > li > p:first-child { margin-top: 0; }
+.md-typeset .lb-task img { border: 1px solid var(--border-strong); border-radius: 0.5rem; }
+.md-typeset .lb-task h2 { margin-top: 2rem; }
+
+.md-typeset .lb-task details.lb-more {
+  margin: 1.2rem 0;
+  padding: 0;
+  background: none;
+  border: solid var(--border-strong);
+  border-width: 1px 0;
+  border-radius: 0;
+  box-shadow: none;
+  color: var(--text);
+  font-size: inherit;
+}
+.md-typeset .lb-task details.lb-more.lb-more > summary {
+  margin: 0;
+  padding: 0.7rem 2rem 0.7rem 0;
+  background: none;
+  color: var(--text);
+  font-weight: 700;
+}
+.md-typeset .lb-task details.lb-more.lb-more > summary::before { display: none; }
+.md-typeset .lb-task details.lb-more.lb-more > summary::after { top: 0.75rem; right: 0.2rem; color: var(--link); }
 
 /* No paragraph sign beside a heading on hover. The headings keep their
    addresses, so links to a section still work. */
