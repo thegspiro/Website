@@ -66,7 +66,7 @@
 </section>
 
 <h2 id="requests">Requests</h2>
-<p>Open one to reply by email or turn it into a ticket.</p>
+<p>Open one to reply by email or turn it into a ticket. Tick spam in either list to delete it.</p>
 <form method="get" action="/admin#requests" class="toolbar">
   <label for="status">Show status</label>
   <select id="status" name="status">
@@ -76,13 +76,17 @@
   <button class="button secondary" type="submit">Filter</button>
 </form>
 
+{#- The checkboxes and buttons in both lists belong to this form. It only
+    opens the page that asks for confirmation. -#}
+<form id="delete-inquiries" method="get" action="/admin/inquiries/delete"></form>
 <h3>Quote requests</h3>
 {% if quotes %}
 <table class="admin-table">
-  <thead><tr><th scope="col">Received (UTC)</th><th scope="col">Department</th><th scope="col">Contact</th><th scope="col">Help wanted</th><th scope="col">Status</th></tr></thead>
+  <thead><tr><th scope="col"><span class="visually-hidden">Select</span></th><th scope="col">Received (UTC)</th><th scope="col">Department</th><th scope="col">Contact</th><th scope="col">Help wanted</th><th scope="col">Status</th></tr></thead>
   <tbody>
   {% for q in quotes %}
   <tr>
+    <td>{% if not q.ticket_id %}<input type="checkbox" form="delete-inquiries" name="quote" value="{{ q.id }}" aria-label="Select the quote request from {{ q.department_name }}">{% endif %}</td>
     <td>{{ q.created_at.strftime("%Y-%m-%d %H:%M") }}</td>
     <td><a href="/admin/quotes/{{ q.id }}">{{ q.department_name }}</a> {% if q.department_type %}<span class="hint">({{ q.department_type }})</span>{% endif %}</td>
     <td>{{ q.contact_name }}{% if q.contact_role %}, {{ q.contact_role }}{% endif %}</td>
@@ -92,16 +96,18 @@
   {% endfor %}
   </tbody>
 </table>
+<p><button class="button secondary" type="submit" form="delete-inquiries">Delete selected</button></p>
 {% else %}<p>None.</p>{% endif %}
 {{ pages(quote_pages, "quote requests") }}
 
 <h3 id="messages">Messages</h3>
 {% if contacts %}
 <table class="admin-table">
-  <thead><tr><th scope="col">Received (UTC)</th><th scope="col">From</th><th scope="col">Subject</th><th scope="col">Status</th></tr></thead>
+  <thead><tr><th scope="col"><span class="visually-hidden">Select</span></th><th scope="col">Received (UTC)</th><th scope="col">From</th><th scope="col">Subject</th><th scope="col">Status</th></tr></thead>
   <tbody>
   {% for c in contacts %}
   <tr>
+    <td>{% if not c.ticket_id %}<input type="checkbox" form="delete-inquiries" name="contact" value="{{ c.id }}" aria-label="Select the message from {{ c.name }}: {{ c.subject }}">{% endif %}</td>
     <td>{{ c.created_at.strftime("%Y-%m-%d %H:%M") }}</td>
     <td>{{ c.name }}{% if c.organization %} <span class="hint">({{ c.organization }})</span>{% endif %}</td>
     <td><a href="/admin/contacts/{{ c.id }}">{{ c.subject }}</a></td>
@@ -110,6 +116,7 @@
   {% endfor %}
   </tbody>
 </table>
+<p><button class="button secondary" type="submit" form="delete-inquiries">Delete selected</button></p>
 {% else %}<p>None.</p>{% endif %}
 {{ pages(contact_pages, "messages") }}
 

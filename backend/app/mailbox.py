@@ -458,7 +458,8 @@ async def _target_by_subject(session: AsyncSession, message: Message, sender: st
 async def _add_to_inquiry(
     session: AsyncSession, settings: Settings, target: Target, body: str, automatic: bool
 ) -> Target | None:
-    """Returns the ticket to use instead if it became one just now."""
+    """None once added. Otherwise where it belongs now: the ticket it became
+    just now, or an empty Target if an admin just deleted it."""
     model = QuoteRequest if target.quote_id is not None else ContactMessage
     item_id = target.quote_id if target.quote_id is not None else target.contact_id
     item = (
@@ -468,7 +469,9 @@ async def _add_to_inquiry(
             .with_for_update()
             .execution_options(populate_existing=True)
         )
-    ).scalar_one()
+    ).scalar_one_or_none()
+    if item is None:
+        return Target()
     if item.ticket_id is not None:
         return Target(ticket_id=item.ticket_id, expected=target.expected)
     session.add(
@@ -622,8 +625,9 @@ async def _handle(
             await session.commit()
             return True
         target = moved
-    assert target.ticket_id is not None
-    if not await _add_to_ticket(session, settings, target.ticket_id, body, automatic):
+    if target.ticket_id is None or not await _add_to_ticket(
+        session, settings, target.ticket_id, body, automatic
+    ):
         await session.rollback()
         return False
     await session.commit()

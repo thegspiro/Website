@@ -8,7 +8,7 @@ from datetime import timedelta
 
 import pyotp
 import pytest
-from sqlalchemy import create_engine, func, select, update
+from sqlalchemy import create_engine, delete, func, select, update
 
 from app import mail
 from app.admin_auth import utcnow
@@ -27,6 +27,7 @@ from app.models import (
     TicketMessage,
     TicketNote,
 )
+from app.routes.admin_inquiries import record_version
 from app.security import hash_password
 from app.ticket_followup import follow_up_tickets
 from tests.conftest import run_alembic
@@ -464,3 +465,188 @@ async def test_migration_keeps_existing_rows(client) -> None:  # noqa: ANN001
         for model in (ContactMessage, QuoteRequest):
             count = select(func.count()).select_from(model).where(model.ticket_id.is_(None))
             assert (await session.execute(count)).scalar_one() == 1
+
+
+# Deleting ---------------------------------------------------------------------------
+
+
+async def _delete(client, query: str):  # noqa: ANN001, ANN202
+    """Open the confirmation page for `query` and press the button."""
+    html = (await client.get(f"/admin/inquiries/delete?{query}")).text
+    items = re.findall(r'name="item" value="([^"]+)"', html)
+    data = {"csrf_token": _token(html, "csrf_token"), "item": items}
+    return html, await client.post("/admin/inquiries/delete", data=data)
+
+
+async def test_deleting_several_asks_first(client) -> None:  # noqa: ANN001
+    spam, keep = await _contact(subject="Buy <now>"), await _contact(subject="Keep me")
+    quote = await _quote()
+    await _admin(client)
+    dashboard = (await client.get("/admin")).text
+    assert f'form="delete-inquiries" name="contact" value="{spam}"' in dashboard
+    assert f'form="delete-inquiries" name="quote" value="{quote}"' in dashboard
+    query = f"contact={spam}&quote={quote}&contact=999999&contact=x"
+    page = await client.get(f"/admin/inquiries/delete?{query}")
+    assert "Delete 2 items?" in page.text and "Buy &lt;now&gt;" in page.text
+    assert len(await _all(ContactMessage)) == 2  # looking deletes nothing
+
+    _, done = await _delete(client, query)
+    assert done.status_code == 303 and done.headers["location"] == "/admin#requests"
+    assert [c.id for c in await _all(ContactMessage)] == [keep]
+    assert await _all(QuoteRequest) == []
+    logged = {(a.action, a.target) for a in await _all(AdminAuditLog)}
+    assert {("contact_deleted", f"contact:{spam}"), ("quote_deleted", f"quote:{quote}")} <= logged
+    assert (await client.get(f"/admin/contacts/{spam}")).status_code == 404
+
+
+async def test_deleting_takes_the_replies_along(client, mail_on: Settings) -> None:  # noqa
+    item = await _contact()
+    await _admin(client)
+    page = f"/admin/contacts/{item}"
+    await _send(client, page, "reply", body="First")
+    async with get_sessionmaker()() as session:
+        await session.execute(update(EmailOutbox).values(sent_at=utcnow()))
+        await session.commit()
+    await _send(client, page, "reply", body="Second")
+    assert f"/admin/inquiries/delete?contact={item}" in (await client.get(page)).text
+    html, done = await _delete(client, f"contact={item}")
+    assert "(2 replies)" in html and done.status_code == 303
+    assert await _all(ContactMessage) == [] and await _all(InquiryReply) == []
+    # The reply that was still waiting to go out is sent.
+    [waiting] = await _all(EmailOutbox)
+    assert waiting.body_text.startswith("Second")
+
+
+@pytest.mark.parametrize("delivered", [True, False])
+async def test_a_deleted_inquirys_last_email_is_removed(
+    client, mail_on: Settings, delivered: bool  # noqa: ANN001, F811
+) -> None:
+    gone, kept = await _contact(email="spam@example.org"), await _contact()
+    await _admin(client)
+    for item in (gone, kept):
+        await _send(client, f"/admin/contacts/{item}", "reply", body=f"Reply {item}")
+    await _delete(client, f"contact={gone}")
+    tried: list[str] = []
+
+    def sender(_: Settings, row: EmailOutbox) -> None:
+        tried.append(row.to_addr)
+        if not delivered:
+            raise OSError("no route")
+
+    async with get_sessionmaker()() as session:
+        if not delivered:
+            await mail.send_pending(session, mail_on, utcnow(), sender)
+            # It stays while there are tries left.
+            assert len(await _all(EmailOutbox)) == 2
+            await session.execute(
+                update(EmailOutbox).values(attempts=mail.MAX_ATTEMPTS - 1, next_attempt_at=utcnow())
+            )
+            await session.commit()
+        await mail.send_pending(session, mail_on, utcnow() + timedelta(seconds=1), sender)
+    assert "spam@example.org" in tried
+    # Only the deleted one's email goes; the other is still shown on its page.
+    [row] = await _all(EmailOutbox)
+    assert row.body_text.startswith(f"Reply {kept}")
+    assert (row.sent_at if delivered else row.gave_up_at) is not None
+
+
+@pytest.mark.parametrize("sent", [True, False])
+async def test_deleting_removes_the_alert_that_names_the_sender(
+    client, mail_on: Settings, sent: bool  # noqa: ANN001, F811
+) -> None:
+    contact, quote = await _contact(), await _quote()
+    others = [("quote", quote + 10), ("contact", contact + 10)]
+    async with get_sessionmaker()() as session:
+        for kind, item in [("contact", contact), ("quote", quote), *others]:
+            await mail.notify_new_request(session, mail_on, kind, item, "Pat Example")
+        if sent:
+            await session.flush()
+            await session.execute(update(EmailOutbox).values(sent_at=utcnow()))
+        await session.commit()
+    await _admin(client)
+    await _delete(client, f"contact={contact}")
+    assert len(await _all(EmailOutbox)) == 3  # the quote with the same number stays
+    await _delete(client, f"quote={quote}")
+    left = [row.body_text.rstrip().rsplit("/admin/", 1)[1] for row in await _all(EmailOutbox)]
+    assert left == [f"{kind}s/{item}" for kind, item in others]
+
+
+@pytest.mark.parametrize("fails", [True, False])
+async def test_an_email_deleted_while_being_sent_is_no_problem(
+    client, mail_on: Settings, fails: bool  # noqa: ANN001, F811
+) -> None:
+    async with get_sessionmaker()() as session:
+        await mail.notify_new_request(session, mail_on, "contact", 1, "Pat Example")
+        await mail.notify_new_request(session, mail_on, "contact", 2, "Kept")
+        await session.commit()
+    engine = create_engine(os.environ["DATABASE_URL_SYNC"])
+
+    def sender(_: Settings, row: EmailOutbox) -> None:
+        if "Pat" in row.subject:
+            with engine.begin() as conn:
+                conn.execute(delete(EmailOutbox).where(EmailOutbox.id == row.id))
+            if fails:
+                raise OSError("no route")
+
+    async with get_sessionmaker()() as session:
+        await mail.send_pending(session, mail_on, utcnow() + timedelta(seconds=1), sender)
+    engine.dispose()
+    [row] = await _all(EmailOutbox)
+    assert "Kept" in row.subject and row.sent_at is not None
+
+
+@pytest.mark.parametrize("change", [{"admin_notes": "A customer"}, {"status": "closed"}])
+async def test_new_notes_or_status_stop_the_delete(client, change) -> None:  # noqa: ANN001
+    item = await _contact()
+    await _admin(client)
+    html = (await client.get(f"/admin/inquiries/delete?contact={item}")).text
+    data = {
+        "csrf_token": _token(html, "csrf_token"),
+        "item": re.findall(r'name="item" value="([^"]+)"', html),
+    }
+    async with get_sessionmaker()() as session:
+        await session.execute(update(ContactMessage).values(**change))
+        await session.commit()
+    stale = await client.post("/admin/inquiries/delete", data=data)
+    assert stale.status_code == 409 and "Nothing was deleted" in stale.text
+    assert len(await _all(ContactMessage)) == 1
+    # The page that came back has the current state, so confirming it works.
+    data["item"] = re.findall(r'name="item" value="([^"]+)"', stale.text)
+    assert (await client.post("/admin/inquiries/delete", data=data)).status_code == 303
+    assert await _all(ContactMessage) == []
+
+
+async def test_a_new_message_or_ticket_stops_the_delete(client) -> None:  # noqa: ANN001
+    item, other = await _contact(), await _quote()
+    await _admin(client)
+    page = f"/admin/contacts/{item}"
+    html = (await client.get(f"/admin/inquiries/delete?contact={item}&quote={other}")).text
+    data = {
+        "csrf_token": _token(html, "csrf_token"),
+        "item": re.findall(r'name="item" value="([^"]+)"', html),
+    }
+    await _send(client, page, "answer", body="Not spam, sorry")
+    stale = await client.post("/admin/inquiries/delete", data=data)
+    assert stale.status_code == 409 and "Nothing was deleted" in stale.text
+    assert (len(await _all(ContactMessage)), len(await _all(QuoteRequest))) == (1, 1)
+
+    await _convert(client, page)
+    assert "/admin/inquiries/delete" not in (await client.get(page)).text
+    html, _ = await _delete(client, f"contact={item}")
+    assert "already a ticket" in html and len(await _all(ContactMessage)) == 1
+    [now] = await _all(ContactMessage)
+    newest = (await _all(InquiryReply))[-1].id
+    forged = {**data, "item": [f"contact-{item}-{newest}-{record_version(now)}"]}
+    assert (await client.post("/admin/inquiries/delete", data=forged)).status_code == 409
+    assert len(await _all(ContactMessage)) == 1
+
+
+async def test_delete_needs_sign_in_and_token(client) -> None:  # noqa: ANN001
+    item = await _contact()
+    data = {"item": f"contact-{item}-0-{'0' * 64}"}
+    assert (await client.get(f"/admin/inquiries/delete?contact={item}")).status_code == 303
+    assert (await client.post("/admin/inquiries/delete", data=data)).status_code == 303
+    await _admin(client)
+    assert (await client.post("/admin/inquiries/delete", data=data)).status_code == 403
+    assert len(await _all(ContactMessage)) == 1
+    assert "Nothing to delete" in (await client.get("/admin/inquiries/delete")).text
