@@ -1,26 +1,27 @@
 {#- The help home page (index.md opts in with "template: home.html"). Laid
     over The Logbook's own home.html by the website: the product pitch lives
-    on the website's home page, so here a short heading and a search box lead
-    into the page's own "Start here" cards. -#}
+    on the website's home page, so here a search box over the help tasks
+    leads into the page's own lists of common tasks and subjects.
+    static/js/help-tasks.js fills in the results as the visitor types. Enter,
+    or the last result, searches every guide with the theme's own search. -#}
 {% extends "main.html" %}
 
 {% block tabs %}
   {{ super() }}
   <section class="lb-help-hero">
     <div class="md-grid lb-help-hero__inner">
-      <h1 class="lb-help-hero__title">How can we help?</h1>
-      <p class="lb-help-hero__lead">
-        Step-by-step guides for using The Logbook, setting it up for your
-        department and running your own server.
-      </p>
+      <h1 class="lb-help-hero__title">What do you need to do?</h1>
       {% if "material/search" in config.plugins %}
-        {#- A button, so it can be reached with Tab; it opens the theme's
-            search the way the help bar's search button does. -#}
-        <button type="button" class="lb-help-hero__search" data-lb-search>
-          {% include ".icons/material/magnify.svg" %}
-          <span>Search the guides</span>
-        </button>
-        <script>document.querySelector("[data-lb-search]").addEventListener("click",function(){var t=document.getElementById("__search"),q=document.querySelector(".md-search__input");if(t&&!t.checked){t.checked=true;t.dispatchEvent(new Event("change"))}if(q){q.focus()}})</script>
+        <form class="lb-find" role="search" data-lb-find data-lb-index="{{ 'tasks/search.json' | url }}" data-lb-base="{{ '.' | url }}">
+          <label class="lb-find__box">
+            {% include ".icons/material/magnify.svg" %}
+            <span class="lb-find__label">Search help</span>
+            <input type="search" name="q" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="100" placeholder="Try “swap a shift”">
+          </label>
+          <p class="lb-find__status" role="status"></p>
+          <ul class="lb-find__results" hidden></ul>
+        </form>
+        <script src="/static/js/help-tasks.js" defer></script>
       {% endif %}
     </div>
   </section>

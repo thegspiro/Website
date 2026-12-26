@@ -17,6 +17,8 @@ website's header and footer and read as part of the site:
   pages (HIDDEN_PAGES, used by app.routes.help).
 - The one long Videos page becomes a page of playlists and a page for each
   (see videos.py).
+- Each task in the training guides gets a short page of its own, and the help
+  home page leads to them (see tasks.py).
 
 fingerprint() names this overlay, this code included, so a change to it
 rebuilds /help even when the source repository has not changed.
@@ -32,12 +34,16 @@ from pathlib import Path
 from loguru import logger
 
 from app.config import Settings
+from app.help_theme.tasks import split_tasks
 from app.help_theme.videos import split_videos
 
 OVERRIDES_DIR = Path(__file__).resolve().parent / "overrides"
 # The look of the pages, linked by overrides/main.html.
 HELP_CSS = Path(__file__).resolve().parent.parent / "static" / "css" / "help.css"
 HELP_CSS_URL = "/static/css/help.css"
+# The search box on the help home page, linked by overrides/home.html.
+HELP_JS = Path(__file__).resolve().parent.parent / "static" / "js" / "help-tasks.js"
+HELP_JS_URL = "/static/js/help-tasks.js"
 SITE_NAME = "The Logbook Help"
 BASE_CONFIG = "mkdocs.base.yml"
 
@@ -107,11 +113,14 @@ def overlay_files(settings: Settings) -> dict[str, str]:
         f"overrides/{path.relative_to(OVERRIDES_DIR).as_posix()}": path.read_text("utf-8")
         for path in sorted(OVERRIDES_DIR.rglob("*.html"))
     }
-    # Browsers and Cloudflare keep a stylesheet for hours. Its address changes
-    # with its content, so new pages are never drawn with an old copy.
-    version = hashlib.sha256(HELP_CSS.read_bytes()).hexdigest()[:12]
-    main = "overrides/main.html"
-    files[main] = files[main].replace(HELP_CSS_URL, f"{HELP_CSS_URL}?v={version}")
+    # Browsers and Cloudflare keep these for hours. Their addresses change with
+    # their content, so new pages are never drawn with an old copy.
+    for page, url, path in (
+        ("overrides/main.html", HELP_CSS_URL, HELP_CSS),
+        ("overrides/home.html", HELP_JS_URL, HELP_JS),
+    ):
+        version = hashlib.sha256(path.read_bytes()).hexdigest()[:12]
+        files[page] = files[page].replace(url, f"{url}?v={version}")
     files.update(render_chrome(settings))
     files["mkdocs.yml"] = CONFIG
     return files
@@ -166,3 +175,5 @@ def apply_overlay(docs_site: Path, files: dict[str, str]) -> None:
         nav.write_text(filter_nav(nav.read_text("utf-8")), "utf-8")
     if not split_videos(docs_site):
         logger.warning("help build: videos.md is not a list of playlists; published as one page")
+    if not split_tasks(docs_site):
+        logger.warning("help build: no tasks found in the training guides; published as they are")
