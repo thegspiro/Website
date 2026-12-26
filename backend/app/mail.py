@@ -23,7 +23,7 @@ from email.message import EmailMessage
 from email.utils import formataddr, make_msgid
 
 from loguru import logger
-from sqlalchemy import Select, delete, exists, func, or_, select
+from sqlalchemy import Select, and_, delete, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.admin_auth import utcnow
@@ -115,16 +115,20 @@ def support_inbox(settings: Settings) -> str:
     return settings.mail_notify_to or settings.mail_from
 
 
+# What the alert about a new inquiry is called, and the page it links to.
+NEW_REQUEST = {
+    "quote": ("quote request", "quotes", "quote_request_received"),
+    "contact": ("contact message", "contacts", "contact_message_received"),
+}
+
+
 async def notify_new_request(
     session: AsyncSession, settings: Settings, kind: str, item_id: int, department: str
 ) -> None:
     """Tell the support inbox about a new quote request or contact message
     from the public site, so a lead is answered quickly. Like the ticket
     notices it carries no message text: the details stay behind sign-in."""
-    if kind == "quote":
-        what, path, email_kind = "quote request", "quotes", "quote_request_received"
-    else:
-        what, path, email_kind = "contact message", "contacts", "contact_message_received"
+    what, path, email_kind = NEW_REQUEST[kind]
     link = f"{settings.public_base_url}/admin/{path}/{item_id}"
     await queue_email(
         session,
@@ -134,6 +138,24 @@ async def notify_new_request(
         f"A new {what} arrived from the website.\n\nOpen it in admin:\n{link}\n",
         email_kind,
     )
+
+
+async def forget_new_request_alerts(session: AsyncSession, items: list[tuple[str, int]]) -> None:
+    """Remove the alerts about these (kind, id) inquiries, which name the
+    sender, sent or not. The caller commits.
+
+    An alert is found by the link that ends it, whatever the site address was
+    then. The ids are read first, so only those rows are locked."""
+    if not items:
+        return
+    matches = []
+    for kind, item_id in items:
+        _, path, email_kind = NEW_REQUEST[kind]
+        ending = f"/admin/{path}/{item_id}\n"
+        matches.append(and_(EmailOutbox.kind == email_kind, EmailOutbox.body_text.endswith(ending)))
+    ids = list((await session.execute(select(EmailOutbox.id).where(or_(*matches)))).scalars())
+    if ids:
+        await session.execute(delete(EmailOutbox).where(EmailOutbox.id.in_(ids)))
 
 
 async def notify_ticket_opened(
@@ -550,7 +572,8 @@ async def send_pending(
         except (smtplib.SMTPException, OSError, ValueError) as exc:
             failed += 1
             row = await session.get(EmailOutbox, row_id, populate_existing=True)
-            assert row is not None
+            if row is None:  # deleted with its inquiry in the meantime
+                continue
             row.last_error = one_line(f"{type(exc).__name__}: {exc}", 255)
             if row.attempts >= MAX_ATTEMPTS:
                 row.gave_up_at = now
@@ -561,7 +584,8 @@ async def send_pending(
         else:
             sent += 1
             row = await session.get(EmailOutbox, row_id, populate_existing=True)
-            assert row is not None
+            if row is None:
+                continue
             row.sent_at = now
             row.last_error = ""
         await session.commit()

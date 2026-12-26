@@ -8,7 +8,7 @@ from datetime import timedelta
 
 import pyotp
 import pytest
-from sqlalchemy import create_engine, func, select, update
+from sqlalchemy import create_engine, delete, func, select, update
 
 from app import mail
 from app.admin_auth import utcnow
@@ -548,6 +548,51 @@ async def test_a_deleted_inquirys_last_email_is_removed(
     [row] = await _all(EmailOutbox)
     assert row.body_text.startswith(f"Reply {kept}")
     assert (row.sent_at if delivered else row.gave_up_at) is not None
+
+
+@pytest.mark.parametrize("sent", [True, False])
+async def test_deleting_removes_the_alert_that_names_the_sender(
+    client, mail_on: Settings, sent: bool  # noqa: ANN001, F811
+) -> None:
+    contact, quote = await _contact(), await _quote()
+    others = [("quote", quote + 10), ("contact", contact + 10)]
+    async with get_sessionmaker()() as session:
+        for kind, item in [("contact", contact), ("quote", quote), *others]:
+            await mail.notify_new_request(session, mail_on, kind, item, "Pat Example")
+        if sent:
+            await session.flush()
+            await session.execute(update(EmailOutbox).values(sent_at=utcnow()))
+        await session.commit()
+    await _admin(client)
+    await _delete(client, f"contact={contact}")
+    assert len(await _all(EmailOutbox)) == 3  # the quote with the same number stays
+    await _delete(client, f"quote={quote}")
+    left = [row.body_text.rstrip().rsplit("/admin/", 1)[1] for row in await _all(EmailOutbox)]
+    assert left == [f"{kind}s/{item}" for kind, item in others]
+
+
+@pytest.mark.parametrize("fails", [True, False])
+async def test_an_email_deleted_while_being_sent_is_no_problem(
+    client, mail_on: Settings, fails: bool  # noqa: ANN001, F811
+) -> None:
+    async with get_sessionmaker()() as session:
+        await mail.notify_new_request(session, mail_on, "contact", 1, "Pat Example")
+        await mail.notify_new_request(session, mail_on, "contact", 2, "Kept")
+        await session.commit()
+    engine = create_engine(os.environ["DATABASE_URL_SYNC"])
+
+    def sender(_: Settings, row: EmailOutbox) -> None:
+        if "Pat" in row.subject:
+            with engine.begin() as conn:
+                conn.execute(delete(EmailOutbox).where(EmailOutbox.id == row.id))
+            if fails:
+                raise OSError("no route")
+
+    async with get_sessionmaker()() as session:
+        await mail.send_pending(session, mail_on, utcnow() + timedelta(seconds=1), sender)
+    engine.dispose()
+    [row] = await _all(EmailOutbox)
+    assert "Kept" in row.subject and row.sent_at is not None
 
 
 @pytest.mark.parametrize("change", [{"admin_notes": "A customer"}, {"status": "closed"}])

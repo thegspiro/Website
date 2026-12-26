@@ -21,7 +21,13 @@ from app.admin_auth import audit, check_csrf, require_admin, utcnow
 from app.admin_nav import admin_nav
 from app.config import Settings, get_settings
 from app.db import get_session
-from app.mail import delivery_text, email_inquiry_reply, mail_enabled, reading_enabled
+from app.mail import (
+    delivery_text,
+    email_inquiry_reply,
+    forget_new_request_alerts,
+    mail_enabled,
+    reading_enabled,
+)
 from app.models import (
     CONTACT_STATUSES,
     DEFAULT_PRIORITY,
@@ -801,6 +807,7 @@ async def delete_inquiries(
             "opened this page. Nothing was deleted. Open it to check, then try again.",
             409,
         )
+    await forget_new_request_alerts(session, [(row["kind"].name, row["item"].id) for row in rows])
     for row in rows:
         kind, item = row["kind"], row["item"]
         if row["email_ids"]:
