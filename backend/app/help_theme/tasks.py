@@ -76,6 +76,7 @@ _INLINE_DATE_RE = re.compile(
 )
 # Not "your next section save", which is about the app.
 _NEXT_SECTION_RE = re.compile(r"(?<=\()next section(?=\))|(?<=[Ss]ee )the next section\b")
+_BELOW_RE = re.compile(r"\*\*\s+below\b")
 _STEP_RE = re.compile(r"^(\d+)\.\s+\S")
 _COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
 _IMAGE_RE = re.compile(r"^!\[")
@@ -523,8 +524,12 @@ def _with_steps(parts: list[str]) -> list[str]:
 
 
 def _intro_size(parts: list[str]) -> int:
-    """1 when the last block leads into the list after it ("**Asking**:")."""
+    """How many of the last blocks lead into the list after them: a line such
+    as "**Asking**:", or a table and the paragraph above it."""
     last = parts[-1:]
+    if last and last[0].startswith("|"):
+        above = parts[-2:-1]
+        return 2 if above and not above[0].startswith(("|", "<", "!", "- ")) else 1
     if not last or last[0].startswith(("|", "<", "!", "- ")):
         return 0
     return int(_words(last) <= LAST_WORDS or last[0].rstrip("*").endswith(":"))
@@ -557,7 +562,9 @@ def _lead_with(parts: list[str], number: int) -> list[str]:
     if not 1 < number <= len(places) or not places[0]:
         return parts
     first, main = places[0], places[number - 1]
-    return parts[:first] + parts[main:] + parts[first:main]
+    # What was below the moved steps is now above them, folded away.
+    moved = [_BELOW_RE.sub('** (under "More details" above)', part) for part in parts[first:main]]
+    return parts[:first] + parts[main:] + moved
 
 
 def related(task: Task) -> list[Task]:

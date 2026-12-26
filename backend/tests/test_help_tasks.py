@@ -237,14 +237,23 @@ def test_long_notes_are_folded_and_a_table_in_the_steps_is_not(tmp_path: Path) -
 def test_every_list_of_steps_is_in_sight(tmp_path: Path) -> None:
     docs_site = _clone(tmp_path)
     long = "word " * 200
-    (tmp_path / "docs/training/02-training.md").write_text(
-        "# Training\n\n## Asking to Be Excused from a Training Session _(2026-11-11)_\n\n"
-        "A member can ask.\n\n**Turning it on**:\n\n1. Tick it.\n2. Save it.\n\n"
-        f"**Asking**:\n\n1. Open the session.\n2. Send the request (next section).\n\n{long}\n\n"
-        "**Deciding**:\n\n1. Open the request.\n2. Approve it.\n\n"
-        "## Afterwards\n\nNothing to do.\n",
-        "utf-8",
-    )
+    parts = [
+        "# Training",
+        "## Asking to Be Excused from a Training Session _(2026-11-11)_",
+        "A member can ask.",
+        "**Turning it on**:",
+        "1. Tick it: see **Limits** below.\n2. Save it.",
+        "**Asking**:",
+        "1. Open the session.\n2. Send the request (next section).",
+        long,
+        "Fill in the file:",
+        "| Column | Holds |\n| --- | --- |\n| A | B |",
+        "1. Open the request.\n2. Approve it.",
+        "## Afterwards",
+        "Nothing to do.",
+    ]
+    guide = tmp_path / "docs/training/02-training.md"
+    guide.write_text("\n\n".join(parts) + "\n", "utf-8")
     split_tasks(docs_site)
     page = (docs_site / "content/tasks/training/ask-to-be-excused-from-training.md").read_text(
         "utf-8"
@@ -256,10 +265,11 @@ def test_every_list_of_steps_is_in_sight(tmp_path: Path) -> None:
         "1. Open the session.",
         "<summary>More details</summary>",
         "</details>",
-        "**Deciding**:",
+        "Fill in the file:",
+        "| Column | Holds |",
         "1. Open the request.",
         "**Turning it on**:",
-        "1. Tick it.",
+        '1. Tick it: see **Limits** (under "More details" above).',
     ]
     places = [page.index(text) for text in order]
     assert places == sorted(places)
