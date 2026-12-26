@@ -792,7 +792,7 @@ async def _find(
     session: AsyncSession, wanted: list[tuple[str, int]], *, lock: bool = False
 ) -> list[dict[str, Any]]:
     """The items that still exist, with a token of what the admin saw: which
-    item, and its newest message."""
+    item, its newest message, and its status and notes."""
     rows = []
     # In one fixed order, so two deletes at once cannot lock each other out.
     for name, item_id in sorted(set(wanted))[:MAX_DELETE]:
@@ -802,6 +802,7 @@ async def _find(
         except HTTPException:
             continue
         replies = await _replies(session, kind, item_id, locking=lock)
+        newest = replies[-1].id if replies else 0
         rows.append(
             {
                 "kind": kind,
@@ -811,7 +812,7 @@ async def _find(
                 "href": kind.path(item_id),
                 "replies": len(replies),
                 "email_ids": [r.email_id for r in replies if r.email_id is not None],
-                "token": f"{name}-{item_id}-{replies[-1].id if replies else 0}",
+                "token": f"{name}-{item_id}-{newest}-{record_version(item)}",
             }
         )
     return rows
@@ -866,22 +867,23 @@ async def delete_inquiries(
     await check_csrf(request, auth[0])
     form = await request.form()
     tokens = {str(value) for value in form.getlist("item")}
-    matches = [re.fullmatch(r"(quote|contact)-([0-9]{1,9})-[0-9]{1,10}", t) for t in tokens]
+    pattern = r"(quote|contact)-([0-9]{1,9})-[0-9]{1,10}-[0-9a-f]{64}"
+    matches = [re.fullmatch(pattern, t) for t in tokens]
     rows = await _find(session, [(m[1], int(m[2])) for m in matches if m], lock=True)
     if any(row["token"] not in tokens or row["item"].ticket_id is not None for row in rows):
         return _confirm_page(
             request,
             auth,
             rows,
-            "Something here got a new message or became a ticket after you opened this page. "
-            "Nothing was deleted. Check the list, then try again.",
+            "Something here got a new message, new notes or status, or became a ticket after you "
+            "opened this page. Nothing was deleted. Open it to check, then try again.",
             409,
         )
     for row in rows:
         kind, item = row["kind"], row["item"]
         if row["email_ids"]:
             # The sent copies quote the person's message. One still waiting to
-            # go out is left for the worker.
+            # go out is left for the worker, which removes it afterwards.
             await session.execute(
                 delete(EmailOutbox).where(
                     EmailOutbox.id.in_(row["email_ids"]),

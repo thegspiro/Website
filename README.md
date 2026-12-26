@@ -116,8 +116,10 @@ one to:
   there. Someone who is already a contact keeps their department.
 - **Delete.** Tick spam in the lists, or open one and choose
   delete. After a confirmation page it is gone for good, with its private notes
-  and replies; only backups made earlier still hold it. One that became a
-  ticket cannot be deleted, because the ticket depends on it.
+  and replies; only backups made earlier still hold it. A reply still waiting
+  to be emailed is sent first, then removed. If something changes after the
+  confirmation page opens, nothing is deleted. One that became a ticket cannot
+  be deleted, because the ticket depends on it.
 
 A person who became a contact this way has no portal sign-in yet, so replies on
 their ticket are emailed to them in full, without files, and quiet-ticket

@@ -27,6 +27,7 @@ from app.models import (
     TicketMessage,
     TicketNote,
 )
+from app.routes.admin_inquiries import record_version
 from app.security import hash_password
 from app.ticket_followup import follow_up_tickets
 from tests.conftest import run_alembic
@@ -519,6 +520,60 @@ async def test_deleting_takes_the_replies_along(client, mail_on: Settings) -> No
     assert waiting.body_text.startswith("Second")
 
 
+@pytest.mark.parametrize("delivered", [True, False])
+async def test_a_deleted_inquirys_last_email_is_removed(
+    client, mail_on: Settings, delivered: bool  # noqa: ANN001, F811
+) -> None:
+    gone, kept = await _contact(email="spam@example.org"), await _contact()
+    await _admin(client)
+    for item in (gone, kept):
+        await _send(client, f"/admin/contacts/{item}", "reply", body=f"Reply {item}")
+    await _delete(client, f"contact={gone}")
+    tried: list[str] = []
+
+    def sender(_: Settings, row: EmailOutbox) -> None:
+        tried.append(row.to_addr)
+        if not delivered:
+            raise OSError("no route")
+
+    async with get_sessionmaker()() as session:
+        if not delivered:
+            await mail.send_pending(session, mail_on, utcnow(), sender)
+            # It stays while there are tries left.
+            assert len(await _all(EmailOutbox)) == 2
+            await session.execute(
+                update(EmailOutbox).values(attempts=mail.MAX_ATTEMPTS - 1, next_attempt_at=utcnow())
+            )
+            await session.commit()
+        await mail.send_pending(session, mail_on, utcnow() + timedelta(seconds=1), sender)
+    assert "spam@example.org" in tried
+    # Only the deleted one's email goes; the other is still shown on its page.
+    [row] = await _all(EmailOutbox)
+    assert row.body_text.startswith(f"Reply {kept}")
+    assert (row.sent_at if delivered else row.gave_up_at) is not None
+
+
+@pytest.mark.parametrize("change", [{"admin_notes": "A customer"}, {"status": "closed"}])
+async def test_new_notes_or_status_stop_the_delete(client, change) -> None:  # noqa: ANN001
+    item = await _contact()
+    await _admin(client)
+    html = (await client.get(f"/admin/inquiries/delete?contact={item}")).text
+    data = {
+        "csrf_token": _token(html, "csrf_token"),
+        "item": re.findall(r'name="item" value="([^"]+)"', html),
+    }
+    async with get_sessionmaker()() as session:
+        await session.execute(update(ContactMessage).values(**change))
+        await session.commit()
+    stale = await client.post("/admin/inquiries/delete", data=data)
+    assert stale.status_code == 409 and "Nothing was deleted" in stale.text
+    assert len(await _all(ContactMessage)) == 1
+    # The page that came back has the current state, so confirming it works.
+    data["item"] = re.findall(r'name="item" value="([^"]+)"', stale.text)
+    assert (await client.post("/admin/inquiries/delete", data=data)).status_code == 303
+    assert await _all(ContactMessage) == []
+
+
 async def test_a_new_message_or_ticket_stops_the_delete(client) -> None:  # noqa: ANN001
     item, other = await _contact(), await _quote()
     await _admin(client)
@@ -537,14 +592,16 @@ async def test_a_new_message_or_ticket_stops_the_delete(client) -> None:  # noqa
     assert "/admin/inquiries/delete" not in (await client.get(page)).text
     html, _ = await _delete(client, f"contact={item}")
     assert "already a ticket" in html and len(await _all(ContactMessage)) == 1
-    forged = {**data, "item": [f"contact-{item}-{(await _all(InquiryReply))[-1].id}"]}
+    [now] = await _all(ContactMessage)
+    newest = (await _all(InquiryReply))[-1].id
+    forged = {**data, "item": [f"contact-{item}-{newest}-{record_version(now)}"]}
     assert (await client.post("/admin/inquiries/delete", data=forged)).status_code == 409
     assert len(await _all(ContactMessage)) == 1
 
 
 async def test_delete_needs_sign_in_and_token(client) -> None:  # noqa: ANN001
     item = await _contact()
-    data = {"item": f"contact-{item}-0"}
+    data = {"item": f"contact-{item}-0-{'0' * 64}"}
     assert (await client.get(f"/admin/inquiries/delete?contact={item}")).status_code == 303
     assert (await client.post("/admin/inquiries/delete", data=data)).status_code == 303
     await _admin(client)

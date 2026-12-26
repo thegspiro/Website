@@ -23,7 +23,7 @@ from email.message import EmailMessage
 from email.utils import formataddr, make_msgid
 
 from loguru import logger
-from sqlalchemy import Select, exists, func, or_, select
+from sqlalchemy import Select, delete, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.admin_auth import utcnow
@@ -491,6 +491,30 @@ async def _claim(session: AsyncSession, now: datetime) -> list[int]:
     return ids
 
 
+async def _forget_deleted_inquiries(session: AsyncSession) -> None:
+    """Remove finished replies whose inquiry was deleted while they waited.
+
+    They hold the person's address and message, so they go once they have been
+    sent or given up on. The ids are read first: deleting by id locks only
+    those rows, not the whole outbox."""
+    ids = list(
+        (
+            await session.execute(
+                select(EmailOutbox.id).where(
+                    EmailOutbox.kind == INQUIRY_REPLY,
+                    or_(EmailOutbox.sent_at.is_not(None), EmailOutbox.gave_up_at.is_not(None)),
+                    ~exists().where(InquiryReply.email_id == EmailOutbox.id),
+                    ~exists().where(TicketMessage.email_id == EmailOutbox.id),
+                )
+            )
+        ).scalars()
+    )
+    if ids:
+        await session.execute(delete(EmailOutbox).where(EmailOutbox.id.in_(ids)))
+        logger.info("removed {} email(s) of deleted inquiries", len(ids))
+    await session.commit()
+
+
 async def send_pending(
     session: AsyncSession, settings: Settings, now: datetime, sender: Sender = send_smtp
 ) -> tuple[int, int]:
@@ -541,6 +565,7 @@ async def send_pending(
             row.sent_at = now
             row.last_error = ""
         await session.commit()
+    await _forget_deleted_inquiries(session)
     if sent:
         logger.info("sent {} email(s)", sent)
     return sent, failed
