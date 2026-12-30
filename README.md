@@ -524,6 +524,10 @@ in with their password and authenticator code.
 The follow-up upgrade (migration `20261230_0012`) adds one empty table. Rolling
 it back (`alembic downgrade 20261225_0011`) deletes the follow-ups.
 
+The sales upgrade (migration `20261230_0013`) adds two columns and changes no
+existing quote or request. Rolling it back (`alembic downgrade 20261230_0012`)
+drops them: quotes stay but are no longer tied to a request.
+
 ### Server commands
 
 ```sh
