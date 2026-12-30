@@ -1,0 +1,44 @@
+{% extends "admin/layout.html" %}
+{% from "_macros.html" import text_field, field_error, described %}
+{% block title %}{{ "Change lead" if lead else "Add a lead" }} · Admin · The Logbook{% endblock %}
+{% block admin %}
+<p>{% if lead %}<a href="/admin/quotes/{{ lead.id }}">Back without saving</a>{% else %}<a href="/admin/sales">Sales board</a>{% endif %}</p>
+<h1>{% if lead %}{{ lead.department_name }}{% else %}Add a lead{% endif %}</h1>
+{% if errors %}<div class="notice" role="alert">It was not saved yet. Check the marked boxes.</div>{% endif %}
+{% if not lead %}<p>For a department you heard from some other way than the website form. They are not emailed.</p>{% endif %}
+<form class="form" method="post" action="/admin/leads{% if lead %}/{{ lead.id }}{% endif %}" novalidate>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  {% if lead %}<input type="hidden" name="version" value="{{ version }}">{% endif %}
+  {{ text_field("department_name", "Department", values, errors, required=True, autocomplete="off") }}
+  {{ text_field("contact_name", "Who you talked to", values, errors, required=True, autocomplete="off") }}
+  {{ text_field("contact_role", "Their role", values, errors, autocomplete="off", hint="For example Chief, President or IT lead") }}
+  {{ text_field("email", "Email", values, errors, type="email", autocomplete="off", maxlength=254, hint="Give an email address or a phone number. You need the email to send a quote.") }}
+  {{ text_field("phone", "Phone", values, errors, type="tel", autocomplete="off", maxlength=40) }}
+  {{ text_field("location", "Location", values, errors, autocomplete="off") }}
+  <div class="field{% if errors.get('source') %} has-error{% endif %}">
+    <label for="source">How you heard from them</label>
+    <select id="source" name="source"{{ described(errors, "source") }}>
+      {% for key, label in sources.items() %}<option value="{{ key }}"{% if key == values.get("source") %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+    {{ field_error(errors, "source") }}
+  </div>
+  <div class="field{% if errors.get('services') %} has-error{% endif %}">
+    <fieldset{{ described(errors, "services") }}>
+      <legend>Help they want <span class="hint">(optional)</span></legend>
+      {% for key, label in services.items() %}
+      <label><input type="checkbox" name="services" value="{{ key }}"{% if key in values.get("services", []) %} checked{% endif %}> {{ label }}</label>
+      {% endfor %}
+    </fieldset>
+    {{ field_error(errors, "services") }}
+  </div>
+  {% if not lead %}
+  <div class="field{% if errors.get('notes') %} has-error{% endif %}">
+    <label for="notes">Private notes <span class="hint">(optional; only admins see these)</span></label>
+    <textarea id="notes" name="notes" maxlength="10000"{{ described(errors, "notes") }}>{{ values.get("notes", "") }}</textarea>
+    {{ field_error(errors, "notes") }}
+  </div>
+  {{ text_field("due_on", "Follow up on", values, errors, type="date", maxlength=10) }}
+  {% endif %}
+  <button class="button" type="submit">{{ "Save" if lead else "Add lead" }}</button>
+</form>
+{% endblock %}

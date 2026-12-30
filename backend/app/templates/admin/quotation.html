@@ -3,7 +3,7 @@
 {% macro err(name) -%}{% if errors.get(name) %}<p class="field-error" id="{{ name }}-error">{{ errors[name] }}</p>{% endif %}{%- endmacro %}
 {% macro aria(name) -%}{% if errors.get(name) %} aria-invalid="true" aria-describedby="{{ name }}-error"{% endif %}{%- endmacro %}
 {% block admin %}
-<p><a href="/admin/departments/{{ dept.id }}#quotes">{{ dept.name }}</a></p>
+<p><a href="/admin/departments/{{ dept.id }}#quotes">{{ dept.name }}</a> · <a href="/admin/sales">Sales board</a></p>
 <h1>{% if quote %}Quote #{{ quote.id }}: {{ quote.title }}{% else %}New quote for {{ dept.name }}{% endif %}</h1>
 {% if quote %}
 <p class="badge-row">
@@ -13,13 +13,15 @@
   {% if quote.decided_at %}<span class="hint">{{ status_labels[quote.status] }} {{ quote.decided_at.strftime("%Y-%m-%d %H:%M") }} UTC</span>{% endif %}
 </p>
 {% endif %}
+{% if source %}<p>For <a href="/admin/quotes/{{ source.id }}">{{ source.contact_name }}'s request</a>{% if source.services %}: {% for s in source.services %}{{ service_labels.get(s, s) }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}.</p>{% endif %}
+{% if not can_open and (quote is none or quote.status in ("draft", "sent")) %}<div class="notice">Nobody at {{ dept.name }} can open this quote yet, and sending it emails no one: their primary contact has no portal sign-in. <a href="/admin/departments/{{ dept.id }}#contacts">Create an invite link</a> for them first.</div>{% endif %}
 {% if problem %}<div class="notice" role="alert">{{ problem }}</div>{% endif %}
 {% if errors %}<div class="notice" role="alert">Check the boxes marked below.{% if errors.get("items") %} {{ errors["items"] }}.{% endif %}</div>{% endif %}
 
 {% if quote is none or quote.status == "draft" %}
 <form class="form quote-form" method="post" action="{% if quote %}/admin/quotations/{{ quote.id }}{% else %}/admin/departments/{{ dept.id }}/quotes{% endif %}" novalidate>
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-  {% if quote %}<input type="hidden" name="version" value="{{ version }}">{% endif %}
+  {% if quote %}<input type="hidden" name="version" value="{{ version }}">{% elif source %}<input type="hidden" name="request" value="{{ source.id }}">{% endif %}
   <div class="field{% if errors.get('title') %} has-error{% endif %}">
     <label for="title">Title</label>
     <input id="title" name="title" type="text" maxlength="200" required value="{{ values.get('title', '') }}"{{ aria('title') }}>

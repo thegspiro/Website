@@ -1,0 +1,38 @@
+{% extends "admin/layout.html" %}
+{% block title %}Quotes · Admin · The Logbook{% endblock %}
+{% block admin %}
+<p><a href="/admin/sales">Sales board</a></p>
+<h1>Quotes</h1>
+<form method="get" action="/admin/quotations" class="toolbar">
+  <label for="status">Show status</label>
+  <select id="status" name="status">
+    <option value="">All</option>
+    {% for key, label in status_labels.items() %}<option value="{{ key }}"{% if key == status %} selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select>
+  <button class="button secondary" type="submit">Filter</button>
+</form>
+{% if rows %}
+<table class="admin-table">
+  <thead><tr><th scope="col">Quote</th><th scope="col">Department</th><th scope="col">Status</th><th scope="col">Total</th><th scope="col">Sent (UTC)</th><th scope="col">Valid until</th></tr></thead>
+  <tbody>
+  {% for row in rows %}
+  <tr>
+    <td data-label="Quote"><a href="/admin/quotations/{{ row.q.id }}">#{{ row.q.id }} {{ row.q.title }}</a></td>
+    <td data-label="Department"><a href="/admin/departments/{{ row.dept.id }}">{{ row.dept.name }}</a></td>
+    <td data-label="Status">{% if row.expired %}<span class="badge overdue">Expired</span>{% else %}<span class="badge quote-{{ row.q.status }}">{{ status_labels[row.q.status] }}</span>{% endif %}</td>
+    <td data-label="Total">{{ money(row.q.total_cents) }}</td>
+    <td class="cell-date" data-label="Sent (UTC)">{{ row.q.sent_at.strftime("%Y-%m-%d") if row.q.sent_at else "Not sent" }}</td>
+    <td class="cell-date" data-label="Valid until">{{ row.q.valid_until.isoformat() if row.q.valid_until else "No limit" }}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}<p>None.</p>{% endif %}
+{% if page > 1 or has_next %}
+<nav aria-label="Pages of quotes"><p>
+  {% if page > 1 %}<a href="/admin/quotations?status={{ status }}&amp;page={{ page - 1 }}">Newer quotes</a>{% endif %}
+  {% if page > 1 and has_next %} · {% endif %}
+  {% if has_next %}<a href="/admin/quotations?status={{ status }}&amp;page={{ page + 1 }}">Older quotes</a>{% endif %}
+</p></nav>
+{% endif %}
+{% endblock %}

@@ -206,14 +206,37 @@ page to move them to the portal; once they sign up, they get the usual notices.
   ticket page shows the date, or why there is none.
   `TICKET_AUTO_RESOLVE_DAYS=0` turns this off. The worker checks hourly.
 
+### Sales board
+
+**Sales** in the admin menu shows every open sale by stage: new, talking,
+writing a quote, quote sent. Below are the ones won and lost in the last 90
+days. Each card has its value, its next follow-up date and how long it has been
+there. The stage comes from the request and its quotes, so cards move by
+themselves:
+
+- **New** has not been answered. **Talking** has, or became a ticket that is
+  still open.
+- **Won** means a quote was accepted. **Lost** means the last quote was
+  declined, or the request was closed without one. A withdrawn quote does not
+  count.
+
+**Add a lead** is for a department that called or that you met. Your notes are
+kept as private notes and are never emailed or shown to them. Without an email
+address you can't reply, make a ticket or write a quote until you add one.
+
+**All quotes** lists every quote, by status if you like.
+
 ### Quotes
 
-On a department's page, choose **Write a quote**. Add up to 8 lines, each a
+On a quote request's page, open **Write a quote** and choose the department, or
+name a new one; the person becomes a contact there. For a quote that did not
+start with a request, go to the department's page and choose **Write a quote**. Add up to 8 lines, each a
 service or prepaid support hours, with a quantity and a price each. Save it
 as a draft, check what the department will see, then press **Send**.
 
 - The department sees the quote under **Quotes** in the portal and accepts or
-  declines it. When email is on, their primary contact gets a link.
+  declines it. When email is on, their primary contact gets a link, once they
+  have a portal sign-in. The quote's page warns you if they don't.
 - Accepting adds the hours lines to the department's support hours, and you
   get an email.
 - A sent quote can't be changed. Withdraw it and use **Copy to a new draft**.
@@ -495,6 +518,10 @@ in with their password and authenticator code.
 
 The follow-up upgrade (migration `20261230_0012`) adds one empty table. Rolling
 it back (`alembic downgrade 20261225_0011`) deletes the follow-ups.
+
+The sales upgrade (migration `20261230_0013`) adds two columns and changes no
+existing quote or request. Rolling it back (`alembic downgrade 20261230_0012`)
+drops them: quotes stay but are no longer tied to a request.
 
 ### Server commands
 

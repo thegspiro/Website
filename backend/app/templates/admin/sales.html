@@ -1,0 +1,57 @@
+{% extends "admin/layout.html" %}
+{% block title %}Sales · Admin · The Logbook{% endblock %}
+{% macro days(n) %}{{ "today" if n == 0 else ("1 day" if n == 1 else n ~ " days") }}{% endmacro %}
+{% block admin %}
+<div class="page-head">
+  <h1>Sales</h1>
+  <p class="badge-row"><a class="button" href="/admin/leads/new">Add a lead</a> <a class="button secondary" href="/admin/quotations">All quotes</a></p>
+</div>
+<div class="sales-board">
+  {% for stage in board.stages %}
+  <section aria-labelledby="stage-{{ stage.key }}">
+    <h2 id="stage-{{ stage.key }}">{{ stage.name }} <span>{{ stage.cards|length }}</span></h2>
+    {% if stage.cents %}<p class="sales-total">{{ money(stage.cents) }}</p>{% endif %}
+    {% if stage.cards %}
+    <ul>
+      {% for c in stage.cards %}
+      <li><a class="sales-card" href="{{ c.href }}">
+        <b>{{ c.title }}</b>
+        <span>{{ c.about }}</span>
+        {% if c.cents is not none %}<strong>{{ money(c.cents) }}</strong>{% endif %}
+        <span class="sales-foot">
+          {% if c.waiting and stage.key == "sent" %}<em class="is-late">They wrote back</em>
+          {% elif c.expired %}<em class="is-late">Expired</em>
+          {% elif c.next %}<em{% if c.late %} class="is-late"{% endif %}>Follow up {{ c.next.isoformat() }}</em>
+          {% elif stage.key == "new" or c.waiting %}<em>Not answered yet</em>
+          {% else %}<em class="is-missing">No follow-up set</em>{% endif %}
+          <small>{{ days(c.days) }}</small>
+        </span>
+      </a></li>
+      {% endfor %}
+    </ul>
+    {% else %}<p class="hint">Nothing here.</p>{% endif %}
+  </section>
+  {% endfor %}
+</div>
+<p class="hint">Sales move along by themselves as you answer, write and send quotes. The number of days is how long each has been at its stage; "Talking" counts from the day you first heard from them.</p>
+
+<div class="sales-done">
+  {% for key, name in (("won", "Won"), ("lost", "Lost")) %}{% set list = board[key] %}
+  <section aria-labelledby="stage-{{ key }}">
+    <h2 id="stage-{{ key }}">{{ name }} in the last {{ board.days }} days <span>{{ list.cards|length }}</span></h2>
+    {% if list.cards %}
+    {% if list.cents %}<p class="sales-total">{{ money(list.cents) }}</p>{% endif %}
+    <ul>
+      {% for c in list.cards %}
+      <li><a class="sales-card" href="{{ c.href }}">
+        <b>{{ c.title }}</b>
+        <span>{{ c.about }}</span>
+        <span class="sales-foot"><strong>{{ money(c.cents) if c.cents is not none else "No quote" }}</strong><small>{{ c.since.strftime("%Y-%m-%d") }}</small></span>
+      </a></li>
+      {% endfor %}
+    </ul>
+    {% else %}<p class="hint">None yet.</p>{% endif %}
+  </section>
+  {% endfor %}
+</div>
+{% endblock %}

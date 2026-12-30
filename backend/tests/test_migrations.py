@@ -316,3 +316,41 @@ def test_follow_up_migration_round_trips_and_keeps_departments(migrated: None) -
         with engine.begin() as conn:
             conn.exec_driver_sql("DELETE FROM departments WHERE id = 940")
         engine.dispose()
+
+
+def test_sales_migration_round_trips_and_keeps_quotes(migrated: None) -> None:
+    engine = create_engine(os.environ["DATABASE_URL_SYNC"])
+    try:
+        run_alembic("downgrade", "20261230_0012")
+        assert "quote_request_id" not in _columns("quotes")
+        assert "source" not in _columns("quote_requests")
+        with engine.begin() as conn:
+            conn.exec_driver_sql(
+                "INSERT INTO departments (id, name, department_type, location, hosting,"
+                " admin_notes) VALUES (950, 'Sold FD', 'volunteer', '', 'unknown', '')"
+            )
+            conn.exec_driver_sql(
+                "INSERT INTO quotes (id, department_id, title, status, note, total_cents)"
+                " VALUES (951, 950, 'Setup', 'sent', '', 100)"
+            )
+            conn.exec_driver_sql(
+                "INSERT INTO quote_requests (id, department_name, department_type, location,"
+                " contact_name, contact_role, email, phone, hosting, services, timeline, message,"
+                " status, admin_notes, ip_hash) VALUES (952, 'Sold FD', '', '', 'A', '',"
+                " 'a@example.org', '', '', '[]', '', '', 'new', '', '')"
+            )
+        run_alembic("upgrade", "head")
+        run_alembic("upgrade", "head")
+        with engine.begin() as conn:
+            source = conn.exec_driver_sql("SELECT source FROM quote_requests WHERE id = 952")
+            assert source.scalar_one() == "website"
+            conn.exec_driver_sql("UPDATE quotes SET quote_request_id = 952 WHERE id = 951")
+            # Deleting a request leaves its quotes, on their own.
+            conn.exec_driver_sql("DELETE FROM quote_requests WHERE id = 952")
+            left = conn.exec_driver_sql("SELECT quote_request_id FROM quotes WHERE id = 951")
+            assert left.scalar_one() is None
+    finally:
+        with engine.begin() as conn:
+            conn.exec_driver_sql("DELETE FROM quote_requests WHERE id = 952")
+            conn.exec_driver_sql("DELETE FROM departments WHERE id = 950")
+        engine.dispose()

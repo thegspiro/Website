@@ -1,16 +1,17 @@
 {% extends "admin/layout.html" %}
 {% block title %}Quote request · Admin · The Logbook{% endblock %}
 {% block admin %}
-<p><a href="/admin/inquiries#quotes">All quote requests</a></p>
+<p><a href="/admin/inquiries#quotes">All quote requests</a> · <a href="/admin/sales">Sales board</a></p>
 <h1>{{ item.department_name }}</h1>
 {% set details %}
 <dl class="details">
   <dt>Received (UTC)</dt><dd>{{ item.created_at.strftime("%Y-%m-%d %H:%M") }}</dd>
+  <dt>Came from</dt><dd>{{ source_labels.get(item.source, item.source) }}{% if item.source != "website" %} · <a href="/admin/leads/{{ item.id }}">Change details</a>{% endif %}</dd>
   <dt>Department type</dt><dd>{{ item.department_type or "Not given" }}</dd>
   <dt>Members</dt><dd>{{ item.member_count if item.member_count is not none else "" }}</dd>
   <dt>Location</dt><dd>{{ item.location }}</dd>
   <dt>Contact</dt><dd>{{ item.contact_name }}{% if item.contact_role %}, {{ item.contact_role }}{% endif %}</dd>
-  <dt>Email</dt><dd><a href="mailto:{{ item.email }}">{{ item.email }}</a></dd>
+  <dt>Email</dt><dd>{% if item.email %}<a href="mailto:{{ item.email }}">{{ item.email }}</a>{% else %}Not given{% endif %}</dd>
   <dt>Phone</dt><dd>{{ item.phone }}</dd>
   <dt>Hosting</dt><dd>{{ item.hosting or "Not given" }}</dd>
   <dt>Help wanted</dt><dd>{{ item.services|join(", ") }}</dd>

@@ -28,6 +28,7 @@ async def test_admin_has_its_own_shell(client) -> None:  # noqa: ANN001
         "/admin",
         "/admin/tickets",
         "/admin/inquiries",
+        "/admin/sales",
         "/admin/follow-ups",
         "/admin/departments",
         "/admin/canned",

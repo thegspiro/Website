@@ -1,0 +1,40 @@
+{#- The Quotes card on a quote request's page. -#}
+<section class="card stack" id="quotations">
+  <h2>Quotes</h2>
+  {% if quotations %}
+  <ul class="mini-list">
+    {% for q in quotations %}<li><a href="/admin/quotations/{{ q.id }}">#{{ q.id }} {{ q.title }}</a><br>{{ money(q.total_cents) }} · {{ quote_labels[q.status] }}</li>{% endfor %}
+  </ul>
+  {% endif %}
+  {% if item.email %}
+  {% if known %}
+  <form method="post" action="{{ action }}/quotation">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button class="button secondary" type="submit">Write a quote{% if quotations %} again{% endif %}</button>
+    <p class="hint">For {{ known[1].name }}, where {{ known[0].name }} is a contact.</p>
+  </form>
+  {% else %}
+  <details{% if quote_errors %} open{% endif %}>
+    <summary>Write a quote</summary>
+    <form class="form" method="post" action="{{ action }}/quotation">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <p class="hint">Makes {{ person }} a contact of the department. They are not emailed until you send the quote.</p>
+      <div class="field{% if quote_errors.get('department') %} has-error{% endif %}">
+        <label for="quote-department">Department</label>
+        <select id="quote-department" name="department">
+          <option value="new"{% if quote_values.department == "new" %} selected{% endif %}>New department</option>
+          {% for d in departments %}<option value="{{ d.id }}"{% if quote_values.department == d.id|string %} selected{% endif %}>{{ d.name }}</option>{% endfor %}
+        </select>
+        {% if quote_errors.get("department") %}<p class="field-error">{{ quote_errors.department }}</p>{% endif %}
+      </div>
+      <div class="field{% if quote_errors.get('department_name') %} has-error{% endif %}">
+        <label for="quote-department-name">New department's name <span class="hint">(not used if you chose one above)</span></label>
+        <input id="quote-department-name" name="department_name" type="text" maxlength="200" value="{{ quote_values.department_name }}">
+        {% if quote_errors.get("department_name") %}<p class="field-error">{{ quote_errors.department_name }}</p>{% endif %}
+      </div>
+      <button class="button secondary" type="submit">Start the quote</button>
+    </form>
+  </details>
+  {% endif %}
+  {% elif not quotations %}<p class="hint">Add their email address to send them a quote.</p>{% endif %}
+</section>
