@@ -535,6 +535,10 @@ The sales upgrade (migration `20261230_0013`) adds two columns and changes no
 existing quote or request. Rolling it back (`alembic downgrade 20261230_0012`)
 drops them: quotes stay but are no longer tied to a request.
 
+The lost sales upgrade (migration `20261230_0014`) adds two empty columns to
+quotes and to quote requests. Rolling it back (`alembic downgrade
+20261230_0013`) deletes the reasons saved in them.
+
 ### Server commands
 
 ```sh
