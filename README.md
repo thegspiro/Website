@@ -548,7 +548,7 @@ defaults and validation. No secret has a default.
 
 ```sh
 cd backend
-python3.13 -m venv .venv && . .venv/bin/activate
+python3.15 -m venv .venv && . .venv/bin/activate
 pip install -r requirements-dev.txt
 black --check . && isort --check-only . && flake8
 ```
@@ -567,7 +567,7 @@ python -m pytest
 Without those two variables the integration tests are skipped and the unit
 tests still run.
 
-The customer portal (Node 22):
+The customer portal (Node 26):
 
 ```sh
 cd frontend
