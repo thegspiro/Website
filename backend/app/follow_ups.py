@@ -162,7 +162,7 @@ def _row(target: str, item_id: int, kind: str, icon: str, **values: Any) -> dict
 
 
 # Quotes that ended a sale without winning it, as the sales board counts them.
-LOST = Quote.status == "declined"
+LOST = or_(Quote.status == "declined", and_(Quote.status == "withdrawn", Quote.lost_reason != ""))
 
 
 def _joined(*parts: str) -> str:
