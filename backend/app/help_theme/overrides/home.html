@@ -1,9 +1,7 @@
 {#- The help home page (index.md opts in with "template: home.html"). Laid
     over The Logbook's own home.html by the website: the product pitch lives
-    on the website's home page, so here a search box over the help tasks
-    leads into the page's own lists of common tasks and subjects.
-    static/js/help-tasks.js fills in the results as the visitor types. Enter,
-    or the last result, searches every guide with the theme's own search. -#}
+    on the website's home page, so here a search box leads into the page's own
+    lists of common tasks and subjects (see partials/lb-find.html). -#}
 {% extends "main.html" %}
 
 {% block tabs %}
@@ -13,16 +11,8 @@
       <div class="lb-help-hero__text">
         <h1 class="lb-help-hero__title">What do you need to do?</h1>
         {% if "material/search" in config.plugins %}
-          <form class="lb-find" role="search" data-lb-find data-lb-index="{{ 'tasks/search.json' | url }}" data-lb-base="{{ '.' | url }}">
-            <label class="lb-find__box">
-              {% include ".icons/material/magnify.svg" %}
-              <span class="lb-find__label">Search help</span>
-              <input type="search" name="q" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="100" placeholder="Try “swap a shift”">
-            </label>
-            <p class="lb-find__status" role="status"></p>
-            <ul class="lb-find__results" hidden></ul>
-          </form>
-          <script src="/static/js/help-tasks.js" defer></script>
+          {% set lb_example = "Try “swap a shift”, or paste an error" %}
+          {% include "partials/lb-find.html" %}
         {% endif %}
       </div>
       <img class="lb-help-hero__station" src="/static/img/station/station.svg" width="1067" height="774" alt="">

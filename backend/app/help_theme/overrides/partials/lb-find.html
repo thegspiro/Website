@@ -1,0 +1,14 @@
+{#- The large search box: on Help home and on Fix a problem. static/js/
+    help-find.js finds the answers and static/js/help-tasks.js lists them as
+    the visitor types. The last result searches every guide with the theme's
+    own search. lb_example is what the empty box says. -#}
+<form class="lb-find" role="search" data-lb-find data-lb-index="{{ 'tasks/search.json' | url }}" data-lb-base="{{ '.' | url }}">
+  <label class="lb-find__box">
+    {% include ".icons/material/magnify.svg" %}
+    <span class="lb-find__label">Search help</span>
+    <input type="search" name="q" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="1000" placeholder="{{ lb_example }}">
+  </label>
+  <p class="lb-find__status" role="status"></p>
+  <ul class="lb-find__results" hidden></ul>
+</form>
+<script src="/static/js/help-tasks.js" defer></script>
