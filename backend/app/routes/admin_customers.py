@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import hashlib
-import hmac
 import re
 from datetime import timedelta
 from typing import Any
@@ -31,7 +30,7 @@ from app.attachments import (
 from app.config import Settings, get_settings
 from app.db import get_session
 from app.follow_ups import panel
-from app.forms import PHONE_RE, Text, _email, errors_by_field
+from app.forms import PHONE_RE, Text, _email, errors_by_field, fits_text
 from app.history import NOTE_KIND_LABELS, department_history
 from app.mail import (
     delivery_text,
@@ -65,7 +64,7 @@ from app.models import (
 )
 from app.portal_auth import end_all_sessions
 from app.quotes import QUOTE_STATUS_LABELS, money
-from app.security import new_token, token_hash
+from app.security import new_token, same_text, token_hash
 from app.support import (
     PRIORITY_LABELS,
     TICKET_CLOSED,
@@ -416,7 +415,7 @@ async def update_department(
     await check_csrf(request, auth[0])
     values = await _form_dict(request)
     dept = await _get_department(session, dept_id, lock=True)
-    if not hmac.compare_digest(values.get("version", ""), department_version(dept)):
+    if not same_text(values.get("version", ""), department_version(dept)):
         await session.rollback()
         raise HTTPException(
             status_code=409,
@@ -858,6 +857,7 @@ async def _ticket_page(
             "body": body,
             "version": ticket_version(ticket, rows[-1][0].id if rows else None),
             "time_form": None,
+            "note_draft": "",
             "chosen_status": None,
             **(extra or {}),
         },
@@ -919,7 +919,7 @@ async def ticket_reply(
         await session.rollback()
         raise HTTPException(status_code=422, detail="Unknown status")
     current = ticket_version(ticket, await _last_message_id(session, ticket.id, locking=True))
-    if not hmac.compare_digest(str(form.get("version") or ""), current):
+    if not same_text(str(form.get("version") or ""), current):
         # Show the latest conversation with the unsent draft kept in the box,
         # so the admin can read what changed and send again.
         return await _ticket_page(
@@ -936,7 +936,7 @@ async def ticket_reply(
         )
     # A refused reply keeps the status the admin chose, as well as the text.
     kept = {"chosen_status": new_status}
-    if len(body) > 20000:
+    if len(body) > 20000 or not fits_text(body):
         return await _ticket_page(
             request,
             session,
@@ -1085,7 +1085,7 @@ async def ticket_answer(
     problem, code = "", 422
     if contact is None:
         problem, code = "This contact answers in the portal. Nothing was added.", 409
-    elif not hmac.compare_digest(str(form.get("version") or ""), current):
+    elif not same_text(str(form.get("version") or ""), current):
         problem = (
             "This ticket changed after you opened it. Read the latest messages, "
             "then add the answer again. It has not been added yet."
@@ -1095,7 +1095,7 @@ async def ticket_answer(
         problem, code = "This ticket is closed. Change its status first.", 409
     elif not body:
         problem = "Paste their answer first."
-    elif len(body) > 20000:
+    elif len(body) > 20000 or not fits_text(body):
         problem = "The answer is too long."
     if problem:
         return await _ticket_page(

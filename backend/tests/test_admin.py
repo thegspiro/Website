@@ -78,6 +78,22 @@ async def test_full_sign_in_and_sign_out(client) -> None:  # noqa: ANN001
     assert (await client.get("/admin")).status_code == 303
 
 
+async def test_signing_out_clears_the_secure_cookie(client, monkeypatch) -> None:  # noqa: ANN001
+    secret = pyotp.random_base32()
+    await _make_admin(secret)
+    await _sign_in(client, secret)
+    csrf = _token((await client.get("/admin")).text, "csrf_token")
+    monkeypatch.setattr(get_settings(), "cookie_secure", True)
+    token = client.cookies["lb_admin"]
+    out = await client.post(
+        "/admin/logout", data={"csrf_token": csrf}, headers={"Cookie": f"__Host-lb_admin={token}"}
+    )
+    cleared = out.headers["set-cookie"]
+    assert cleared.startswith("__Host-lb_admin=") and "Max-Age=0" in cleared
+    # Without Secure, browsers ignore anything about a __Host- cookie.
+    assert "Secure" in cleared and "Path=/" in cleared
+
+
 async def test_password_alone_does_not_reach_dashboard(client) -> None:  # noqa: ANN001
     await _make_admin(pyotp.random_base32())
     await _password_step(client)

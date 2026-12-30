@@ -580,3 +580,40 @@ async def test_shared_links_show_the_station_picture(client) -> None:  # noqa: A
     width, height = (int.from_bytes(picture.content[n : n + 4], "big") for n in (16, 20))
     assert f'og:image:width" content="{width}"' in html
     assert f'og:image:height" content="{height}"' in html
+
+
+ADMIN_ADDRESSES = [
+    "/admin",
+    "/admin/sales",
+    "/admin/quotations",
+    "/admin/quotations/1",
+    "/admin/follow-ups",
+    "/admin/prices",
+    "/admin/leads/new",
+    "/admin/departments/1/history",
+    "/admin/tickets/1",
+]
+
+
+@pytest.mark.parametrize("path", ADMIN_ADDRESSES)
+async def test_trailing_slash_of_an_admin_page_redirects(client, path: str) -> None:  # noqa: ANN001
+    response = await client.get(f"{path}/")
+    assert response.status_code == 301
+    assert response.headers["location"] == path
+
+
+async def test_trailing_slash_of_a_form_address_is_not_a_page(client) -> None:  # noqa: ANN001
+    assert (await client.get("/admin/sync/")).status_code == 404
+
+
+@pytest.mark.parametrize("path", [*PAGES, "/quote", "/contact", "/robots.txt", "/sitemap.xml"])
+async def test_pages_answer_head_like_get(client, path: str) -> None:  # noqa: ANN001
+    response = await client.head(path)
+    assert response.status_code == 200
+    assert response.headers["content-type"] == (await client.get(path)).headers["content-type"]
+
+
+async def test_health_checks_answer_head(client) -> None:  # noqa: ANN001
+    assert (await client.head("/healthz")).status_code == 200
+    assert (await client.head("/readyz")).status_code == 200
+    assert (await client.head("/no-such-page")).status_code == 404

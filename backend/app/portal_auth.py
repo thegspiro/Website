@@ -15,7 +15,6 @@ session's CSRF token in `X-CSRF-Token`.
 
 from __future__ import annotations
 
-import hmac
 import re
 from datetime import timedelta
 from urllib.parse import urlsplit
@@ -28,7 +27,7 @@ from app.admin_auth import utcnow
 from app.config import Settings, get_settings
 from app.db import get_session
 from app.models import CustomerAuditLog, CustomerSession, CustomerUser, Department
-from app.security import client_ip, ip_hash, new_token, token_hash
+from app.security import client_ip, ip_hash, new_token, same_text, token_hash
 
 PORTAL_HEADER = "logbook-portal"
 PASSWORD_STAGE_MINUTES = 10
@@ -255,6 +254,6 @@ async def _signed_in_customer(
         raise HTTPException(status_code=401, detail="Sign in to continue")
     if request.method not in ("GET", "HEAD"):
         supplied = request.headers.get("x-csrf-token", "")
-        if not supplied or not hmac.compare_digest(supplied, customer_session.csrf_token):
+        if not supplied or not same_text(supplied, customer_session.csrf_token):
             raise HTTPException(status_code=403, detail="Reload the page and try again")
     return Customer(customer_session, user, department)

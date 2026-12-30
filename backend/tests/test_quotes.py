@@ -430,3 +430,52 @@ async def test_locking_item_read_sees_edits_made_while_waiting(client) -> None: 
         locked = await quote_items(waiting, quote_id, locking=True)
         assert locked[0].description == "On-site install"
         await waiting.rollback()
+
+
+def test_a_total_the_database_cannot_hold_is_refused() -> None:
+    row = {"item-0-description": "Setup", "item-0-quantity": "21", "item-0-price": "1000000"}
+    items, errors = parse_items(row)
+    assert not errors and items[0].line_cents == 2_100_000_000
+    _, errors = parse_items({**row, "item-0-quantity": "22"})
+    assert errors == {"items": "A quote can add up to $21,474,836.47 at most"}
+
+
+@integration
+async def test_a_quote_that_is_too_large_is_sent_back(client) -> None:  # noqa: ANN001
+    dept_id = await _make_department()
+    await _admin(client)
+    page = await client.get(f"/admin/departments/{dept_id}/quotes/new")
+    refused = await client.post(
+        f"/admin/departments/{dept_id}/quotes",
+        data={
+            "csrf_token": _token(page.text, "csrf_token"),
+            **QUOTE_FORM,
+            "item-0-quantity": "10000",
+            "item-0-price": "1000000",
+        },
+    )
+    assert refused.status_code == 422
+    assert "A quote can add up to $21,474,836.47 at most" in refused.text
+
+
+@integration
+async def test_a_sent_quote_shows_whole_quantities(client) -> None:  # noqa: ANN001
+    _, dept_id = await _signed_in_customer(client)
+    client.cookies.clear()
+    await _admin(client)
+    quote_id = await _draft(client, dept_id)
+    await _send(client, quote_id)
+    page = await client.get(f"/admin/quotations/{quote_id}")
+    assert '<td data-label="Quantity">10</td>' in page.text
+
+
+@integration
+async def test_a_mangled_version_counts_as_changed(client) -> None:  # noqa: ANN001
+    dept_id = await _make_department()
+    await _admin(client)
+    quote_id = await _draft(client, dept_id)
+    csrf = _token((await client.get(f"/admin/quotations/{quote_id}")).text, "csrf_token")
+    refused = await client.post(
+        f"/admin/quotations/{quote_id}", data={"csrf_token": csrf, "version": "é", **QUOTE_FORM}
+    )
+    assert refused.status_code == 409

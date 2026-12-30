@@ -833,3 +833,31 @@ async def test_ticket_version_sees_a_reply_committed_after_the_snapshot(db) -> N
         await admin.execute(select(Ticket).where(Ticket.id == ticket_id).with_for_update())
         assert await _last_message_id(admin, ticket_id, locking=True) == reply_id
         await admin.rollback()
+
+
+async def test_a_message_the_database_cannot_hold_is_refused(client) -> None:  # noqa: ANN001
+    me, _ = await _signed_in_customer(client)
+    body = "🚒" * 17000  # under 20,000 characters, over 65,535 bytes
+    opened = await client.post(
+        "/api/portal/tickets", json={"subject": "Login", "body": body}, headers=_write(me)
+    )
+    assert opened.status_code == 422 and "too long" in opened.json()["detail"]
+    created = await client.post(
+        "/api/portal/tickets", json={"subject": "Login", "body": "Help"}, headers=_write(me)
+    )
+    replied = await client.post(
+        f"/api/portal/tickets/{created.json()['id']}/messages",
+        json={"body": body},
+        headers=_write(me),
+    )
+    assert replied.status_code == 422
+
+
+async def test_a_mangled_csrf_token_is_refused(client) -> None:  # noqa: ANN001
+    await _signed_in_customer(client)
+    response = await client.post(
+        "/api/portal/tickets",
+        json={"subject": "Login", "body": "Help"},
+        headers={b"X-Requested-With": b"logbook-portal", b"X-CSRF-Token": b"\xe9"},
+    )
+    assert response.status_code == 403

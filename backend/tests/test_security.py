@@ -15,6 +15,7 @@ from app.security import (
     hash_password,
     ip_hash,
     make_form_token,
+    same_text,
     verify_password,
 )
 
@@ -111,3 +112,17 @@ def test_lockout_after_five_failures() -> None:
     assert not is_locked(user)
     register_failure(user)
     assert is_locked(user)
+
+
+def test_same_text_refuses_characters_outside_ascii() -> None:
+    assert same_text("abc", "abc")
+    assert same_text("é", "é")
+    for supplied in ("", "abd", "é", "🚒", "\ud800"):
+        assert not same_text(supplied, "abc")
+
+
+def test_a_mangled_form_token_is_refused() -> None:
+    settings = get_settings()
+    token = make_form_token(settings)
+    assert not check_form_token(settings, token, "é")
+    assert not check_form_token(settings, "1.é.é", "1.é.é")

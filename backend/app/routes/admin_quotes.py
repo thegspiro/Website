@@ -44,6 +44,7 @@ from app.quotes import (
 )
 from app.routes.admin_customers import NO_STORE, Auth, _base_context, _form_dict, _get_department
 from app.routes.admin_inquiries import SERVICE_LABELS
+from app.security import same_text
 from app.support import form_version
 from app.web import render
 
@@ -119,9 +120,7 @@ async def _get_quote(session: AsyncSession, quote_id: int, lock: bool = False) -
 
 
 async def _refuse_if_stale(session: AsyncSession, supplied: str, current: str) -> None:
-    import hmac
-
-    if not hmac.compare_digest(supplied, current):
+    if not same_text(supplied, current):
         await session.rollback()
         raise HTTPException(
             status_code=409,

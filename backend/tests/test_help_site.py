@@ -214,3 +214,8 @@ def test_overlapping_builds_leave_a_served_release(help_root: Path, source_repo:
     assert all(results)
     release = current_release(settings)
     assert release is not None and (release.site / "index.html").is_file()
+
+
+def test_a_build_that_runs_too_long_is_a_build_error(tmp_path: Path) -> None:
+    with pytest.raises(HelpBuildError, match="sleep did not finish in 1 seconds"):
+        help_site._run(["sleep", "5"], cwd=tmp_path, env={"PATH": os.environ["PATH"]}, timeout=1)

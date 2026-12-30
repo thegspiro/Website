@@ -689,3 +689,41 @@ async def test_saving_details_keeps_a_disabled_owner(client) -> None:  # noqa: A
     url = f"/admin/tickets/{other}/details"
     data.update(version=_version(page.text, url), csrf_token=_token(page.text, "csrf_token"))
     assert (await client.post(url, data=data)).status_code == 422
+
+
+async def test_a_refused_note_keeps_what_was_typed(client) -> None:  # noqa: ANN001
+    ticket_id = await _ticket(await _make_department())
+    await _admin(client)
+    csrf = await _csrf(client)
+    url = f"/admin/tickets/{ticket_id}/notes"
+    refused = await client.post(url, data={"csrf_token": csrf, "body": "Call back " + "x" * 10000})
+    assert refused.status_code == 422
+    assert 'rows="3">Call back xxx' in refused.text
+    empty = await client.post(url, data={"csrf_token": csrf, "body": " "})
+    assert empty.status_code == 422 and "Write something first" in empty.text
+
+
+async def test_a_reply_the_database_cannot_hold_is_sent_back(client) -> None:  # noqa: ANN001
+    ticket_id = await _ticket(await _make_department())
+    await _admin(client)
+    page = await client.get(f"/admin/tickets/{ticket_id}")
+    refused = await client.post(
+        f"/admin/tickets/{ticket_id}",
+        data={
+            "csrf_token": _token(page.text, "csrf_token"),
+            "version": _token(page.text, "version"),
+            "status": "waiting_on_us",
+            "body": "🚒" * 17000,  # under 20,000 characters, over 65,535 bytes
+        },
+    )
+    assert refused.status_code == 422
+    assert "The reply is too long." in refused.text
+
+
+async def test_a_mistyped_ticket_address_is_a_missing_page(client) -> None:  # noqa: ANN001
+    await _admin(client)
+    missing = await client.get("/admin/tickets/abc")
+    assert missing.status_code == 404 and "Page not found" in missing.text
+    bad_page = await client.get("/admin/tickets?page=0")
+    assert bad_page.status_code == 422
+    assert bad_page.headers["content-type"].startswith("text/html")

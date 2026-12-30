@@ -27,6 +27,8 @@ from app.models import (
 ITEM_ROWS = 8
 MAX_QUANTITY = Decimal("10000")
 MAX_UNIT_CENTS = 100_000_000  # $1,000,000.00
+# The most the database's INT columns hold: $21,474,836.47.
+MAX_TOTAL_CENTS = 2**31 - 1
 QUOTE_STATUS_LABELS = {
     "draft": "Draft",
     "sent": "Waiting for the department",
@@ -146,6 +148,8 @@ def parse_items(form: dict[str, str]) -> tuple[list[ItemInput], dict[str, str]]:
             items.append(item)
     if not items and not errors:
         errors["items"] = "Add at least one item"
+    if sum(item.line_cents for item in items) > MAX_TOTAL_CENTS:
+        errors["items"] = f"A quote can add up to {money(MAX_TOTAL_CENTS)} at most"
     return items, errors
 
 

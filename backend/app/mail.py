@@ -569,7 +569,7 @@ async def send_pending(
         await session.commit()  # end the read transaction before the network call
         try:
             await asyncio.to_thread(sender, settings, row)
-        except (smtplib.SMTPException, OSError, ValueError) as exc:
+        except Exception as exc:  # noqa: BLE001 - one odd address must not stop the rest
             failed += 1
             row = await session.get(
                 EmailOutbox, row_id, populate_existing=True, with_for_update=True
