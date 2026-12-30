@@ -77,7 +77,6 @@ main { display: block; }
 
 .diagram { width: 100%; max-width: 48rem; height: auto; margin: 1.5rem 0; }
 .diagram text { fill: var(--text); font-family: var(--font); }
-.diagram .muted { fill: var(--text-muted); }
 .diagram .box { fill: var(--surface); stroke: var(--input-border); }
 .diagram .hub { fill: var(--brand); stroke: var(--brand-dark); }
 .diagram .hub-text { fill: #ffffff; font-weight: 700; }
@@ -134,7 +133,6 @@ main { display: block; }
 .admin-table th { font-size: 0.9rem; color: var(--text-muted); }
 .status { font-weight: 600; text-transform: capitalize; }
 .status-new { color: var(--link); }
-.admin-bar { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; justify-content: space-between; }
 .inline-form { display: inline; }
 dl.details { display: grid; grid-template-columns: minmax(8rem, 14rem) 1fr; gap: 0.4rem 1rem; }
 dl.details dt { font-weight: 600; }
@@ -195,18 +193,6 @@ dl.details dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .bar.ok .bar-fill { fill: #15803d; }
 .bar.low .bar-fill { fill: #b45309; }
 .bar.over .bar-fill { fill: #991b1b; }
-.tiles { display: grid; gap: 0.75rem; align-content: start; }
-.tile {
-  display: block;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 0.75rem 1rem;
-  text-decoration: none;
-  color: var(--text);
-  background: var(--surface-2);
-}
-.tile strong { display: block; font-size: 2rem; line-height: 1.1; }
-.tile.alert { border-color: var(--danger-border); background: var(--danger-bg); color: var(--danger-text); }
 @media (max-width: 52rem) {
   .ticket-layout { grid-template-columns: minmax(0, 1fr); }
 }
@@ -495,8 +481,6 @@ h2 .card-icon { width: 2.2rem; height: 2.2rem; margin: 0 0.35rem 0 0; vertical-a
 .composer details { margin-top: var(--space-5); border-top: 1px solid var(--border); padding-top: var(--space-4); }
 .composer summary { cursor: pointer; font-weight: 600; }
 .composer details[open] summary { margin-bottom: var(--space-3); }
-.composer-actions { display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: flex-end; justify-content: space-between; }
-.composer-actions .field { margin: 0; }
 .ticket-side .card { padding: var(--space-4) var(--space-5); }
 .ticket-side .internal { border-top: 0; background: var(--warning-bg); border-color: var(--warning-border); }
 .ticket-side .internal h2, .ticket-side .internal .hint { color: var(--warning-text); }

@@ -2,8 +2,8 @@
 
 The business website for [The Logbook](https://github.com/thegspiro/the-logbook):
 what the app is, how to install it, help docs, and requests for paid support.
-It is planned to be served at `thelogbook.us`, with the documentation at
-`thelogbook.us/help`.
+It is served at [thelogbook.us](https://thelogbook.us), with the documentation
+at [thelogbook.us/help](https://thelogbook.us/help/).
 
 ## What it does
 
@@ -310,8 +310,8 @@ and redeploy; links in them are used as written.
 
 ### Screenshots and icons
 
-The pictures on Home and Features are screenshots of The Logbook's demo
-department (made-up data) from the app's training guides, saved in
+The pictures on Home and Features are cut from screenshots of The Logbook's demo
+department (made-up data) in the app's training guides, and saved in
 `backend/app/static/img/screens/`. When those guides get new images, refresh
 them from a checkout of the-logbook (needs Pillow 13 with WebP) and redeploy:
 
@@ -324,6 +324,8 @@ are cut out of those screenshots at fixed positions, so check them after a
 refresh and adjust `CLIPS`, `CROPS` and `PHONE_CROPS` in the script if the
 app's layout moved. `static/img/share.png` is the picture other sites show for a
 link to ours: the station drawing beside the site's name, 1200 by 630.
+The list of source files is at the top of the script; the page tests fail if a
+page names a picture that is not there.
 
 The cutaway fire station is drawn by a script (standard library only). Each room
 stands for one module. To change the drawing, edit the script and run it; it
@@ -334,9 +336,8 @@ fails if they are out of date:
 python3 scripts/draw_station.py
 ```
 
-The list of source files is at the top of the script; the page tests fail if
-a page names a picture that is not there. Icons come from Lucide and live in
-one sprite, `backend/app/static/img/icons.svg`.
+Icons come from Lucide and live in one sprite,
+`backend/app/static/img/icons.svg`.
 
 ## Layout
 
@@ -476,6 +477,11 @@ version; that deletes the replies saved on requests but keeps every ticket.
 The mailbox upgrade (migration `20261224_0010`) adds one table and two empty
 columns, and nothing is read until `IMAP_HOST` is set. Rolling it back
 (`alembic downgrade 20261224_0009`) drops them; answers already added stay.
+
+The passkey upgrade (migration `20261225_0011`) adds two empty tables and
+changes no existing account. Rolling it back
+(`alembic downgrade 20261224_0010`) deletes everyone's passkeys; they still sign
+in with their password and authenticator code.
 
 ### Server commands
 
