@@ -88,10 +88,10 @@
   <tbody>
   {% for job in jobs %}
   <tr>
-    <td>{{ job.job }}</td>
-    <td>{{ job.last_success_at.strftime("%Y-%m-%d %H:%M") if job.last_success_at else "never" }}</td>
-    <td>{{ (job.last_sha or "")[:12] }}</td>
-    <td>{{ job.last_error or "" }}</td>
+    <td data-label="Job">{{ job.job }}</td>
+    <td class="cell-date" data-label="Last success (UTC)">{{ job.last_success_at.strftime("%Y-%m-%d %H:%M") if job.last_success_at else "never" }}</td>
+    <td data-label="Commit">{{ (job.last_sha or "")[:12] }}</td>
+    <td data-label="Last error">{{ job.last_error or "" }}</td>
   </tr>
   {% else %}
   <tr><td colspan="4">No runs yet.</td></tr>

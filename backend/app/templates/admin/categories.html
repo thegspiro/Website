@@ -9,7 +9,7 @@
   <tbody>
   {% for c in categories %}{% set version = category_version(c) %}
   <tr>
-    <td>
+    <td data-label="Name">
       <form class="inline-edit" method="post" action="/admin/categories/{{ c.key }}" novalidate>
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <input type="hidden" name="version" value="{{ version }}">
@@ -20,9 +20,9 @@
         {% if e.get('label') %}<p class="field-error" id="label-{{ c.key }}-error">{{ e.label }}</p>{% endif %}
       </form>
     </td>
-    <td>{{ counts.get(c.key, 0) }}</td>
-    <td>{% if c.is_active %}<span class="badge due">Shown</span>{% else %}<span class="badge">Hidden</span>{% endif %}</td>
-    <td>
+    <td data-label="Tickets">{{ counts.get(c.key, 0) }}</td>
+    <td data-label="Shown">{% if c.is_active %}<span class="badge due">Shown</span>{% else %}<span class="badge">Hidden</span>{% endif %}</td>
+    <td data-label="Actions">
       <form class="inline-form" method="post" action="/admin/categories/{{ c.key }}/active">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <input type="hidden" name="version" value="{{ version }}">
