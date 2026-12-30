@@ -52,16 +52,40 @@ A background worker checks The Logbook's repository every
   overlay rebuilds `/help` at the next check even if the source has not
   changed.
 
-- **Help tasks**: the training guides are one long page for each module, so the
-  build also cuts them into short pages, one for every section with numbered
-  steps (`backend/app/help_theme/tasks.py`). `/help/tasks/<subject>/<task>/`
-  shows the section's published video, then its steps, with longer notes
-  folded away. The help home page lists common tasks and subjects, and its
-  search box looks through `/help/tasks/search.json`, a short list of tasks,
-  as people type; Enter searches every guide. The full guides keep their
-  addresses. New sections and videos appear by themselves. Names for
-  sections whose heading does not stand alone, the common tasks, and extra
-  search words are in `backend/app/help_theme/task_titles.py`.
+- **Help library**: the training guides, the wiki and the reference pages
+  explain the same things in different places, so before the build
+  `backend/app/help_theme/library.py` brings them together. Nothing changes in
+  The Logbook's repository, and every document keeps its address.
+  - Each subject has one page (`/help/tasks/<subject>/` for the app,
+    `/help/server/<subject>/` for the server) with its tasks, problems, guide
+    chapters, setup and developer pages, and what changed lately. The menus are
+    Use the app, Run your server, Fix a problem, Developers and Videos.
+  - Every section of a training guide with numbered steps gets a page,
+    `/help/tasks/<subject>/<task>/` (`tasks.py`): the section's published
+    video, then its steps, with longer notes folded away.
+  - Every problem gets a page, `/help/fix/<subject>/<problem>/`, and every error
+    code one at `/help/fix/codes/<code>/` (`problems.py`). They come from
+    `docs/TROUBLESHOOTING.md`, `docs/ERROR_CODES.md`,
+    `docs/ERROR_MESSAGES_COMPLETE.md` and the table at the end of each guide.
+  - The project's own records (change audits, owner decisions, plans) are out
+    of the menus and the search, and listed at `/help/developers/records/`.
+    Dates are left out of headings; the headings' anchors do not change.
+  - `subjects.py` says which subject a document or a troubleshooting section
+    belongs to. A new wiki page with a usual name (`Integration-…`,
+    `Deployment-…`) finds its subject by itself. Any other new page is listed
+    under "Other reference" on the Developers page, and a new troubleshooting
+    section under "Everything else", until it is sorted there. The worker logs
+    the pages it could not sort.
+  - `task_titles.py` holds names for sections whose heading does not stand
+    alone, the common tasks, and extra search words for tasks.
+- **Help search**: the search boxes look first through
+  `/help/tasks/search.json`, a list of the tasks, problems, codes and guides,
+  as people type (`backend/app/static/js/help-find.js`). It understands an error
+  code however it is typed, a pasted message, everyday words for things the
+  guides call something else ("truck", "kicked out") and misspellings. It runs in
+  the browser and sends nothing anywhere. The words that mean the same are the
+  `SAME` list in that file; what people say about one problem goes in `ALSO_SAID`
+  in `subjects.py`. The full text of every guide is searched below those results.
 
 Links in synced content point at the `/help` page for a guide when the help
 build publishes it, and at GitHub otherwise.

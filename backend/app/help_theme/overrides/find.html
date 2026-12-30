@@ -1,0 +1,14 @@
+{#- Fix a problem (fix/index.md opts in with "template: find.html"): the
+    heading, the large search box, then the page's own lists. -#}
+{% extends "main.html" %}
+
+{% block content %}
+  <p class="lb-crumbs"><a href="{{ nav.homepage.url | url }}">Help</a></p>
+  <h1>{{ page.meta.title }}</h1>
+  <p class="lb-sub">{{ page.meta.description }}</p>
+  {% if "material/search" in config.plugins %}
+    {% set lb_example = "LB-AUTH-002, or “kicked out at the station”" %}
+    {% include "partials/lb-find.html" %}
+  {% endif %}
+  {{ page.content }}
+{% endblock %}

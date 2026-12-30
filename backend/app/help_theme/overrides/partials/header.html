@@ -5,7 +5,8 @@
     into the drawer, the sections button, "Help" (the page title on scroll)
     and search. -#}
 {% import "partials/tabs-item.html" as item with context %}
-<header class="md-header lb-help-bar" data-md-component="header">
+{#- data-lb-*: where help-search.js finds the list of answers. -#}
+<header class="md-header lb-help-bar" data-md-component="header" data-lb-bar data-lb-index="{{ 'tasks/search.json' | url }}" data-lb-base="{{ '.' | url }}">
   <nav class="md-header__inner md-grid" aria-label="Help">
     {#- A list icon, not a second "menu" icon: on phones the site header's
         own menu button sits just above this one. -#}
@@ -32,8 +33,14 @@
         hides them on scroll, and here they stay with the bar. -#}
     <div class="md-tabs">
       <ul class="md-tabs__list">
+        {#- A page that is not in the menus names the section it belongs to
+            ("section" in its front matter, app/help_theme/library.py). -#}
         {% for nav_item in nav.items %}
-          {{ item.render(nav_item) }}
+          {% set tab = item.render(nav_item) %}
+          {% if page.meta and page.meta.section and page.meta.section == nav_item.title and "md-tabs__item--active" not in tab %}
+            {% set tab = tab | replace('class="md-tabs__item"', 'class="md-tabs__item md-tabs__item--active"') %}
+          {% endif %}
+          {{ tab }}
         {% endfor %}
       </ul>
     </div>

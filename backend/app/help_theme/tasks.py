@@ -1,16 +1,12 @@
 """Give each task in The Logbook's training guides a short page of its own.
 
 A training guide is one long page for a whole module; the scheduling guide
-alone is over 50,000 words. split_tasks() reads the guides in the build's
-clone, before MkDocs runs, and writes:
-
-- tasks/<guide>/<task>.md: a page for every section with numbered steps. The
-  section's video, if one is published, comes first, then the steps and their
-  pictures. Longer notes are folded away, and "What if" sections follow.
-- tasks/<guide>/index.md: the guide's tasks, in the guide's own order.
-- index.md: the help home page's common tasks and guides.
-- tasks/search.json: what the search box on the help home page looks in
-  (static/js/help-tasks.js).
+alone is over 50,000 words. read_guides() reads the guides in the build's
+clone, before MkDocs runs, and write_tasks() gives every section with numbered
+steps a page, tasks/<guide>/<task>.md. The section's video, if one is
+published, comes first, then the steps and their pictures. Longer notes are
+folded away, and "What if" sections follow. library.py writes the pages that
+lead to them.
 
 The text is the guides' own, so it needs no upkeep here; task_titles.py holds
 better names for some sections. The guides stay as they are, at the same
@@ -28,6 +24,7 @@ from __future__ import annotations
 import json
 import posixpath
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -35,18 +32,15 @@ from app.help_theme.task_titles import (
     ALSO_FIND,
     ALSO_TASKS,
     COMMON,
-    COMMON_PAGES,
     DEFAULT_ICON,
     GUIDES,
     MAIN_STEPS,
     NOT_TASKS,
-    PAGES,
     TITLES,
 )
 
 GUIDES_DIR = "docs/training"
 TASKS_DIR = "tasks"
-SEARCH_FILE = "search.json"
 # Lists of what changed in a release, not of things to do.
 _RELEASE_NOTES_RE = re.compile(r"-release-changes$")
 # Sections whose numbered lists are contents, exercises or a worked example.
@@ -70,6 +64,9 @@ SEARCH_WORDS = 40
 _FENCE_RE = re.compile(r"^\s{0,3}(`{3,}|~{3,})")
 _HEADING_RE = re.compile(r"^(#{1,6})\s+(\S.*?)\s*$")
 _DATE_RE = re.compile(r"\s*_\([^()]*\d[^()]*\)_\s*$")
+_HEADING_DATE_RE = re.compile(
+    r"\s*_?\((?:[A-Z][a-z]+\s+)?\d{4}-\d{2}-\d{2}[^()]*\)_?(?=\s*(?:\{[^{}]*\})?\s*$)"
+)
 _ISO_DATE = r"_\(\d{4}-\d{2}-\d{2}\)_"
 _INLINE_DATE_RE = re.compile(
     rf"(?m)\s*{_ISO_DATE}(?=[;,.:)])|^([ \t]*){_ISO_DATE}[ \t]*|[ \t]*{_ISO_DATE}"
@@ -78,6 +75,7 @@ _INLINE_DATE_RE = re.compile(
 _NEXT_SECTION_RE = re.compile(r"(?<=\()next section(?=\))|(?<=[Ss]ee )the next section\b")
 _BELOW_RE = re.compile(r"\*\*\s+below\b")
 _STEP_RE = re.compile(r"^(\d+)\.\s+\S")
+_ATTRIBUTES_RE = re.compile(r"\s*\{[^{}]*\}$")
 _COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
 _IMAGE_RE = re.compile(r"^!\[")
 _VIDEO_RE = re.compile(
@@ -87,6 +85,11 @@ _VIDEO_RE = re.compile(
 _INLINE_CODE_RE = re.compile(r"(`+)(?:.+?)\1", re.DOTALL)
 _LINK_RE = re.compile(r"(!?\[(?:[^\[\]]|\[[^\[\]]*\])*\]\()([^()\s]+)((?:\s+\"[^\"]*\")?\))")
 _SCHEME_RE = re.compile(r"^(?:[a-zA-Z][a-zA-Z0-9+.-]*:|/)")
+_ESCAPED_RE = re.compile(r"\\([\\`*_{}\[\]()<>#+.!|-])")
+_MARKS_RE = re.compile(r"[*_\[\]()<>]")
+_ESCAPED_AT = 0xE000  # private characters that stand in for escaped ones
+# Markup in a heading whose anchor this cannot be sure of.
+_ODD_HEADING_RE = re.compile(r"<|&#?\w+;|(?<!\w):[a-z][\w-]*:")
 _MARKUP_LINK_RE = re.compile(r"!?\[([^\]]*)\]\([^)]*\)")
 
 _VERBS = {
@@ -148,6 +151,12 @@ class Section:
     def words(self) -> int:
         return len(self.body.split())
 
+    @property
+    def link(self) -> str:
+        """The end of a link to it: its anchor, or nothing, for the top of the
+        page, where the anchor is in doubt. A wrong one would fail the build."""
+        return "" if _ODD_HEADING_RE.search(self.heading) else f"#{self.anchor}"
+
 
 @dataclass
 class Task:
@@ -187,15 +196,33 @@ class Guide:
         return f"{GUIDES_DIR}/{self.stem}.md"
 
 
+def _hide(match: re.Match[str], group: int = 0) -> str:
+    return chr(_ESCAPED_AT + ord(match[group]))
+
+
 def plain(text: str) -> str:
     """A line of Markdown without its markup."""
+    # In code, and after a backslash, a character is itself and not markup.
+    text = _INLINE_CODE_RE.sub(lambda m: _MARKS_RE.sub(_hide, m[0].strip("`")), text)
+    text = _ESCAPED_RE.sub(lambda m: _hide(m, 1), text)
     text = _MARKUP_LINK_RE.sub(r"\1", text)
-    return " ".join(re.sub(r"[*`]|(?<!\w)_|_(?!\w)", "", text).split())
+    text = " ".join(re.sub(r"[*`]|(?<!\w)_|_(?!\w)", "", text).split())
+    return re.sub(
+        f"[{chr(_ESCAPED_AT)}-{chr(_ESCAPED_AT + 127)}]",
+        lambda m: chr(ord(m[0]) - _ESCAPED_AT),
+        text,
+    )
 
 
 def slugify(text: str) -> str:
     """A heading's anchor, as GitHub and the help build write it."""
-    return re.sub(r"[^\w\- ]", "", plain(text).lower()).replace(" ", "-")
+    text = re.sub(r"<[^<>]*>", "", plain(text))
+    return re.sub(r"[^\w\- ]", "", text.lower()).replace(" ", "-")
+
+
+def undated_heading(text: str) -> str:
+    """A heading without the date it was written: "Setup _(2026-08-18)_"."""
+    return _HEADING_DATE_RE.sub("", text)
 
 
 def _undated(text: str) -> str:
@@ -303,10 +330,8 @@ def _take_videos(text: str) -> tuple[str, list[Video]]:
     return "\n".join(kept).strip("\n"), videos
 
 
-def parse_guide(stem: str, text: str) -> Guide | None:
-    """A guide's sections, or None if it does not begin with its name."""
-    lines = text.splitlines()
-    heads: list[tuple[int, int, str]] = []
+def headings(lines: list[str]) -> Iterator[tuple[int, int, str]]:
+    """(line, level, text) of each heading, passing over code and comments."""
     fence, comment = "", False
     for n, line in enumerate(lines):
         mark = _FENCE_RE.match(line)
@@ -322,7 +347,13 @@ def parse_guide(stem: str, text: str) -> Guide | None:
             continue
         heading = _HEADING_RE.match(line)
         if heading:
-            heads.append((n, len(heading.group(1)), heading.group(2)))
+            yield n, len(heading.group(1)), heading.group(2)
+
+
+def parse_guide(stem: str, text: str) -> Guide | None:
+    """A guide's sections, or None if it does not begin with its name."""
+    lines = text.splitlines()
+    heads = list(headings(lines))
     if not heads or heads[0][1] != 1:
         return None
 
@@ -331,6 +362,7 @@ def parse_guide(stem: str, text: str) -> Guide | None:
     taken: set[str] = set()
     for i, (n, level, heading) in enumerate(heads):
         end = heads[i + 1][0] if i + 1 < len(heads) else len(lines)
+        heading = _ATTRIBUTES_RE.sub("", heading)
         base = anchor = slugify(heading)
         number = 0
         while anchor in taken or not anchor:
@@ -396,7 +428,7 @@ def find_tasks(guide: Guide) -> None:
 
     chosen = {s.anchor for s in guide.sections if is_task(s)}
     prose = "\n".join(s.body for s in guide.sections)
-    slugs = {"index"}
+    slugs = {"index", "all"}
     named: set[str] = set()
     for section in guide.sections:
         if section.anchor not in chosen:
@@ -415,35 +447,38 @@ def find_tasks(guide: Guide) -> None:
 
 
 class Links:
-    """Points the links in a guide's text at the right place from a task page."""
+    """Points the links in a document's text at the right place from a page
+    under docs-site/content/."""
 
     def __init__(self, guides: list[Guide]):
-        self.guides = {guide.source: guide for guide in guides}
-        # (guide file, anchor) -> the task page that shows the section.
+        # (document, anchor) -> the page that shows the section, and the
+        # section's place on it.
         self.places = {
-            (guide.source, section.anchor): (task, section is not task.section)
+            (guide.source, section.anchor): (
+                task.path,
+                f"#{section.anchor}" if section is not task.section else "",
+            )
             for guide in guides
             for task in guide.tasks
             for section in task.sections
         }
 
-    def target(self, task: Task, target: str) -> str:
+    def target(self, source: str, page: str, target: str) -> str:
+        """Where a link in the document leads, written for the page."""
         if _SCHEME_RE.match(target):
             return target
         path, mark, anchor = target.partition("#")
-        source = task.guide.source
         if path:
-            source = posixpath.normpath(posixpath.join(GUIDES_DIR, path))
+            source = posixpath.normpath(posixpath.join(posixpath.dirname(source), path))
         place = self.places.get((source, anchor)) if anchor else None
         if place:
-            other, inner = place
-            suffix = f"#{anchor}" if inner else ""
-            if other is task:
-                return suffix or f"{task.slug}.md"
-            return posixpath.relpath(other.path, posixpath.dirname(task.path)) + suffix
-        # The page stands for docs-site/content/tasks/<guide>/<task>.md, and
-        # the build's own hook turns repository paths into the site's.
-        up = posixpath.relpath(source, f"docs-site/content/{posixpath.dirname(task.path)}")
+            other, suffix = place
+            if other == page and suffix:
+                return suffix
+            return posixpath.relpath(other, posixpath.dirname(page)) + suffix
+        # The page stands for docs-site/content/<page>, and the build's own
+        # hook turns repository paths into the site's.
+        up = posixpath.relpath(source, f"docs-site/content/{posixpath.dirname(page)}")
         return up + ("/" if path.endswith("/") else "") + mark + anchor
 
     def next_section(self, task: Task, section: Section, text: str) -> str:
@@ -452,10 +487,10 @@ class Links:
         place = sections.index(section) + 1
         if place == len(sections):
             return text
-        target = self.target(task, f"#{sections[place].anchor}")
+        target = self.target(task.guide.source, task.path, f"#{sections[place].anchor}")
         return _NEXT_SECTION_RE.sub(lambda m: f"[{m.group(0)}]({target})", text)
 
-    def text(self, task: Task, text: str) -> str:
+    def text(self, source: str, page: str, text: str) -> str:
         """Every link in the text, leaving examples in code alone."""
 
         def prose(part: str) -> str:
@@ -465,7 +500,7 @@ class Links:
                 if any(start < match.start() < end for start, end in code):
                     return match.group(0)
                 before, target, after = match.groups()
-                return before + self.target(task, target) + after
+                return before + self.target(source, page, target) + after
 
             return _LINK_RE.sub(replace, part)
 
@@ -490,7 +525,14 @@ class Links:
         return "\n".join(out)
 
 
-_HIDE = "---\nhide:\n  - navigation\n  - toc\n---"
+def page_top(title: str, section: str = "", more: str = "") -> str:
+    """The front matter of a page without side menus. A page that is not in
+    the menus itself names the one it is under."""
+    named = f"section: {section}\n" if section else ""
+    return (
+        f"---\ntitle: {json.dumps(title, ensure_ascii=False)}\n{named}{more}"
+        "hide:\n  - navigation\n  - toc\n  - footer\n---"
+    )
 
 
 def _words(parts: list[str]) -> int:
@@ -583,7 +625,9 @@ def related(task: Task) -> list[Task]:
 
 def task_page(task: Task, links: Links) -> str:
     guide, section = task.guide, task.section
-    body = links.next_section(task, section, links.text(task, _undated(section.body)))
+    body = links.next_section(
+        task, section, links.text(guide.source, task.path, _undated(section.body))
+    )
     parts = _lead_with(blocks(body), MAIN_STEPS.get(_key(guide, section), 1))
     start, end, _ = first_steps(parts)
     if not end:
@@ -592,7 +636,7 @@ def task_page(task: Task, links: Links) -> str:
     videos = task.videos
 
     out = [
-        _HIDE,
+        page_top(task.title, "Use the app"),
         '<p class="lb-crumbs" markdown>[Help](../../index.md) / '
         f"[{_escape(guide.name)}](index.md)</p>",
         f"# {_escape(task.title)}",
@@ -618,11 +662,15 @@ def task_page(task: Task, links: Links) -> str:
     more = rest[shown:]
     what_ifs: list[str] = []
     for child in task.sections[1:]:
-        body = blocks(links.next_section(task, child, links.text(task, _undated(child.body))))
+        body = blocks(
+            links.next_section(
+                task, child, links.text(guide.source, task.path, _undated(child.body))
+            )
+        )
         if _WHAT_IF_RE.match(plain(child.heading)):
             what_ifs += [f"## If something goes wrong {{ #{child.anchor} }}", *body]
         else:
-            name = _DATE_RE.sub("", links.text(task, child.heading))
+            name = _DATE_RE.sub("", links.text(guide.source, task.path, child.heading))
             more += [f"## {name} {{ #{child.anchor} }}", *body]
     out += _more(more)
     out += what_ifs
@@ -649,18 +697,14 @@ def links_up(page: str) -> str:
     return "../" * (2 + page.count("/"))
 
 
-def guide_index(guide: Guide) -> str:
-    """The guide's tasks, under the headings they have in the guide."""
+def task_list(guide: Guide, page: str) -> list[str]:
+    """The guide's tasks for a page, under the headings they have in the guide."""
     groups: dict[str, list[Task]] = {}
     for task in guide.tasks:
         top = (_above(task.section) or [task.section])[-1]
         groups.setdefault(top.anchor if _above(task.section) else "", []).append(task)
     names = {s.anchor: plain(_DATE_RE.sub("", s.heading)) for s in guide.sections}
-    out = [
-        _HIDE,
-        '<p class="lb-crumbs" markdown>[Help](../../index.md)</p>',
-        f"# {_escape(guide.name)}",
-    ]
+    out = []
     # A group of one says nothing its task does not.
     single = [t for g, tasks in groups.items() if not g or len(tasks) == 1 for t in tasks]
     single.sort(key=guide.tasks.index)
@@ -669,64 +713,22 @@ def guide_index(guide: Guide) -> str:
     ]:
         if anchor:
             out.append(f"## {_escape(names[anchor])}")
-        out.append(_list("lb-links", [_link(t, f"{t.slug}.md") for t in tasks]))
-    up = links_up(f"{TASKS_DIR}/{guide.slug}/index.md")
-    out.append(f"[Read the full {_escape(guide.name)} guide]({up}{guide.source})")
-    return "\n\n".join(out) + "\n"
+        out.append(_list("lb-links", [_link(t, page) for t in tasks]))
+    return out
 
 
 def _list(css: str, items: list[str]) -> str:
     return f'<div class="{css}" markdown>\n\n' + "\n".join(f"- {i}" for i in items) + "\n\n</div>"
 
 
-def _link(task: Task, href: str) -> str:
+def _link(task: Task, page: str) -> str:
     video = " <span>Video</span>" if task.videos else ""
+    href = posixpath.relpath(task.path, posixpath.dirname(page))
     return f"[{_escape(task.title)}]({href}){video}"
 
 
-def home_page(guides: list[Guide], pages: list[tuple[str, str, str, str]]) -> str:
-    by_key = {_key(guide, task.section): task for guide in guides for task in guide.tasks}
-    common = [
-        f":{icon}: [{_escape(by_key[key].title)}]({by_key[key].path})"
-        for icon, key in COMMON
-        if key in by_key
-    ]
-    wanted = {page for _, page, _, _ in PAGES[:COMMON_PAGES]}
-    common += [
-        f":{icon}: [{_escape(title)}](../../{page})"
-        for icon, page, title, _ in pages
-        if page in wanted
-    ]
-    out = ["---\ntemplate: home.html\nhide:\n  - navigation\n  - toc\n  - footer\n---"]
-    if common:
-        out += ["## Common tasks", _list("lb-grid", common)]
-    out += [
-        "## Browse by subject",
-        _list(
-            "lb-grid",
-            [
-                f":{g.icon}: [{_escape(g.name)}]({TASKS_DIR}/{g.slug}/index.md)"
-                f" <span>{len(g.tasks)} task{'' if len(g.tasks) == 1 else 's'}</span>"
-                for g in guides
-            ],
-        ),
-        "## More help",
-        _list(
-            "lb-grid",
-            [
-                ":material-play-circle: [Videos](videos.md)",
-                f":{DEFAULT_ICON}: [Full training guides](../../docs/training/README.md)",
-                ":material-server: [Setup and administration](../../wiki/Home.md)",
-                ":material-bookshelf: [Reference](../../docs/README.md)",
-            ],
-        ),
-    ]
-    return "\n\n".join(out) + "\n"
-
-
-def search_entries(guides: list[Guide], pages: list[tuple[str, str, str, str]]) -> list[dict]:
-    """What the home page's search looks in: t title, u address under /help/,
-    a subject, s steps, v has a video, c is a common task, k other words that find it."""
+def search_entries(guides: list[Guide]) -> list[dict]:
+    """The tasks, for the search (see library.search_file)."""
     entries = []
     common = {key for _, key in COMMON}
     for guide in guides:
@@ -756,8 +758,6 @@ def search_entries(guides: list[Guide], pages: list[tuple[str, str, str, str]]) 
             if key in common:
                 entry["c"] = 1
             entries.append(entry)
-    for _, page, title, words in pages:
-        entries.append({"t": title, "u": page.removesuffix(".md") + "/", "a": "Guide", "k": words})
     return entries
 
 
@@ -779,13 +779,8 @@ def mark_guide(guide: Guide) -> str:
     return "\n".join(lines) + "\n"
 
 
-def split_tasks(docs_site: Path) -> bool:
-    """Write the task pages into the clone. False if there were none."""
-    repo = docs_site.parent
-    content = docs_site / "content"
-    home = content / "index.md"
-    if not home.is_file() or (content / TASKS_DIR).exists():
-        return False
+def read_guides(repo: Path) -> list[Guide]:
+    """The training guides that have tasks in them, in their own order."""
     guides = []
     for path in sorted((repo / GUIDES_DIR).glob("[0-9]*.md")):
         if _RELEASE_NOTES_RE.search(path.stem):
@@ -796,21 +791,14 @@ def split_tasks(docs_site: Path) -> bool:
         find_tasks(guide)
         if guide.tasks:
             guides.append(guide)
-    if not guides:
-        return False
+    return guides
 
-    links = Links(guides)
-    pages = [page for page in PAGES if (repo / page[1]).is_file()]
+
+def write_tasks(docs_site: Path, guides: list[Guide], links: Links) -> None:
+    """Write the task pages into the clone, and mark the guides."""
     for guide in guides:
-        folder = content / TASKS_DIR / guide.slug
-        folder.mkdir(parents=True)
-        (folder / "index.md").write_text(guide_index(guide), "utf-8")
+        folder = docs_site / "content" / TASKS_DIR / guide.slug
+        folder.mkdir(parents=True, exist_ok=True)
         for task in guide.tasks:
             (folder / f"{task.slug}.md").write_text(task_page(task, links), "utf-8")
-        (repo / guide.source).write_text(mark_guide(guide), "utf-8")
-    entries = search_entries(guides, pages)
-    (content / TASKS_DIR / SEARCH_FILE).write_text(
-        json.dumps(entries, ensure_ascii=False, separators=(",", ":")), "utf-8"
-    )
-    home.write_text(home_page(guides, pages), "utf-8")
-    return True
+        (docs_site.parent / guide.source).write_text(mark_guide(guide), "utf-8")

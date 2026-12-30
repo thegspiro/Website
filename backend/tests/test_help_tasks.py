@@ -9,6 +9,7 @@ import pytest
 
 from app.config import get_settings
 from app.help_theme import apply_overlay, overlay_files
+from app.help_theme.library import arrange
 from app.help_theme.task_titles import (
     ALSO_FIND,
     ALSO_TASKS,
@@ -23,7 +24,6 @@ from app.help_theme.tasks import (
     first_steps,
     parse_guide,
     slugify,
-    split_tasks,
     title_from_heading,
 )
 
@@ -117,12 +117,13 @@ def _clone(tmp_path: Path) -> Path:
 
 def test_each_section_with_steps_gets_a_page(tmp_path: Path) -> None:
     docs_site = _clone(tmp_path)
-    assert split_tasks(docs_site)
+    assert arrange(docs_site)
     tasks = docs_site / "content" / "tasks"
     assert sorted(p.relative_to(tasks).as_posix() for p in tasks.rglob("*.*")) == [
         "elections/cast-your-vote-in-the-app.md",
         "elections/index.md",
         "elections/vote-from-the-ballot-email.md",
+        "getting-started/index.md",
         "search.json",
         "shifts/index.md",
         "shifts/swap-a-shift.md",
@@ -131,7 +132,7 @@ def test_each_section_with_steps_gets_a_page(tmp_path: Path) -> None:
 
 def test_a_task_page_has_the_video_then_the_steps(tmp_path: Path) -> None:
     docs_site = _clone(tmp_path)
-    split_tasks(docs_site)
+    arrange(docs_site)
     page = (docs_site / "content/tasks/elections/cast-your-vote-in-the-app.md").read_text("utf-8")
     # The video belongs to the section around this one.
     order = [
@@ -156,7 +157,7 @@ def test_a_task_page_has_the_video_then_the_steps(tmp_path: Path) -> None:
 
 def test_links_on_a_task_page(tmp_path: Path) -> None:
     docs_site = _clone(tmp_path)
-    split_tasks(docs_site)
+    arrange(docs_site)
     folder = docs_site / "content" / "tasks" / "elections"
     page = (folder / "cast-your-vote-in-the-app.md").read_text("utf-8")
     guides = "../../../../docs/training"
@@ -177,7 +178,7 @@ def test_links_on_a_task_page(tmp_path: Path) -> None:
 
 def test_the_guide_stays_and_leads_to_its_tasks(tmp_path: Path) -> None:
     docs_site = _clone(tmp_path)
-    split_tasks(docs_site)
+    arrange(docs_site)
     guide = (tmp_path / "docs/training/14-elections.md").read_text("utf-8")
     assert "[Elections tasks](../../docs-site/content/tasks/elections/index.md)" in guide
     # Found once in the search: on the task page.
@@ -185,14 +186,20 @@ def test_the_guide_stays_and_leads_to_its_tasks(tmp_path: Path) -> None:
     assert "\n## Tie Handling\n" in guide
     kept = [line for line in guide.splitlines() if "For one job at a time" not in line]
     text = "\n".join(kept).replace(" { data-search-exclude }", "")
+    # A date leaves the heading and stays in its address.
+    assert "### From the Ballot Email { #from-the-ballot-email-2026-11-13 data-" in guide
+    text = text.replace(
+        "Email { #from-the-ballot-email-2026-11-13 data-search-exclude }", "Email _(2026-11-13)_"
+    )
     assert text.replace("\n\n{ .lb-guide-note }", "").split() == ELECTIONS.split()
     release_notes = tmp_path / "docs/training/21-october-2026-release-changes.md"
-    assert release_notes.read_text("utf-8") == SCHEDULING
+    # One of the project's own records: out of the search, and not cut up.
+    assert release_notes.read_text("utf-8").endswith(f"---\n\n{SCHEDULING}")
 
 
 def test_the_help_home_page_and_search(tmp_path: Path) -> None:
     docs_site = _clone(tmp_path)
-    split_tasks(docs_site)
+    arrange(docs_site)
     home = (docs_site / "content" / "index.md").read_text("utf-8")
     assert "template: home.html" in home
     assert "[Swap a shift](tasks/shifts/swap-a-shift.md)" in home
@@ -220,7 +227,7 @@ def test_long_notes_are_folded_and_a_table_in_the_steps_is_not(tmp_path: Path) -
         f"| Type | Meaning |\n| --- | --- |\n| A | B |\n\n{long}\n",
         "utf-8",
     )
-    split_tasks(docs_site)
+    arrange(docs_site)
     page = (docs_site / "content/tasks/shifts/set-up-a-standing-shift.md").read_text("utf-8")
     order = [
         "<summary>Before you start</summary>",
@@ -254,7 +261,7 @@ def test_every_list_of_steps_is_in_sight(tmp_path: Path) -> None:
     ]
     guide = tmp_path / "docs/training/02-training.md"
     guide.write_text("\n\n".join(parts) + "\n", "utf-8")
-    split_tasks(docs_site)
+    arrange(docs_site)
     page = (docs_site / "content/tasks/training/ask-to-be-excused-from-training.md").read_text(
         "utf-8"
     )
@@ -281,12 +288,12 @@ def test_without_guides_nothing_changes(tmp_path: Path) -> None:
     content = tmp_path / "docs-site" / "content"
     content.mkdir(parents=True)
     (content / "index.md").write_text(INDEX)
-    assert not split_tasks(tmp_path / "docs-site")
+    assert not arrange(tmp_path / "docs-site")
     guides = tmp_path / "docs" / "training"
     guides.mkdir(parents=True)
     (guides / "01-notes.md").write_text("No heading.\n\n1. One\n2. Two\n")
     (guides / "02-more.md").write_text("# More\n\n## Words\n\nNo steps.\n")
-    assert not split_tasks(tmp_path / "docs-site")
+    assert not arrange(tmp_path / "docs-site")
     assert (content / "index.md").read_text() == INDEX
     assert not (content / "tasks").exists()
 
@@ -305,6 +312,9 @@ def test_apply_overlay_writes_the_task_pages(tmp_path: Path) -> None:
         ("Voter Eligibility & Overrides", "voter-eligibility--overrides"),
         ("Voter Rules by Member Type _(2026-11-13)_", "voter-rules-by-member-type-2026-11-13"),
         ("Using `snake_case` names", "using-snake_case-names"),
+        ("Seven `default_*` Settings", "seven-default_-settings"),
+        (r"MODULE\_\*\_ENABLED Flags", "module__enabled-flags"),
+        (r"Fallback (LB-API-\<status\>)", "fallback-lb-api-"),
     ],
 )
 def test_anchors_match_the_build(heading: str, anchor: str) -> None:

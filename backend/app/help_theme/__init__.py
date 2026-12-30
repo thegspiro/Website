@@ -18,8 +18,10 @@ website's header and footer and read as part of the site:
 - The one long Videos page becomes a page of playlists and a page for each
   (see videos.py).
 - The logo the reference index shows is published with the pages.
-- Each task in the training guides gets a short page of its own, and the help
-  home page leads to them (see tasks.py).
+- The guides, the wiki and the reference pages are brought together under a page
+  for each subject, with new menus. Each task in the training guides and each
+  problem in the troubleshooting pages gets a short page of its own (see
+  library.py, tasks.py and problems.py).
 
 fingerprint() names this overlay, this code included, so a change to it
 rebuilds /help even when the source repository has not changed.
@@ -35,16 +37,19 @@ from pathlib import Path
 from loguru import logger
 
 from app.config import Settings
-from app.help_theme.tasks import split_tasks
+from app.help_theme.library import arrange
 from app.help_theme.videos import split_videos
 
 OVERRIDES_DIR = Path(__file__).resolve().parent / "overrides"
 # The look of the pages, linked by overrides/main.html.
 HELP_CSS = Path(__file__).resolve().parent.parent / "static" / "css" / "help.css"
 HELP_CSS_URL = "/static/css/help.css"
-# The search box on the help home page, linked by overrides/home.html.
+# The large search box, linked by overrides/partials/lb-find.html.
 HELP_JS = Path(__file__).resolve().parent.parent / "static" / "js" / "help-tasks.js"
 HELP_JS_URL = "/static/js/help-tasks.js"
+# Finds the page that answers what was typed, for that box and the help bar's.
+FIND_JS = Path(__file__).resolve().parent.parent / "static" / "js" / "help-find.js"
+FIND_JS_URL = "/static/js/help-find.js"
 # Loads the guides' search index only once search opens, and closes the site
 # header's menus. Both are linked by overrides/main.html.
 SEARCH_JS = Path(__file__).resolve().parent.parent / "static" / "js" / "help-search.js"
@@ -78,6 +83,19 @@ theme:
     scheme: default
     primary: custom
     accent: custom
+  # The docs' own list, but for navigation.sections: with a subject's pages in
+  # the side menu, only the open subject shows its own. navigation.prune
+  # leaves the closed ones out of each page, which keeps the pages small.
+  features:
+    - navigation.tabs
+    - navigation.indexes
+    - navigation.prune
+    - navigation.top
+    - navigation.footer
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+    - toc.follow
 """
 
 _NAV_ENTRY_RE = re.compile(r"^(\s*-\s*)([^:\n]+?)(\s*:\s*)([A-Za-z0-9_./-]+\.md)\s*$")
@@ -125,9 +143,10 @@ def overlay_files(settings: Settings) -> dict[str, str]:
     # their content, so new pages are never drawn with an old copy.
     for page, url, path in (
         ("overrides/main.html", HELP_CSS_URL, HELP_CSS),
+        ("overrides/main.html", FIND_JS_URL, FIND_JS),
         ("overrides/main.html", SEARCH_JS_URL, SEARCH_JS),
         ("overrides/main.html", MENU_JS_URL, MENU_JS),
-        ("overrides/home.html", HELP_JS_URL, HELP_JS),
+        ("overrides/partials/lb-find.html", HELP_JS_URL, HELP_JS),
     ):
         version = hashlib.sha256(path.read_bytes()).hexdigest()[:12]
         files[page] = files[page].replace(url, f"{url}?v={version}")
@@ -192,5 +211,5 @@ def apply_overlay(docs_site: Path, files: dict[str, str]) -> None:
         nav.write_text(filter_nav(nav.read_text("utf-8")), "utf-8")
     if not split_videos(docs_site):
         logger.warning("help build: videos.md is not a list of playlists; published as one page")
-    if not split_tasks(docs_site):
+    if not arrange(docs_site):
         logger.warning("help build: no tasks found in the training guides; published as they are")
