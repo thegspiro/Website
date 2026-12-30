@@ -200,9 +200,18 @@ export interface QuoteSummary {
   decided_at: string | null;
 }
 
+export interface QuoteItem {
+  description: string;
+  kind: 'service' | 'hours';
+  billing: 'once' | 'monthly' | 'yearly';
+  quantity: string;
+  unit_cents: number;
+  line_cents: number;
+}
+
 export interface QuoteDetail {
   quote: QuoteSummary & { note: string; version: string };
-  items: { description: string; kind: 'service' | 'hours'; quantity: string; unit_cents: number; line_cents: number }[];
+  items: QuoteItem[];
 }
 
 export const QUOTE_STATUS_LABELS: Record<QuoteStatus, string> = {

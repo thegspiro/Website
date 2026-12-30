@@ -20,21 +20,27 @@ from app.config import Settings, get_settings
 from app.db import get_session
 from app.follow_ups import panel
 from app.mail import contact_for_department
-from app.models import CustomerUser, Department, Quote, QuoteItem, QuoteRequest
+from app.models import CustomerUser, Department, PriceItem, Quote, QuoteItem, QuoteRequest
 from app.quotes import (
+    BILLING_LABELS,
     ITEM_KIND_LABELS,
     ITEM_ROWS,
     LOST_REASON_LABELS,
     QUOTE_STATUS_LABELS,
     ItemInput,
+    dollars,
     hours_minutes,
     is_expired,
     money,
     notify_quote_sent,
     parse_items,
+    price_list,
+    price_text,
     quote_items,
     read_lost,
+    recurring_text,
     replace_items,
+    row_is_empty,
 )
 from app.routes.admin_customers import NO_STORE, Auth, _base_context, _form_dict, _get_department
 from app.routes.admin_inquiries import SERVICE_LABELS
@@ -52,7 +58,7 @@ def quote_version(quote: Quote, items: list[QuoteItem]) -> str:
         quote.title,
         quote.valid_until,
         quote.note,
-        *(f"{i.kind}|{i.description}|{i.quantity}|{i.unit_cents}" for i in items),
+        *(f"{i.kind}|{i.description}|{i.quantity}|{i.unit_cents}|{i.billing}" for i in items),
     )
 
 
@@ -64,9 +70,10 @@ def _item_values(items: list[QuoteItem]) -> dict[str, str]:
     values: dict[str, str] = {}
     for n, item in enumerate(items):
         values[f"item-{n}-kind"] = item.kind
+        values[f"item-{n}-billing"] = item.billing
         values[f"item-{n}-description"] = item.description
         values[f"item-{n}-quantity"] = f"{item.quantity.normalize():f}"
-        values[f"item-{n}-price"] = f"{item.unit_cents / 100:.2f}"
+        values[f"item-{n}-price"] = dollars(item.unit_cents)
     return values
 
 
@@ -93,8 +100,8 @@ def _parse_quote(form: dict[str, str]) -> tuple[dict[str, object], list[ItemInpu
 def _same_as_saved(
     quote: Quote, items: list[QuoteItem], fields: dict[str, object], submitted: list[ItemInput]
 ) -> bool:
-    saved = [(i.kind, i.description, i.quantity, i.unit_cents) for i in items]
-    sent = [(i.kind, i.description, i.quantity, i.unit_cents) for i in submitted]
+    saved = [(i.kind, i.description, i.quantity, i.unit_cents, i.billing) for i in items]
+    sent = [(i.kind, i.description, i.quantity, i.unit_cents, i.billing) for i in submitted]
     return (
         fields == {"title": quote.title, "valid_until": quote.valid_until, "note": quote.note}
         and saved == sent
@@ -134,6 +141,7 @@ async def _quote_page(
     problem: str = "",
     status_code: int = 200,
     source: QuoteRequest | None = None,
+    added: str = "",
 ) -> Response:
     if quote is not None and quote.quote_request_id is not None:
         source = await session.get(QuoteRequest, quote.quote_request_id)
@@ -162,6 +170,11 @@ async def _quote_page(
             "problem": problem,
             "rows": range(ITEM_ROWS),
             "kinds": ITEM_KIND_LABELS,
+            "billings": BILLING_LABELS,
+            "price_text": price_text,
+            "recurring": recurring_text(items),
+            "prices": await price_list(session),
+            "added": added,
             "status_labels": QUOTE_STATUS_LABELS,
             "money": money,
             "hours_minutes": hours_minutes(items),
@@ -178,6 +191,11 @@ async def _quote_page(
         status_code=status_code,
         headers=NO_STORE,
     )
+
+
+def _request_id(form: dict[str, str]) -> int | None:
+    raw = form.get("request", "")
+    return int(raw) if re.fullmatch(r"[0-9]{1,9}", raw) else None
 
 
 async def _source(
@@ -223,8 +241,7 @@ async def create_quote(
     await check_csrf(request, auth[0])
     dept = await _get_department(session, dept_id)
     form = await _form_dict(request)
-    raw = form.get("request", "")
-    source = await _source(session, dept, int(raw) if re.fullmatch(r"[0-9]{1,9}", raw) else None)
+    source = await _source(session, dept, _request_id(form))
     fields, items, errors = _parse_quote(form)
     if errors:
         return await _quote_page(
@@ -251,6 +268,85 @@ async def create_quote(
     await audit(session, request, settings, "quote_created", auth[1].id, f"quote:{quote.id}")
     await session.commit()
     return RedirectResponse(f"/admin/quotations/{quote.id}", status_code=303)
+
+
+async def _add_from_list(
+    request: Request,
+    session: AsyncSession,
+    auth: Auth,
+    dept: Department,
+    quote: Quote | None,
+    form: dict[str, str],
+    source: QuoteRequest | None = None,
+) -> Response:
+    """Show the editor again as it was typed, with an item from the price list
+    in the first empty row. Nothing is saved."""
+    values, problem, added = dict(form), "", ""
+    raw = form.get("price_item", "")
+    item = await session.get(PriceItem, int(raw)) if re.fullmatch(r"[0-9]{1,9}", raw) else None
+    row = next((n for n in range(ITEM_ROWS) if row_is_empty(form, n)), None)
+    if item is None:
+        problem = "Choose something from the price list first."
+    elif row is None:
+        problem = f"A quote holds {ITEM_ROWS} items. Empty a row first."
+    else:
+        prefix = f"item-{row}-"
+        values.update(
+            {
+                prefix + "description": item.description,
+                prefix + "kind": item.kind,
+                prefix + "billing": item.billing,
+                prefix + "quantity": "1",
+                prefix + "price": dollars(item.unit_cents),
+            }
+        )
+        added = item.description
+    return await _quote_page(
+        request,
+        session,
+        auth,
+        dept,
+        quote,
+        values=values,
+        problem=problem,
+        status_code=422 if problem else 200,
+        source=source,
+        added=added,
+    )
+
+
+@router.post("/departments/{dept_id}/quotes/add-item", response_class=HTMLResponse)
+async def add_item_to_new(
+    dept_id: int,
+    request: Request,
+    auth: Auth = Depends(require_admin),
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    await check_csrf(request, auth[0])
+    dept = await _get_department(session, dept_id)
+    form = await _form_dict(request)
+    source = await _source(session, dept, _request_id(form))
+    return await _add_from_list(request, session, auth, dept, None, form, source)
+
+
+@router.post("/quotations/{quote_id}/add-item", response_class=HTMLResponse)
+async def add_item_to_draft(
+    quote_id: int,
+    request: Request,
+    auth: Auth = Depends(require_admin),
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    await check_csrf(request, auth[0])
+    quote = await _get_quote(session, quote_id)
+    form = await _form_dict(request)
+    # The page shows the version of the draft as it is now, so a draft someone
+    # else saved must be refused here as it would be on saving.
+    items = await quote_items(session, quote.id)
+    await _refuse_if_stale(session, form.get("version", ""), quote_version(quote, items))
+    if quote.status != "draft":
+        raise HTTPException(status_code=409, detail="Only a draft can be changed.")
+    dept = await _get_department(session, quote.department_id)
+    return await _add_from_list(request, session, auth, dept, quote, form)
 
 
 @router.get("/quotations/{quote_id}", response_class=HTMLResponse)
@@ -434,7 +530,7 @@ async def copy_quote(
         replace_items(
             copy,
             [],
-            [ItemInput(i.kind, i.description, i.quantity, i.unit_cents) for i in items],
+            [ItemInput(i.kind, i.description, i.quantity, i.unit_cents, i.billing) for i in items],
         )
     )
     await audit(

@@ -1,0 +1,54 @@
+{% extends "admin/layout.html" %}
+{% block title %}Price list · Admin · The Logbook{% endblock %}
+{% macro fields(id, v, e) %}
+  {% macro err(name) %}{% if e.get(name) %}<p class="field-error" id="{{ name }}-{{ id }}-error">{{ e[name] }}</p>{% endif %}{% endmacro %}
+  {% macro aria(name) %}{% if e.get(name) %} aria-invalid="true" aria-describedby="{{ name }}-{{ id }}-error"{% endif %}{% endmacro %}
+  <div class="field{% if e.get('description') %} has-error{% endif %}">
+    <label for="description-{{ id }}">Description <span class="hint">(as the department will read it)</span></label>
+    <input id="description-{{ id }}" name="description" type="text" maxlength="255" required value="{{ v.get('description', '') }}"{{ aria("description") }}>
+    {{ err("description") }}
+  </div>
+  <div class="field{% if e.get('price') %} has-error{% endif %}">
+    <label for="price-{{ id }}">Price each ($)</label>
+    <input id="price-{{ id }}" name="price" type="text" inputmode="decimal" maxlength="14" required value="{{ v.get('price', '') }}"{{ aria("price") }}>
+    {{ err("price") }}
+  </div>
+  <div class="field{% if e.get('billing') %} has-error{% endif %}">
+    <label for="billing-{{ id }}">Paid</label>
+    <select id="billing-{{ id }}" name="billing"{{ aria("billing") }}>{% for k, label in billings.items() %}<option value="{{ k }}"{% if v.get("billing", "once") == k %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+    {{ err("billing") }}
+  </div>
+  <div class="field{% if e.get('kind') %} has-error{% endif %}">
+    <label for="kind-{{ id }}">Kind</label>
+    <select id="kind-{{ id }}" name="kind"{{ aria("kind") }}>{% for k, label in kinds.items() %}<option value="{{ k }}"{% if v.get("kind", "service") == k %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+    {{ err("kind") }}
+  </div>
+{% endmacro %}
+{% block admin %}
+<h1>Price list</h1>
+<p>Add these to a quote instead of typing them. Changing a price here does not change quotes you already wrote. Only admins see this list.</p>
+{% for item in items %}
+<details class="card stack"{% if editing == item.id %} open{% endif %}>
+  <summary><strong>{{ item.description }}</strong> · {{ price_text(item) }}{% if item.kind == "hours" %} an hour{% endif %}</summary>
+  <form class="form" method="post" action="/admin/prices/{{ item.id }}" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="version" value="{{ price_version(item) }}">
+    {{ fields(item.id, values if editing == item.id else {"description": item.description, "price": dollars(item.unit_cents), "billing": item.billing, "kind": item.kind}, errors if editing == item.id else {}) }}
+    <button class="button secondary" type="submit">Save</button>
+  </form>
+  <form class="inline-form" method="post" action="/admin/prices/{{ item.id }}/delete">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="version" value="{{ price_version(item) }}">
+    <button class="button secondary" type="submit">Delete</button>
+  </form>
+</details>
+{% else %}
+<p>Nothing on it yet.</p>
+{% endfor %}
+<h2>Add a price</h2>
+<form class="form" method="post" action="/admin/prices" novalidate>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  {{ fields("new", values if editing is none else {}, errors if editing is none else {}) }}
+  <button class="button" type="submit">Add</button>
+</form>
+{% endblock %}

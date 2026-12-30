@@ -16,12 +16,16 @@
 {% if source %}<p>For <a href="/admin/quotes/{{ source.id }}">{{ source.contact_name }}'s request</a>{% if source.services %}: {% for s in source.services %}{{ service_labels.get(s, s) }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}.</p>{% endif %}
 {% if not can_open and (quote is none or quote.status in ("draft", "sent")) %}<div class="notice">Nobody at {{ dept.name }} can open this quote yet, and sending it emails no one: their primary contact has no portal sign-in. <a href="/admin/departments/{{ dept.id }}#contacts">Create an invite link</a> for them first.</div>{% endif %}
 {% if problem %}<div class="notice" role="alert">{{ problem }}</div>{% endif %}
+{% if added %}<div class="notice ok" role="status">Added "{{ added }}" below. It is not saved yet.</div>{% endif %}
 {% if errors %}<div class="notice" role="alert">Check the boxes marked below.{% if errors.get("items") %} {{ errors["items"] }}.{% endif %}</div>{% endif %}
 
 {% if quote is none or quote.status == "draft" %}
 <form class="form quote-form" method="post" action="{% if quote %}/admin/quotations/{{ quote.id }}{% else %}/admin/departments/{{ dept.id }}/quotes{% endif %}" novalidate>
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   {% if quote %}<input type="hidden" name="version" value="{{ version }}">{% elif source %}<input type="hidden" name="request" value="{{ source.id }}">{% endif %}
+  {#- Pressing Enter in a box uses the form's first button, which must save
+      rather than add from the price list. #}
+  <button class="visually-hidden" type="submit" tabindex="-1" aria-hidden="true">Save</button>
   <div class="field{% if errors.get('title') %} has-error{% endif %}">
     <label for="title">Title</label>
     <input id="title" name="title" type="text" maxlength="200" required value="{{ values.get('title', '') }}"{{ aria('title') }}>
@@ -35,7 +39,7 @@
   <fieldset class="quote-items">
     <legend>Items <span class="hint">(empty rows are skipped; "Prepaid support hours" are added to the department's hours when they accept)</span></legend>
     <table class="admin-table">
-      <thead><tr><th scope="col">Description</th><th scope="col">Kind</th><th scope="col">Quantity</th><th scope="col">Price each ($)</th></tr></thead>
+      <thead><tr><th scope="col">Description</th><th scope="col">Kind</th><th scope="col">Quantity</th><th scope="col">Price each ($)</th><th scope="col">Paid</th></tr></thead>
       <tbody>
       {% for n in rows %}{% set p = "item-" ~ n ~ "-" %}
       <tr>
@@ -43,10 +47,21 @@
         <td><label class="visually-hidden" for="{{ p }}kind">Item {{ n + 1 }} kind</label><select id="{{ p }}kind" name="{{ p }}kind">{% for k, label in kinds.items() %}<option value="{{ k }}"{% if values.get(p ~ 'kind', 'service') == k %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>{{ err(p ~ 'kind') }}</td>
         <td><label class="visually-hidden" for="{{ p }}quantity">Item {{ n + 1 }} quantity</label><input id="{{ p }}quantity" name="{{ p }}quantity" type="text" inputmode="decimal" maxlength="9" value="{{ values.get(p ~ 'quantity', '') }}"{{ aria(p ~ 'quantity') }}>{{ err(p ~ 'quantity') }}</td>
         <td><label class="visually-hidden" for="{{ p }}price">Item {{ n + 1 }} price each</label><input id="{{ p }}price" name="{{ p }}price" type="text" inputmode="decimal" maxlength="14" value="{{ values.get(p ~ 'price', '') }}"{{ aria(p ~ 'price') }}>{{ err(p ~ 'price') }}</td>
+        <td data-label="Paid"><label class="visually-hidden" for="{{ p }}billing">Item {{ n + 1 }} paid</label><select id="{{ p }}billing" name="{{ p }}billing"{{ aria(p ~ 'billing') }}>{% for k, label in billings.items() %}<option value="{{ k }}"{% if values.get(p ~ 'billing', 'once') == k %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>{{ err(p ~ 'billing') }}</td>
       </tr>
       {% endfor %}
       </tbody>
     </table>
+    <p class="price-picker">
+      {% if prices %}
+      <label for="price_item">From the price list</label>
+      <select id="price_item" name="price_item">
+        {% for p in prices %}<option value="{{ p.id }}">{{ p.description }} · {{ price_text(p) }}</option>{% endfor %}
+      </select>
+      <button class="button secondary" type="submit" formaction="{% if quote %}/admin/quotations/{{ quote.id }}{% else %}/admin/departments/{{ dept.id }}/quotes{% endif %}/add-item">Add to the quote</button>
+      {% endif %}
+      <a href="/admin/prices">{{ "Change the list" if prices else "Set up a price list to fill these in" }}</a>
+    </p>
   </fieldset>
   <div class="field{% if errors.get('note') %} has-error{% endif %}">
     <label for="note">Note to the department <span class="hint">(optional; they see this)</span></label>
@@ -69,11 +84,12 @@
     <thead><tr><th scope="col">Item</th><th scope="col">Quantity</th><th scope="col">Price each</th><th scope="col">Amount</th></tr></thead>
     <tbody>
     {% for i in items %}
-    <tr><td>{{ i.description }}{% if i.kind == "hours" %} <span class="badge due">Support hours</span>{% endif %}</td><td>{{ i.quantity.normalize() }}</td><td>{{ money(i.unit_cents) }}</td><td>{{ money(i.line_cents) }}</td></tr>
+    <tr><td>{{ i.description }}{% if i.kind == "hours" %} <span class="badge due">Support hours</span>{% endif %}</td><td>{{ i.quantity.normalize() }}</td><td>{{ price_text(i) }}</td><td>{{ money(i.line_cents) }}</td></tr>
     {% endfor %}
     </tbody>
-    <tfoot><tr><th scope="row" colspan="3">Total</th><td class="quote-total">{{ money(quote.total_cents) }}</td></tr></tfoot>
+    <tfoot><tr><th scope="row" colspan="3">{{ "Total to start" if recurring else "Total" }}</th><td class="quote-total">{{ money(quote.total_cents) }}</td></tr></tfoot>
   </table>
+  {% if recurring %}<p>Then {{ recurring }}.</p>{% if quote.status == "accepted" %}<p class="hint">Set their plan and renewal date on <a href="/admin/departments/{{ dept.id }}#plan">the department's page</a> to be reminded a month ahead.</p>{% endif %}{% endif %}
   {% if hours_minutes %}<p class="hint">Accepting adds {{ hours_text(hours_minutes) }} to {{ dept.name }}'s support hours.</p>{% endif %}
   {% else %}<p>No items yet.</p>{% endif %}
   {% if quote.note %}<p class="message-body">{{ quote.note }}</p>{% endif %}
