@@ -51,6 +51,8 @@ main { display: block; }
 .prose code { font-size: 0.92em; }
 .prose table { border-collapse: collapse; width: 100%; margin: 1rem 0; display: block; overflow-x: auto; }
 .prose th, .prose td { border: 1px solid var(--border); padding: 0.5rem 0.7rem; text-align: left; vertical-align: top; }
+/* A narrow column scrolls the table; it never splits a word. */
+.prose th, .prose td { overflow-wrap: normal; }
 .prose blockquote { border-left: 4px solid var(--brand); margin: 1rem 0; padding: 0.25rem 1rem; color: var(--text-2); }
 
 /* Sections and cards */
@@ -75,11 +77,18 @@ main { display: block; }
 
 .diagram { width: 100%; max-width: 48rem; height: auto; margin: 1.5rem 0; }
 .diagram text { fill: var(--text); font-family: var(--font); }
-.diagram .muted { fill: var(--text-muted); }
 .diagram .box { fill: var(--surface); stroke: var(--input-border); }
 .diagram .hub { fill: var(--brand); stroke: var(--brand-dark); }
 .diagram .hub-text { fill: #ffffff; font-weight: 700; }
 .diagram .edge { stroke: var(--input-border); stroke-width: 1.5; fill: none; }
+/* The whole drawing shrinks on phones, so its words are set larger there, in
+   wider red boxes, to stay readable. */
+@media (max-width: 39.99rem) {
+  .diagram { width: 105%; max-width: none; }
+  .diagram text { font-size: 26px; }
+  .diagram .hub { x: 8px; width: 232px; }
+  .diagram .hub-text { font-size: 24px; transform: translateX(-16px); }
+}
 
 /* Forms */
 .form { max-width: 40rem; }
@@ -120,13 +129,16 @@ main { display: block; }
 .admin-table th { font-size: 0.9rem; color: var(--text-muted); }
 .status { font-weight: 600; text-transform: capitalize; }
 .status-new { color: var(--link); }
-.admin-bar { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; justify-content: space-between; }
 .inline-form { display: inline; }
 dl.details { display: grid; grid-template-columns: minmax(8rem, 14rem) 1fr; gap: 0.4rem 1rem; }
 dl.details dt { font-weight: 600; }
 dl.details dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 52rem) {
+  dl.details { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+}
 .stack { margin-bottom: 1.25rem; }
 .message-body { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+.attachment-list li { min-width: 0; overflow-wrap: anywhere; }
 .attachment-list { list-style: none; margin: 0; padding: 0.5rem 0 0; border-top: 1px solid var(--border); display: grid; gap: 0.25rem; }
 .copy-field { width: 100%; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .status-waiting_on_us { color: var(--link); }
@@ -177,31 +189,25 @@ dl.details dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .bar.ok .bar-fill { fill: #15803d; }
 .bar.low .bar-fill { fill: #b45309; }
 .bar.over .bar-fill { fill: #991b1b; }
-.tiles { display: grid; gap: 0.75rem; align-content: start; }
-.tile {
-  display: block;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 0.75rem 1rem;
-  text-decoration: none;
-  color: var(--text);
-  background: var(--surface-2);
-}
-.tile strong { display: block; font-size: 2rem; line-height: 1.1; }
-.tile.alert { border-color: var(--danger-border); background: var(--danger-bg); color: var(--danger-text); }
 @media (max-width: 52rem) {
-  .ticket-layout { grid-template-columns: 1fr; }
+  .ticket-layout { grid-template-columns: minmax(0, 1fr); }
 }
 .ticket-side .mini-list { margin-bottom: 1rem; }
-.canned-picker select { font: inherit; padding: 0.45rem 0.6rem; border: 1px solid var(--input-border); border-radius: 6px; background: var(--input-bg); color: var(--text); }
+/* Long email addresses wrap inside their card or message. */
+.ticket-side .hint, .thread-message .hint, .composer .hint, .composer p { overflow-wrap: anywhere; }
+.canned-picker select { max-width: 100%; font: inherit; padding: 0.45rem 0.6rem; border: 1px solid var(--input-border); border-radius: 6px; background: var(--input-bg); color: var(--text); }
 .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .inline-edit { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
 .inline-edit input[type="text"] { font: inherit; padding: 0.4rem 0.6rem; border: 1px solid var(--input-border); border-radius: 6px; background: var(--input-bg); color: var(--text); min-width: 12rem; }
 .inline-edit .field-error { flex-basis: 100%; }
-.quote-items { border: 0; padding: 0; margin: 0 0 1rem; }
+.quote-form { max-width: 56rem; }
+.quote-form > .field { max-width: 40rem; }
+.quote-summary .message-body { margin-bottom: 1rem; }
+.quote-items { min-width: 0; border: 0; padding: 0; margin: 0 0 1rem; }
 .quote-items legend { font-weight: 600; margin-bottom: 0.25rem; }
 .quote-items input, .quote-items select { font: inherit; width: 100%; padding: 0.4rem 0.5rem; border: 1px solid var(--input-border); border-radius: 6px; background: var(--input-bg); color: var(--text); }
-.quote-items td:first-child { width: 50%; }
+.quote-items td:first-child { width: 45%; }
+.quote-items td:nth-child(2) { width: 14rem; }
 .quote-total { font-weight: 800; font-size: 1.1rem; }
 .badge.quote-draft { background: #f1f5f9; color: #0f172a; border-color: #94a3b8; }
 .badge.quote-sent { background: #fef3c7; color: #78350f; border-color: #fcd34d; }
@@ -335,10 +341,14 @@ h2 .card-icon { width: 2.2rem; height: 2.2rem; margin: 0 0.35rem 0 0; vertical-a
 .admin-menu[open] > summary { margin-bottom: var(--space-3); }
 @media (max-width: 52rem) {
   .admin-side { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; padding: var(--space-3) var(--space-4); }
-  .admin-brand { padding: 0; }
+  .admin-brand { min-height: 2.75rem; padding: 0; }
   .admin-side-wide { display: none; }
-  .admin-menu { display: block; margin-left: auto; text-align: right; }
-  .admin-menu[open] { flex-basis: 100%; margin-top: var(--space-3); }
+  /* The Menu button keeps its place in the logo's row when the panel opens
+     below it, so a second tap closes the panel. */
+  .admin-side { position: relative; align-content: flex-start; min-height: 4.25rem; }
+  .admin-menu { display: block; flex-basis: 100%; }
+  .admin-menu > summary { position: absolute; top: var(--space-3); right: var(--space-4); }
+  .admin-menu[open] { margin-top: var(--space-5); }
   .admin-menu nav, .admin-menu .admin-user { text-align: left; }
 }
 
@@ -440,10 +450,26 @@ h2 .card-icon { width: 2.2rem; height: 2.2rem; margin: 0 0.35rem 0 0; vertical-a
 .admin-table th { background: var(--surface-2); }
 .admin-table tr:last-child td { border-bottom: 0; }
 .admin-table tbody tr:hover { background: var(--surface-2); }
-/* Wide tables scroll sideways instead of widening the page. This comes after
-   the rule above so that its overflow wins on phones. */
+/* Every column has to fit, so a long email address may wrap; dates do not. */
+.admin-table .cell-email { min-width: 11rem; overflow-wrap: anywhere; }
+.admin-table .cell-date { white-space: nowrap; }
+.admin-table .inline-form { display: inline-block; margin: 0 0 var(--space-1); }
+/* On phones each row is a block with its column names down the left side, so
+   nothing is cut off or needs sideways scrolling. The names come from
+   data-label. This comes after the rules above so that it wins. */
 @media (max-width: 52rem) {
-  .admin-table { display: block; overflow-x: auto; }
+  .admin-table, .admin-table tbody, .admin-table tfoot, .admin-table tr, .admin-table td { display: block; }
+  .admin-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .admin-table tr { padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--border); }
+  .admin-table > :last-child > tr:last-child { border-bottom: 0; }
+  .admin-table td { position: relative; min-height: 2.25rem; padding: var(--space-1) 0 var(--space-1) 9rem; border-bottom: 0; overflow-wrap: anywhere; }
+  .admin-table td::before { content: attr(data-label); position: absolute; left: 0; width: 8.75rem; color: var(--text-muted); font-size: var(--text-sm); font-weight: 600; text-transform: none; }
+  .admin-table td:empty { display: none; }
+  .admin-table td[colspan] { padding-left: 0; }
+  .admin-table tfoot tr { display: flex; justify-content: space-between; align-items: baseline; }
+  .admin-table tfoot th { background: none; border: 0; padding: 0; }
+  .admin-table tfoot td { padding-left: 0; }
+  .quote-items td:first-child, .quote-items td:nth-child(2) { width: auto; }
 }
 
 /* Admin ticket: the conversation reads like a chat */
@@ -481,8 +507,6 @@ h2 .card-icon { width: 2.2rem; height: 2.2rem; margin: 0 0.35rem 0 0; vertical-a
 .composer details { margin-top: var(--space-5); border-top: 1px solid var(--border); padding-top: var(--space-4); }
 .composer summary { cursor: pointer; font-weight: 600; }
 .composer details[open] summary { margin-bottom: var(--space-3); }
-.composer-actions { display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: flex-end; justify-content: space-between; }
-.composer-actions .field { margin: 0; }
 .ticket-side .card { padding: var(--space-4) var(--space-5); }
 .ticket-side .internal { border-top: 0; background: var(--warning-bg); border-color: var(--warning-border); }
 .ticket-side .internal h2, .ticket-side .internal .hint { color: var(--warning-text); }
