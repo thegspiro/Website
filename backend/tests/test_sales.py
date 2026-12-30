@@ -7,6 +7,7 @@ import re
 from datetime import timedelta
 
 import pytest
+from sqlalchemy import select
 
 from app.admin_auth import utcnow
 from app.config import Settings
@@ -83,6 +84,13 @@ def test_stage_follows_the_records(
     rows = [_priced(n, s) for n, s in enumerate(quotes, start=1)]
     cards = sale_cards(_request(status, ticket_id=ticket), rows, is_open)
     assert [c["stage"] for c in cards] == stages
+
+
+def test_a_draft_on_an_unanswered_request_opens_the_draft() -> None:
+    [card] = sale_cards(_request("new"), [_priced(3, "draft")], False)
+    assert (card["href"], card["waiting"]) == ("/admin/quotations/3", True)
+    [card] = sale_cards(_request("new"), [_priced(3, "sent")], False)
+    assert (card["href"], card["waiting"]) == ("/admin/quotes/1", True)
 
 
 def _board(html: str) -> dict[str, list[str]]:
@@ -325,3 +333,43 @@ async def test_a_request_with_its_quote_out_is_not_quiet_twice(client) -> None: 
     await _admin(client)
     html = await _get(client, "/admin")
     assert "1 gone quiet" in html and f'href="/admin/quotes/{item}"' not in html
+
+
+@integration
+async def test_a_follow_up_counts_for_the_whole_sale(client) -> None:  # noqa: ANN001
+    old = utcnow() - timedelta(days=20)
+    item = await _quote(status="quoted", updated_at=old)
+    dept = await _make_department()
+    later = (utcnow() + timedelta(days=5)).date()
+    async with get_sessionmaker()() as session:
+        both = {"department_id": dept, "quote_request_id": item}
+        sent = Quote(**both, title="Setup", status="sent", sent_at=old)
+        session.add_all(
+            [sent, FollowUp(quote_request_id=item, due_on=later, note="After their meeting")]
+        )
+        await session.commit()
+        quote_id = sent.id
+    await _admin(client)
+    # Set on the request, so its quote has not gone quiet, and shows it.
+    assert "gone quiet" not in await _get(client, "/admin")
+    quote_page = await _get(client, f"/admin/quotations/{quote_id}")
+    assert "After their meeting" in quote_page
+    assert f'Set on <a href="/admin/quotes/{item}">their request</a>' in quote_page
+    assert "Set on" not in await _get(client, f"/admin/quotes/{item}")
+
+    # The other way round: set on the draft, for a request that was answered.
+    async with get_sessionmaker()() as session:
+        quote = await session.get(Quote, quote_id)
+        quote.status = "draft"
+        [follow_up] = (await session.execute(select(FollowUp))).scalars()
+        follow_up.quote_request_id, follow_up.quote_id = None, quote_id
+        await session.commit()
+    assert "gone quiet" not in await _get(client, "/admin")
+    request_page = await _get(client, f"/admin/quotes/{item}")
+    assert f'Set on <a href="/admin/quotations/{quote_id}">quote #{quote_id}</a>' in request_page
+    # Done just now counts as activity on both.
+    async with get_sessionmaker()() as session:
+        [follow_up] = (await session.execute(select(FollowUp))).scalars()
+        follow_up.done_at = utcnow()
+        await session.commit()
+    assert "gone quiet" not in await _get(client, "/admin")

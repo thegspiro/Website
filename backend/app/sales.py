@@ -94,9 +94,12 @@ def sale_cards(
                 cents=newest.total_cents,
                 since=(newest.sent_at if status == "sent" else None) or newest.created_at,
             )
-            # Their answer is on the request's page, not the quote's.
             if request.status == "new":
-                card.update(href=f"/admin/quotes/{request.id}", waiting=True)
+                card["waiting"] = True
+                # Sending a quote answers a request, so this is a new message.
+                # It is on the request's page, not the quote's.
+                if status == "sent":
+                    card["href"] = f"/admin/quotes/{request.id}"
             return [card]
     if request.status == "new":
         return [{**card, "stage": "new", "since": request.created_at}]
