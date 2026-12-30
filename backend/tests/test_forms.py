@@ -7,6 +7,7 @@ import pytest
 from sqlalchemy import select
 
 from app.db import get_sessionmaker
+from app.forms import QuoteForm
 from app.models import ContactMessage, QuoteRequest
 
 pytestmark = pytest.mark.integration
@@ -283,3 +284,56 @@ def test_email_rules() -> None:
     assert not EMAIL_RE.match("pat@exa'mple.org")
     assert not EMAIL_RE.match("pat@example")
     assert not EMAIL_RE.match("<pat>@example.org")
+
+
+async def test_empty_forms_say_what_to_enter_and_link_to_it(client) -> None:  # noqa: ANN001
+    """The summary lists each problem in the order of the page, goes to the
+    field, and has the focus when the page opens."""
+    for path, expected in (
+        (
+            "/quote",
+            [
+                ("contact_name", "Enter your name"),
+                ("email", "Enter your email address"),
+                ("department_name", "Enter your department's name"),
+                ("services", "Choose at least one kind of help"),
+            ],
+        ),
+        (
+            "/contact",
+            [
+                ("name", "Enter your name"),
+                ("email", "Enter your email address"),
+                ("subject", "Enter a subject"),
+                ("message", "Enter a message"),
+            ],
+        ),
+    ):
+        token = await _token(client, path)
+        page = await client.post(path, data={"form_token": token})
+        assert page.status_code == 422
+        summary = re.search(
+            r'<div class="notice error-summary"([^>]*)>(.*?)</div>', page.text, re.S
+        )
+        assert summary and "autofocus" in summary.group(1) and 'tabindex="-1"' in summary.group(1)
+        links = re.findall(r'<a href="#([a-z_]+)">([^<]+)</a>', summary.group(2))
+        assert [(name, unescape(text)) for name, text in links] == expected
+        for name, _ in links:
+            assert page.text.count(f' id="{name}"') == 1
+
+
+async def test_every_quote_field_can_appear_in_the_summary(client) -> None:  # noqa: ANN001
+    token = await _token(client, "/quote")
+    long = {name: "x" * 5001 for name in QuoteForm.model_fields if name != "services"}
+    page = await client.post("/quote", data={**long, "form_token": token})
+    linked = set(re.findall(r'<li><a href="#([a-z_]+)">', page.text))
+    assert linked == set(QuoteForm.model_fields)
+
+
+async def test_a_short_answer_is_not_called_empty(client) -> None:  # noqa: ANN001
+    token = await _token(client, "/contact")
+    page = await client.post(
+        "/contact", data={**VALID_CONTACT, "message": "Hi", "form_token": token}
+    )
+    assert "Message: Use at least 10 characters" in page.text
+    assert "Enter a message" not in page.text

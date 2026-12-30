@@ -110,6 +110,10 @@ main { display: block; }
   background: var(--danger-bg);
   color: var(--danger-text);
 }
+.error-summary h2 { margin: 0; font-size: var(--text-lg); }
+.error-summary ul { margin: var(--space-2) 0 0; padding-left: 1.2rem; }
+.error-summary li { margin: 0.3rem 0; }
+.error-summary a { color: inherit; font-weight: 600; }
 .notice.ok { border-color: var(--success-border); background: var(--success-bg); color: var(--success-text); }
 /* The honeypot: hidden from people and screen readers, visible to naive bots. */
 .hp { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }

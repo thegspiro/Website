@@ -14,7 +14,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.config import Settings, get_settings
 from app.db import get_session
-from app.forms import ContactForm, QuoteForm, errors_by_field
+from app.forms import CONTACT_EMPTY, QUOTE_EMPTY, ContactForm, QuoteForm, errors_by_field
 from app.help_site import current_release
 from app.legal import PAGES, is_live, legal_html, live_pages
 from app.mail import notify_new_request
@@ -469,7 +469,7 @@ async def quote_submit(
             request,
             settings,
             "quote.html",
-            {"values": values, "errors": errors_by_field(exc)},
+            {"values": values, "errors": errors_by_field(exc, QUOTE_EMPTY)},
             422,
         )
     record = QuoteRequest(**data.model_dump(), ip_hash=hashed, status="new")
@@ -513,7 +513,7 @@ async def contact_submit(
             request,
             settings,
             "contact.html",
-            {"values": values, "errors": errors_by_field(exc)},
+            {"values": values, "errors": errors_by_field(exc, CONTACT_EMPTY)},
             422,
         )
     record = ContactMessage(**data.model_dump(), ip_hash=hashed, status="new")
