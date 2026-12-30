@@ -43,11 +43,14 @@ from app.models import (
     Department,
     EmailOutbox,
     InquiryReply,
+    Quote,
     QuoteRequest,
     Ticket,
     TicketMessage,
     TicketNote,
 )
+from app.quotes import QUOTE_STATUS_LABELS, money
+from app.sales import SOURCE_LABELS
 from app.support import PRIORITY_LABELS, categories, mark_waiting
 from app.web import render
 
@@ -122,8 +125,12 @@ def opening_message(item: Item) -> str:
     """The form as the first message of a ticket."""
     if isinstance(item, ContactMessage):
         return item.message
-    lines = ["Quote request from the website"]
-    lines.append("Help wanted: " + ", ".join(SERVICE_LABELS.get(s, s) for s in item.services))
+    if item.source == "website":
+        lines = ["Quote request from the website"]
+    else:
+        lines = [f"Quote request ({SOURCE_LABELS.get(item.source, item.source).lower()})"]
+    if item.services:
+        lines.append("Help wanted: " + ", ".join(SERVICE_LABELS.get(s, s) for s in item.services))
     if item.member_count is not None:
         lines.append(f"Members: {item.member_count}")
     if item.timeline:
@@ -184,6 +191,8 @@ async def _page(
     answer: str = "",
     ticket_values: dict[str, str] | None = None,
     ticket_errors: dict[str, str] | None = None,
+    quote_values: dict[str, str] | None = None,
+    quote_errors: dict[str, str] | None = None,
     status_code: int = 200,
     locking: bool = False,
 ) -> Response:
@@ -207,12 +216,26 @@ async def _page(
         ).scalars()
     )
     known = await _known_contact(session, item.email)
+    name = organization(item).strip()
+    same_name = [d.id for d in departments if d.name.casefold() == name.casefold()]
+    guess = {
+        "department": str(same_name[0]) if same_name else "new",
+        "department_name": name,
+    }
+    quotations = (
+        list(
+            (
+                await session.execute(
+                    select(Quote).where(Quote.quote_request_id == item.id).order_by(Quote.id.desc())
+                )
+            ).scalars()
+        )
+        if kind is QUOTE
+        else []
+    )
     if ticket_values is None:
-        name = organization(item).strip()
-        same_name = [d.id for d in departments if d.name.casefold() == name.casefold()]
         ticket_values = {
-            "department": str(same_name[0]) if same_name else "new",
-            "department_name": name,
+            **guess,
             "subject": (
                 f"Quote request: {name}"[:200] if isinstance(item, QuoteRequest) else item.subject
             ),
@@ -259,6 +282,13 @@ async def _page(
             "answer": answer,
             "values": ticket_values,
             "errors": ticket_errors or {},
+            "quotations": quotations,
+            "quote_values": quote_values or guess,
+            "quote_errors": quote_errors or {},
+            "quote_labels": QUOTE_STATUS_LABELS,
+            "money": money,
+            "source_labels": SOURCE_LABELS,
+            "service_labels": SERVICE_LABELS,
         },
         status_code=status_code,
         headers=NO_STORE,
@@ -484,6 +514,8 @@ async def _add_message(
         return await refuse("This is a ticket now. Continue the conversation there.", 409)
     if not body:
         return await refuse("Write something first.")
+    if author_type == "admin" and not item.email:
+        return await refuse("Add their email address first.")
     if len(body) > MAX_REPLY:
         return await refuse(f"That is too long. Keep it under {MAX_REPLY:,} characters.")
     email = None
@@ -581,6 +613,92 @@ def unanswered_since(item: Item, replies: list[InquiryReply]) -> datetime | None
     return since
 
 
+async def _pick_department(
+    session: AsyncSession,
+    known: tuple[CustomerUser, Department] | None,
+    values: dict[str, str],
+    errors: dict[str, str],
+) -> Department | None:
+    """The department chosen on the form, or None to make a new one. What is
+    wrong with the choice is added to errors."""
+    if known is not None:
+        return known[1]
+    if values["department"] == "new":
+        if not 2 <= len(values["department_name"]) <= 200:
+            errors["department_name"] = "Give the new department a name, 2 to 200 characters"
+        return None
+    dept = None
+    if re.fullmatch(r"[0-9]{1,9}", values["department"]):
+        dept = (
+            await session.execute(
+                select(Department)
+                .where(Department.id == int(values["department"]))
+                .with_for_update()
+            )
+        ).scalar_one_or_none()
+    if dept is None:
+        errors["department"] = "Choose a department"
+    return dept
+
+
+async def _customer(
+    request: Request,
+    session: AsyncSession,
+    settings: Settings,
+    auth: Auth,
+    item: Item,
+    known: tuple[CustomerUser, Department] | None,
+    dept: Department | None,
+    values: dict[str, str],
+) -> tuple[Department, CustomerUser]:
+    """Make the person who wrote in a contact of the department, and the
+    department itself if none was picked. The caller commits."""
+    quote = item if isinstance(item, QuoteRequest) else None
+    if dept is None:
+        dept = Department(
+            name=values["department_name"],
+            department_type=(quote.department_type if quote else "") or "other",
+            location=quote.location if quote else "",
+            hosting=(quote.hosting if quote else "") or "unsure",
+        )
+        session.add(dept)
+        await session.flush()
+        await audit(
+            session, request, settings, "department_created", auth[1].id, f"department:{dept.id}"
+        )
+    if known:
+        return dept, known[0]
+    has_contacts = (
+        await session.execute(
+            select(func.count())
+            .select_from(CustomerUser)
+            .where(CustomerUser.department_id == dept.id)
+        )
+    ).scalar_one()
+    contact = CustomerUser(
+        department_id=dept.id,
+        name=person(item),
+        email=item.email.lower(),
+        role=quote.contact_role if quote else "",
+        phone=quote.phone if quote else "",
+        is_primary=has_contacts == 0,
+        totp_enabled=False,
+        failed_logins=0,
+        is_active=True,
+    )
+    session.add(contact)
+    try:
+        await session.flush()
+    except IntegrityError as exc:
+        await session.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Someone just added a contact with this email. Reload and try again.",
+        ) from exc
+    await audit(session, request, settings, "contact_added", auth[1].id, f"customer:{contact.id}")
+    return dept, contact
+
+
 async def _convert(
     request: Request,
     session: AsyncSession,
@@ -635,6 +753,8 @@ async def _convert(
             status_code=409,
         )
 
+    if not item.email:
+        return await refuse("Add their email address first. Replies on a ticket go there.")
     errors: dict[str, str] = {}
     if not 2 <= len(values["subject"]) <= 200:
         errors["subject"] = "Use 2 to 200 characters"
@@ -643,71 +763,12 @@ async def _convert(
     active = {c.key for c in await categories(session) if c.is_active}
     if values["category"] and values["category"] not in active:
         errors["category"] = "Choose a category from the list"
-    dept: Department | None = known[1] if known else None
-    if known is None and values["department"] == "new":
-        if not 2 <= len(values["department_name"]) <= 200:
-            errors["department_name"] = "Give the new department a name, 2 to 200 characters"
-    elif known is None:
-        if re.fullmatch(r"[0-9]{1,9}", values["department"]):
-            dept = (
-                await session.execute(
-                    select(Department)
-                    .where(Department.id == int(values["department"]))
-                    .with_for_update()
-                )
-            ).scalar_one_or_none()
-        if dept is None:
-            errors["department"] = "Choose a department"
+    dept = await _pick_department(session, known, values, errors)
     if errors:
         return await refuse("The ticket was not made yet. Check the marked fields.", errors)
 
-    quote = item if isinstance(item, QuoteRequest) else None
     now = utcnow()
-    if dept is None:
-        dept = Department(
-            name=values["department_name"],
-            department_type=(quote.department_type if quote else "") or "other",
-            location=quote.location if quote else "",
-            hosting=(quote.hosting if quote else "") or "unsure",
-        )
-        session.add(dept)
-        await session.flush()
-        await audit(
-            session, request, settings, "department_created", auth[1].id, f"department:{dept.id}"
-        )
-    if known:
-        contact = known[0]
-    else:
-        has_contacts = (
-            await session.execute(
-                select(func.count())
-                .select_from(CustomerUser)
-                .where(CustomerUser.department_id == dept.id)
-            )
-        ).scalar_one()
-        contact = CustomerUser(
-            department_id=dept.id,
-            name=person(item),
-            email=item.email.lower(),
-            role=quote.contact_role if quote else "",
-            phone=quote.phone if quote else "",
-            is_primary=has_contacts == 0,
-            totp_enabled=False,
-            failed_logins=0,
-            is_active=True,
-        )
-        session.add(contact)
-        try:
-            await session.flush()
-        except IntegrityError as exc:
-            await session.rollback()
-            raise HTTPException(
-                status_code=409,
-                detail="Someone just added a contact with this email. Reload and try again.",
-            ) from exc
-        await audit(
-            session, request, settings, "contact_added", auth[1].id, f"customer:{contact.id}"
-        )
+    dept, contact = await _customer(request, session, settings, auth, item, known, dept, values)
     ticket = Ticket(
         department_id=dept.id,
         opened_by=contact.id,
@@ -791,6 +852,50 @@ async def contact_to_ticket(
     settings: Settings = Depends(get_settings),
 ) -> Response:
     return await _convert(request, session, settings, auth, CONTACT, item_id)
+
+
+# Quoting ------------------------------------------------------------------
+
+
+@router.post("/quotes/{item_id}/quotation", response_class=HTMLResponse)
+async def start_quotation(
+    item_id: int,
+    request: Request,
+    auth: Auth = Depends(require_admin),
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    """Open a new quote for whoever sent this request, making their department
+    and contact first if they have none. Nothing is emailed."""
+    await check_csrf(request, auth[0])
+    form = await request.form()
+    values = {k: str(form.get(k) or "").strip() for k in ("department", "department_name")}
+    item = await _load(session, QUOTE, item_id, lock=True)
+    known = await _known_contact(session, item.email)
+    errors: dict[str, str] = {}
+    problem = ""
+    if not item.email:
+        problem = "Add their email address first. The quote goes to them in the portal."
+    dept = await _pick_department(session, known, values, errors)
+    if problem or errors:
+        return await _page(
+            request,
+            session,
+            settings,
+            auth,
+            QUOTE,
+            item,
+            problem=problem or "The quote was not started. Check the marked fields.",
+            quote_values=values,
+            quote_errors=errors,
+            status_code=422,
+            locking=True,
+        )
+    dept, _ = await _customer(request, session, settings, auth, item, known, dept, values)
+    await session.commit()
+    return RedirectResponse(
+        f"/admin/departments/{dept.id}/quotes/new?request={item_id}", status_code=303
+    )
 
 
 # Deleting -----------------------------------------------------------------

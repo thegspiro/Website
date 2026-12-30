@@ -107,6 +107,9 @@ class QuoteRequest(Base):
     timeline: Mapped[str] = mapped_column(String(200), default="")
     message: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(16), default="new")
+    # "website" for the public form; otherwise an admin added it by hand and
+    # this says how they heard from the department.
+    source: Mapped[str] = mapped_column(String(16), default="website", server_default="website")
     admin_notes: Mapped[str] = mapped_column(Text, default="")
     # A keyed hash, never the raw address: enough to spot repeat senders.
     ip_hash: Mapped[str] = mapped_column(String(64), default="")
@@ -567,6 +570,11 @@ class Quote(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     department_id: Mapped[int] = mapped_column(ForeignKey("departments.id", ondelete="CASCADE"))
+    # The request it answers, if it was started from one.
+    quote_request_id: Mapped[int | None] = mapped_column(
+        ForeignKey("quote_requests.id", ondelete="SET NULL", name="fk_quotes_quote_request"),
+        nullable=True,
+    )
     title: Mapped[str] = mapped_column(String(200))
     status: Mapped[str] = mapped_column(String(16), default="draft")
     valid_until: Mapped[date | None] = mapped_column(Date, nullable=True)

@@ -16,7 +16,7 @@
       <span class="avatar" aria-hidden="true">{{ person.split()[:2]|map("first")|join|upper }}</span>
       <div class="bubble">
         <p class="hint"><strong>{{ person }}</strong> · {{ item.created_at.strftime("%Y-%m-%d %H:%M") }} UTC</p>
-        <p class="message-body">{{ item.message or "(No message)" }}</p>
+        <p class="message-body">{% if item.message %}{{ item.message }}{% elif item.source and item.source != "website" %}(Added by you. What you wrote down is in the private notes.){% else %}(No message){% endif %}</p>
       </div>
     </article>
     {% for reply in replies %}
@@ -35,7 +35,9 @@
   {% if not item.ticket_id %}
   <section class="composer" aria-labelledby="reply">
     <h2 id="reply">Reply</h2>
-    {% if mail_on %}
+    {% if not item.email %}
+    <p>You have no email address for {{ person }}{% if item.phone %}. Their number is {{ item.phone }}{% endif %}. <a href="/admin/leads/{{ item.id }}">Add an address</a> to write to them, send a quote or make a ticket.</p>
+    {% elif mail_on %}
     {% if canned %}
     <form method="get" action="{{ action }}#reply" class="canned-picker">
       <label for="canned">Start from a saved reply</label>
@@ -76,8 +78,11 @@
 </div>
 
 <aside class="ticket-side" aria-label="Tools">
+  {% if kind == "quote" %}{% include "admin/_start_quote.html" %}{% endif %}
   {% if not item.ticket_id %}
   {% include "admin/_follow_up.html" %}
+  {% endif %}
+  {% if not item.ticket_id and item.email %}
   <section class="card stack" id="ticket">
     <h2>Make it a ticket</h2>
     <p class="hint">Copies this conversation to a new ticket, handled by you. {{ person }} is not emailed about it.</p>

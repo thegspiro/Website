@@ -1,0 +1,327 @@
+"""The sales board, the list of quotes, leads added by hand, and quotes
+started from a request."""
+
+from __future__ import annotations
+
+import re
+from datetime import timedelta
+
+import pytest
+
+from app.admin_auth import utcnow
+from app.config import Settings
+from app.db import get_sessionmaker
+from app.models import (
+    CustomerUser,
+    Department,
+    EmailOutbox,
+    FollowUp,
+    InquiryReply,
+    Quote,
+    QuoteRequest,
+    Ticket,
+    TicketMessage,
+    TicketNote,
+)
+from app.sales import sale_cards
+from tests.test_admin import _token
+from tests.test_inquiries import _admin, _all, _convert, _form, _quote, _send, mail_on  # noqa: F401
+from tests.test_portal import _make_department
+
+integration = pytest.mark.integration
+NOW = utcnow()
+
+
+def _request(status: str = "reviewed", **values: object) -> QuoteRequest:
+    return QuoteRequest(
+        **{
+            "id": 1,
+            "department_name": "Pine Hollow",
+            "contact_name": "Sam",
+            "status": status,
+            "created_at": NOW,
+            "updated_at": NOW,
+            **values,
+        }
+    )
+
+
+def _priced(id: int, status: str, cents: int = 100) -> tuple[Quote, str]:
+    quote = Quote(
+        id=id,
+        title=f"Q{id}",
+        status=status,
+        total_cents=cents,
+        created_at=NOW,
+        updated_at=NOW,
+        sent_at=NOW,
+        decided_at=NOW,
+    )
+    return quote, "Pine Hollow VFD"
+
+
+@pytest.mark.parametrize(
+    ("status", "ticket", "is_open", "quotes", "stages"),
+    [
+        ("new", None, False, [], ["new"]),
+        ("reviewed", None, False, [], ["talking"]),
+        ("closed", None, False, [], ["lost"]),
+        ("closed", 5, True, [], ["talking"]),
+        ("closed", 5, False, [], []),
+        ("reviewed", None, False, ["draft"], ["draft"]),
+        ("quoted", None, False, ["withdrawn", "sent", "draft"], ["sent"]),
+        ("quoted", None, False, ["withdrawn"], ["talking"]),
+        ("quoted", None, False, ["declined"], ["lost"]),
+        ("new", None, False, ["declined"], ["new"]),
+        ("closed", 5, False, ["accepted"], ["won"]),
+        ("quoted", None, False, ["accepted", "sent", "declined"], ["won", "sent"]),
+    ],
+)
+def test_stage_follows_the_records(
+    status: str, ticket: int | None, is_open: bool, quotes: list[str], stages: list[str]
+) -> None:
+    rows = [_priced(n, s) for n, s in enumerate(quotes, start=1)]
+    cards = sale_cards(_request(status, ticket_id=ticket), rows, is_open)
+    assert [c["stage"] for c in cards] == stages
+
+
+def _board(html: str) -> dict[str, list[str]]:
+    """Every column's name, with its cards' titles."""
+    columns = {}
+    for name, rest in re.findall(r'<h2 id="stage-(\w+)">.*?</h2>(.*?)</section>', html, re.S):
+        columns[name] = re.findall(r"<b>(.*?)</b>", rest)
+    return columns
+
+
+async def _get(client, path: str) -> str:  # noqa: ANN001
+    response = await client.get(path)
+    assert response.status_code == 200, path
+    return response.text
+
+
+@integration
+async def test_a_sale_from_request_to_won(client) -> None:  # noqa: ANN001
+    item = await _quote(email="Sam@Example.org")
+    await _admin(client)
+    page = f"/admin/quotes/{item}"
+    assert _board(await _get(client, "/admin/sales"))["new"] == ["Pine Hollow VFD"]
+
+    started = await _send(
+        client, page, "quotation", department="new", department_name="Pine Hollow VFD"
+    )
+    [dept] = await _all(Department)
+    [contact] = await _all(CustomerUser)
+    assert (contact.email, contact.is_primary) == ("sam@example.org", True)
+    new_page = f"/admin/departments/{dept.id}/quotes/new"
+    assert started.headers["location"] == f"{new_page}?request={item}"
+    html = await _get(client, started.headers["location"])
+    assert "Install help, Monthly support" in html
+    # Their contact cannot sign in, so sending would reach nobody.
+    assert "Nobody at Pine Hollow VFD can open this quote yet" in html
+
+    action = f"/admin/departments/{dept.id}/quotes"
+    fields = _form(html, action)
+    assert fields["request"] == str(item)
+    made = await client.post(
+        action,
+        data={**fields, "title": "Install", "item-0-description": "Install", "item-0-price": "500"},
+    )
+    [quote] = await _all(Quote)
+    assert quote.quote_request_id == item
+    board = _board(await _get(client, "/admin/sales"))
+    assert (board["new"], board["draft"]) == ([], ["Pine Hollow VFD"])
+
+    quote_page = made.headers["location"]
+    html = await _get(client, quote_page)
+    sent = await client.post(
+        f"{quote_page}/send",
+        data={
+            "csrf_token": _token(html, "csrf_token"),
+            "version": _token(html, "version"),
+            "title": "Install",
+            "item-0-kind": "service",
+            "item-0-description": "Install",
+            "item-0-quantity": "1",
+            "item-0-price": "500.00",
+        },
+    )
+    assert sent.status_code == 303
+    assert (await _all(QuoteRequest))[0].status == "quoted"
+    html = await _get(client, "/admin/sales")
+    assert _board(html)["sent"] == ["Pine Hollow VFD"]
+    assert "$500.00" in html and "No follow-up set" in html
+    assert f'href="{quote_page}"' in await _get(client, page)
+
+    async with get_sessionmaker()() as session:
+        row = await session.get(Quote, quote.id)
+        assert row is not None
+        row.status, row.decided_at = "accepted", utcnow()
+        await session.commit()
+    board = _board(await _get(client, "/admin/sales"))
+    assert board["won"] == ["Pine Hollow VFD"] and board["sent"] == []
+
+
+@integration
+async def test_a_known_contact_keeps_their_department(client) -> None:  # noqa: ANN001
+    dept = await _make_department()
+    async with get_sessionmaker()() as session:
+        session.add(CustomerUser(department_id=dept, name="Sam", email="sam@example.org"))
+        await session.commit()
+    item = await _quote()
+    await _admin(client)
+    started = await _send(client, f"/admin/quotes/{item}", "quotation")
+    assert started.headers["location"] == f"/admin/departments/{dept}/quotes/new?request={item}"
+    assert len(await _all(Department)) == 1
+    # A request cannot be tied to a department its sender isn't part of.
+    other = await _make_department("Elsewhere")
+    path = f"/admin/departments/{other}/quotes/new?request={item}"
+    assert (await client.get(path)).status_code == 404
+
+
+@integration
+async def test_a_wrong_department_is_refused(client) -> None:  # noqa: ANN001
+    item = await _quote()
+    await _admin(client)
+    page = f"/admin/quotes/{item}"
+    for bad in ({"department": "new", "department_name": "x"}, {"department": "999"}):
+        refused = await _send(client, page, "quotation", **bad)
+        assert refused.status_code == 422
+        assert 'class="field-error"' in refused.text
+    assert await _all(Department) == [] and await _all(CustomerUser) == []
+
+
+@integration
+async def test_quotes_without_a_request_are_on_the_board(client) -> None:  # noqa: ANN001
+    dept = await _make_department("Oakville")
+    now = utcnow()
+    async with get_sessionmaker()() as session:
+        for title, status, days in (
+            ("Open", "sent", 200),
+            ("Fresh win", "accepted", 5),
+            ("Old win", "accepted", 200),
+            ("Taken back", "withdrawn", 5),
+        ):
+            then = now - timedelta(days=days)
+            decided = then if status == "accepted" else None
+            session.add(
+                Quote(
+                    department_id=dept,
+                    title=title,
+                    status=status,
+                    total_cents=1000,
+                    sent_at=then,
+                    decided_at=decided,
+                )
+            )
+        await session.commit()
+        first = (await _all(Quote))[0].id
+        session.add(FollowUp(quote_id=first, due_on=now.date() - timedelta(days=5)))
+        await session.commit()
+    await _admin(client)
+    html = await _get(client, "/admin/sales")
+    assert "Open" in html and "Fresh win" in html
+    assert "Old win" not in html and "Taken back" not in html
+    assert '<em class="is-late">Follow up' in html
+
+    listed = await _get(client, "/admin/quotations")
+    assert all(t in listed for t in ("Open", "Fresh win", "Old win", "Taken back"))
+    only = await _get(client, "/admin/quotations?status=withdrawn")
+    assert "Taken back" in only and "Fresh win" not in only
+    assert "Taken back" in await _get(client, "/admin/quotations?status=nonsense")
+
+
+LEAD = {
+    "department_name": "Elm City FD",
+    "contact_name": "Robin Shaw",
+    "phone": "555 123 4567",
+    "source": "phone",
+}
+
+
+async def _add_lead(client, **values: object):  # noqa: ANN001, ANN202
+    token = _token(await _get(client, "/admin/leads/new"), "csrf_token")
+    return await client.post("/admin/leads", data={"csrf_token": token, **LEAD, **values})
+
+
+@integration
+async def test_a_lead_is_added_by_hand(client, mail_on: Settings) -> None:  # noqa
+    await _admin(client)
+    due = (utcnow().date() + timedelta(days=3)).isoformat()
+    added = await _add_lead(
+        client, notes="Cheap <b>skate</b>", due_on=due, services=["install", "annual"]
+    )
+    [lead] = await _all(QuoteRequest)
+    page = f"/admin/quotes/{lead.id}"
+    assert added.headers["location"] == page
+    assert (lead.source, lead.status, lead.message) == ("phone", "reviewed", "")
+    assert lead.admin_notes == "Cheap <b>skate</b>" and lead.services == ["install", "annual"]
+    assert [f.due_on.isoformat() for f in await _all(FollowUp)] == [due]
+    assert await _all(EmailOutbox) == []
+    assert _board(await _get(client, "/admin/sales"))["talking"] == ["Elm City FD"]
+
+    # Without an email address there is nobody to write to, quote or ticket.
+    html = await _get(client, page)
+    assert "You have no email address for Robin Shaw" in html and f"{page}/ticket" not in html
+    token = {"csrf_token": _token(html, "csrf_token"), "thread_version": "0:0"}
+    assert (await client.post(f"{page}/reply", data={**token, "body": "Hi"})).status_code == 422
+    assert (await client.post(f"{page}/quotation", data=token)).status_code == 422
+    refused = await client.post(f"{page}/ticket", data={**token, "subject": "Hello"})
+    assert refused.status_code == 422 and await _all(CustomerUser) == []
+
+    edit = f"/admin/leads/{lead.id}"
+    html = await _get(client, edit)
+    data = {**_form(html, edit), **LEAD, "email": "robin@example.org"}
+    assert (await client.post(edit, data=data)).status_code == 303
+    assert (await client.post(edit, data=data)).status_code == 409  # an old page
+    assert (await _send(client, page, "reply", body="Good to talk.")).status_code == 303
+    [email] = await _all(EmailOutbox)
+    assert "skate" not in email.body_text and "you wrote" not in email.body_text
+
+    # The private notes stay private when it becomes a ticket.
+    assert (await _convert(client, page)).status_code == 303
+    first = (await _all(TicketMessage))[0]
+    assert first.body.startswith("Quote request (phone call)") and "skate" not in first.body
+    assert [n.body for n in await _all(TicketNote)] == ["Cheap <b>skate</b>"]
+    assert len(await _all(Ticket)) == 1 and len(await _all(InquiryReply)) == 1
+
+
+@integration
+async def test_bad_leads_are_refused(client) -> None:  # noqa: ANN001
+    await _admin(client)
+    for bad, says in (
+        ({"phone": ""}, "Give an email address or a phone number"),
+        ({"email": "nope"}, "Enter a valid email address"),
+        ({"source": "website"}, "Choose where they came from"),
+        ({"services": ["free"]}, "Choose from the list"),
+        ({"due_on": "soon"}, "Enter a date as YYYY-MM-DD"),
+        ({"department_name": ""}, "This is too short"),
+        ({"notes": "x" * 10001}, "Keep the notes under"),
+    ):
+        refused = await _add_lead(client, **bad)
+        assert refused.status_code == 422 and says in refused.text, bad
+    assert (await _add_lead(client, csrf_token="no")).status_code == 403
+    assert await _all(QuoteRequest) == []
+    # What someone sent through the website is not editable.
+    item = await _quote()
+    assert (await client.get(f"/admin/leads/{item}")).status_code == 404
+
+
+@integration
+async def test_a_request_with_its_quote_out_is_not_quiet_twice(client) -> None:  # noqa: ANN001
+    old = utcnow() - timedelta(days=20)
+    item = await _quote(status="quoted", updated_at=old)
+    dept = await _make_department()
+    async with get_sessionmaker()() as session:
+        session.add(
+            Quote(
+                department_id=dept,
+                quote_request_id=item,
+                title="Setup",
+                status="sent",
+                sent_at=old,
+            )
+        )
+        await session.commit()
+    await _admin(client)
+    html = await _get(client, "/admin")
+    assert "1 gone quiet" in html and f'href="/admin/quotes/{item}"' not in html

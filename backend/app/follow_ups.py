@@ -253,6 +253,14 @@ async def gone_quiet(session: AsyncSession, now: datetime, limit: int) -> dict[s
             )
             .order_by(since, model.id)
         )
+        if name == "quote":
+            # Its quote is what to watch once one has been sent.
+            query = query.where(
+                ~select(Quote.id)
+                .where(Quote.quote_request_id == model.id, Quote.status.in_(("sent", "accepted")))
+                .correlate(model)
+                .exists()
+            )
         total += await _count(session, query)
         for item, quiet_since in (await session.execute(query.limit(limit))).all():
             if name == "quote":

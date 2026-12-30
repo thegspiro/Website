@@ -6,9 +6,10 @@ written for departments live at /admin/quotations/{id}.
 
 from __future__ import annotations
 
+import re
 from datetime import date
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -18,7 +19,8 @@ from app.admin_nav import admin_nav
 from app.config import Settings, get_settings
 from app.db import get_session
 from app.follow_ups import panel
-from app.models import Department, Quote, QuoteItem
+from app.mail import contact_for_department
+from app.models import CustomerUser, Department, Quote, QuoteItem, QuoteRequest
 from app.quotes import (
     ITEM_KIND_LABELS,
     ITEM_ROWS,
@@ -33,6 +35,7 @@ from app.quotes import (
     replace_items,
 )
 from app.routes.admin_customers import NO_STORE, Auth, _base_context, _form_dict, _get_department
+from app.routes.admin_inquiries import SERVICE_LABELS
 from app.support import form_version
 from app.web import render
 
@@ -124,7 +127,10 @@ async def _quote_page(
     errors: dict[str, str] | None = None,
     problem: str = "",
     status_code: int = 200,
+    source: QuoteRequest | None = None,
 ) -> Response:
+    if quote is not None and quote.quote_request_id is not None:
+        source = await session.get(QuoteRequest, quote.quote_request_id)
     items = await quote_items(session, quote.id) if quote else []
     if values is None:
         values = {}
@@ -156,21 +162,46 @@ async def _quote_page(
             "expired": bool(quote and is_expired(quote, today)),
             "follow_up": (await panel(session, "quotation", quote.id, utcnow()) if quote else None),
             "today": today.isoformat(),
+            "source": source,
+            "service_labels": SERVICE_LABELS,
+            # Without one, sending emails nobody and nobody can accept it.
+            "can_open": await contact_for_department(session, dept.id) is not None,
         },
         status_code=status_code,
         headers=NO_STORE,
     )
 
 
+async def _source(
+    session: AsyncSession, dept: Department, request_id: int | None
+) -> QuoteRequest | None:
+    """The request a new quote answers. Its sender must be a contact of the
+    department, so a quote never ends up on someone else's request."""
+    if request_id is None:
+        return None
+    source = (
+        await session.execute(
+            select(QuoteRequest)
+            .join(CustomerUser, CustomerUser.email == QuoteRequest.email)
+            .where(QuoteRequest.id == request_id, CustomerUser.department_id == dept.id)
+        )
+    ).scalar_one_or_none()
+    if source is None:
+        raise HTTPException(status_code=404)
+    return source
+
+
 @router.get("/departments/{dept_id}/quotes/new", response_class=HTMLResponse)
 async def new_quote(
     dept_id: int,
     request: Request,
+    request_id: int | None = Query(default=None, alias="request", ge=1, le=999_999_999),
     auth: Auth = Depends(require_admin),
     session: AsyncSession = Depends(get_session),
 ) -> Response:
     dept = await _get_department(session, dept_id)
-    return await _quote_page(request, session, auth, dept, None)
+    source = await _source(session, dept, request_id)
+    return await _quote_page(request, session, auth, dept, None, source=source)
 
 
 @router.post("/departments/{dept_id}/quotes")
@@ -184,12 +215,28 @@ async def create_quote(
     await check_csrf(request, auth[0])
     dept = await _get_department(session, dept_id)
     form = await _form_dict(request)
+    raw = form.get("request", "")
+    source = await _source(session, dept, int(raw) if re.fullmatch(r"[0-9]{1,9}", raw) else None)
     fields, items, errors = _parse_quote(form)
     if errors:
         return await _quote_page(
-            request, session, auth, dept, None, values=form, errors=errors, status_code=422
+            request,
+            session,
+            auth,
+            dept,
+            None,
+            values=form,
+            errors=errors,
+            status_code=422,
+            source=source,
         )
-    quote = Quote(department_id=dept.id, status="draft", created_by=auth[1].id, **fields)
+    quote = Quote(
+        department_id=dept.id,
+        quote_request_id=source.id if source else None,
+        status="draft",
+        created_by=auth[1].id,
+        **fields,
+    )
     session.add(quote)
     await session.flush()
     session.add_all(replace_items(quote, [], items))
@@ -290,6 +337,10 @@ async def send_quote(
         )
     quote.status = "sent"
     quote.sent_at = utcnow()
+    if quote.quote_request_id is not None:
+        source = await session.get(QuoteRequest, quote.quote_request_id, with_for_update=True)
+        if source is not None and source.status in ("new", "reviewed"):
+            source.status = "quoted"
     await notify_quote_sent(session, settings, quote, dept)
     await audit(session, request, settings, "quote_sent", auth[1].id, f"quote:{quote.id}")
     await session.commit()
@@ -332,6 +383,7 @@ async def copy_quote(
     items = await quote_items(session, original.id)
     copy = Quote(
         department_id=original.department_id,
+        quote_request_id=original.quote_request_id,
         status="draft",
         title=original.title,
         note=original.note,
