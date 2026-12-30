@@ -56,6 +56,7 @@ def _quote_card(quote: Quote, who: str, stage: str, since: datetime, cents: int)
         "cents": cents,
         "since": since,
         "keys": {("quote_id", quote.id)},
+        "expires": quote.valid_until if quote.status == "sent" else None,
     }
 
 
@@ -98,6 +99,7 @@ def sale_cards(
         if by_status[status]:
             newest = by_status[status][-1]
             card.update(
+                expires=newest.valid_until if status == "sent" else None,
                 stage=status,
                 href=f"/admin/quotations/{newest.id}",
                 cents=newest.total_cents,
@@ -197,6 +199,8 @@ async def board(session: AsyncSession, now: datetime) -> dict[str, Any]:
     for card in cards:
         card["next"] = min((due[key] for key in card.pop("keys") if key in due), default=None)
         card["late"] = card["next"] is not None and is_late(card["next"], now)
+        expires = card.pop("expires", None)
+        card["expired"] = expires is not None and expires < now.date()
         card["days"] = max(0, (now - card["since"]).days)
 
     stages = []
