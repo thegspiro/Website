@@ -45,7 +45,7 @@
       <summary>Add bought hours</summary>
       <form class="form" method="post" action="/admin/departments/{{ dept.id }}/hours" novalidate>
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        {{ text_field("hours", "Hours", hours_values, hours_errors, required=True, maxlength=10, hint="For example 10 or 2.5") }}
+        {{ text_field("hours", "Hours", hours_values, hours_errors, id="hours-bought", required=True, maxlength=10, hint="For example 10 or 2.5") }}
         {% set hv = hours_values if hours_values else {"purchased_on": today} %}
         {{ text_field("purchased_on", "Bought on", hv, hours_errors, required=True, maxlength=10, hint="YYYY-MM-DD") }}
         {{ text_field("hours_note", "Note", hours_values, hours_errors, maxlength=255, hint="For example the invoice number") }}
@@ -65,10 +65,10 @@
     <tbody>
     {% for q in quotes %}
     <tr>
-      <td><a href="/admin/quotations/{{ q.id }}">#{{ q.id }} {{ q.title }}</a></td>
-      <td><span class="badge quote-{{ q.status }}">{{ quote_labels[q.status] }}</span></td>
-      <td>{{ money(q.total_cents) }}</td>
-      <td>{{ q.updated_at.strftime("%Y-%m-%d %H:%M") }}</td>
+      <td data-label="Quote"><a href="/admin/quotations/{{ q.id }}">#{{ q.id }} {{ q.title }}</a></td>
+      <td data-label="Status"><span class="badge quote-{{ q.status }}">{{ quote_labels[q.status] }}</span></td>
+      <td data-label="Total">{{ money(q.total_cents) }}</td>
+      <td class="cell-date" data-label="Updated (UTC)">{{ q.updated_at.strftime("%Y-%m-%d %H:%M") }}</td>
     </tr>
     {% endfor %}
     </tbody>
@@ -84,11 +84,11 @@
   <tbody>
   {% for row in contacts %}{% set c = row.c %}
   <tr>
-    <td>{{ c.name }}{% if c.role %}, {{ c.role }}{% endif %}{% if c.is_primary %} <span class="hint">(primary)</span>{% endif %}</td>
-    <td><a href="mailto:{{ c.email }}">{{ c.email }}</a></td>
-    <td>{{ c.phone }}</td>
-    <td>{{ row.state }}</td>
-    <td>
+    <td data-label="Name">{{ c.name }}{% if c.role %}, {{ c.role }}{% endif %}{% if c.is_primary %} <span class="hint">(primary)</span>{% endif %}</td>
+    <td class="cell-email" data-label="Email"><a href="mailto:{{ c.email }}">{{ c.email }}</a></td>
+    <td data-label="Phone">{{ c.phone }}</td>
+    <td data-label="Portal sign-in">{{ row.state }}</td>
+    <td data-label="Actions">
       {% if c.is_active %}
       <form class="inline-form" method="post" action="/admin/customers/{{ c.id }}/invite">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -123,7 +123,7 @@
 <h3>Add a contact</h3>
 <form class="form" method="post" action="/admin/departments/{{ dept.id }}/contacts" novalidate>
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-  {{ text_field("name", "Name", contact_values, contact_errors, required=True, autocomplete="off") }}
+  {{ text_field("name", "Name", contact_values, contact_errors, id="contact-name", required=True, autocomplete="off") }}
   {{ text_field("email", "Email", contact_values, contact_errors, type="email", required=True, autocomplete="off", maxlength=254) }}
   {{ text_field("role", "Role", contact_values, contact_errors, hint="For example Chief, President or IT lead") }}
   {{ text_field("phone", "Phone", contact_values, contact_errors, type="tel", maxlength=40) }}
@@ -140,10 +140,10 @@
   <tbody>
   {% for t in tickets %}
   <tr>
-    <td>{{ t.last_activity_at.strftime("%Y-%m-%d %H:%M") }}</td>
-    <td><span class="badge prio prio-{{ t.priority }}">{{ t.priority }}</span></td>
-    <td><a href="/admin/tickets/{{ t.id }}">{{ t.subject }}</a></td>
-    <td class="status status-{{ t.status }}">{{ ticket_labels[t.status] }}</td>
+    <td class="cell-date" data-label="Last activity (UTC)">{{ t.last_activity_at.strftime("%Y-%m-%d %H:%M") }}</td>
+    <td data-label="Priority"><span class="badge prio prio-{{ t.priority }}">{{ t.priority }}</span></td>
+    <td data-label="Subject"><a href="/admin/tickets/{{ t.id }}">{{ t.subject }}</a></td>
+    <td data-label="Status" class="status status-{{ t.status }}">{{ ticket_labels[t.status] }}</td>
   </tr>
   {% endfor %}
   </tbody>

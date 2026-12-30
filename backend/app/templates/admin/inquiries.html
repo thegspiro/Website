@@ -31,12 +31,12 @@
   <tbody>
   {% for q in quotes %}
   <tr>
-    <td>{% if not q.ticket_id %}<input type="checkbox" form="delete-inquiries" name="quote" value="{{ q.id }}" aria-label="Select the quote request from {{ q.department_name }}">{% endif %}</td>
-    <td>{{ q.created_at.strftime("%Y-%m-%d %H:%M") }}</td>
-    <td><a href="/admin/quotes/{{ q.id }}">{{ q.department_name }}</a> {% if q.department_type %}<span class="hint">({{ q.department_type }})</span>{% endif %}</td>
-    <td>{{ q.contact_name }}{% if q.contact_role %}, {{ q.contact_role }}{% endif %}</td>
-    <td>{{ q.services|join(", ") }}</td>
-    <td><span class="status status-{{ q.status }}">{{ q.status }}</span>{% if q.ticket_id %} · <a href="/admin/tickets/{{ q.ticket_id }}">Ticket #{{ q.ticket_id }}</a>{% endif %}</td>
+    <td data-label="Select">{% if not q.ticket_id %}<input type="checkbox" form="delete-inquiries" name="quote" value="{{ q.id }}" aria-label="Select the quote request from {{ q.department_name }}">{% endif %}</td>
+    <td class="cell-date" data-label="Received (UTC)">{{ q.created_at.strftime("%Y-%m-%d %H:%M") }}</td>
+    <td data-label="Department"><a href="/admin/quotes/{{ q.id }}">{{ q.department_name }}</a> {% if q.department_type %}<span class="hint">({{ q.department_type }})</span>{% endif %}</td>
+    <td data-label="Contact">{{ q.contact_name }}{% if q.contact_role %}, {{ q.contact_role }}{% endif %}</td>
+    <td data-label="Help wanted">{{ q.services|join(", ") }}</td>
+    <td data-label="Status"><span class="status status-{{ q.status }}">{{ q.status }}</span>{% if q.ticket_id %} · <a href="/admin/tickets/{{ q.ticket_id }}">Ticket #{{ q.ticket_id }}</a>{% endif %}</td>
   </tr>
   {% endfor %}
   </tbody>
@@ -52,11 +52,11 @@
   <tbody>
   {% for c in contacts %}
   <tr>
-    <td>{% if not c.ticket_id %}<input type="checkbox" form="delete-inquiries" name="contact" value="{{ c.id }}" aria-label="Select the message from {{ c.name }}: {{ c.subject }}">{% endif %}</td>
-    <td>{{ c.created_at.strftime("%Y-%m-%d %H:%M") }}</td>
-    <td>{{ c.name }}{% if c.organization %} <span class="hint">({{ c.organization }})</span>{% endif %}</td>
-    <td><a href="/admin/contacts/{{ c.id }}">{{ c.subject }}</a></td>
-    <td><span class="status status-{{ c.status }}">{{ c.status }}</span>{% if c.ticket_id %} · <a href="/admin/tickets/{{ c.ticket_id }}">Ticket #{{ c.ticket_id }}</a>{% endif %}</td>
+    <td data-label="Select">{% if not c.ticket_id %}<input type="checkbox" form="delete-inquiries" name="contact" value="{{ c.id }}" aria-label="Select the message from {{ c.name }}: {{ c.subject }}">{% endif %}</td>
+    <td class="cell-date" data-label="Received (UTC)">{{ c.created_at.strftime("%Y-%m-%d %H:%M") }}</td>
+    <td data-label="From">{{ c.name }}{% if c.organization %} <span class="hint">({{ c.organization }})</span>{% endif %}</td>
+    <td data-label="Subject"><a href="/admin/contacts/{{ c.id }}">{{ c.subject }}</a></td>
+    <td data-label="Status"><span class="status status-{{ c.status }}">{{ c.status }}</span>{% if c.ticket_id %} · <a href="/admin/tickets/{{ c.ticket_id }}">Ticket #{{ c.ticket_id }}</a>{% endif %}</td>
   </tr>
   {% endfor %}
   </tbody>

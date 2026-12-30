@@ -6,11 +6,12 @@
   {% if errors.get(name) %} aria-invalid="true" aria-describedby="{{ name }}-error"{% endif %}
 {%- endmacro %}
 
-{% macro text_field(name, label, values, errors, type="text", required=False, hint="", autocomplete="", maxlength=200, inputmode="") -%}
+{% macro text_field(name, label, values, errors, type="text", required=False, hint="", autocomplete="", maxlength=200, inputmode="", id="") -%}
+{#- id: only when the page already uses the field's name as an id. -#}
 <div class="field{% if errors.get(name) %} has-error{% endif %}">
-  <label for="{{ name }}">{{ label }}{% if not required %} <span class="hint">(optional)</span>{% endif %}</label>
+  <label for="{{ id or name }}">{{ label }}{% if not required %} <span class="hint">(optional)</span>{% endif %}</label>
   {% if hint %}<p class="hint" id="{{ name }}-hint">{{ hint }}</p>{% endif %}
-  <input id="{{ name }}" name="{{ name }}" type="{{ type }}" value="{{ values.get(name, '') }}" maxlength="{{ maxlength }}"{% if required %} required{% endif %}{% if autocomplete %} autocomplete="{{ autocomplete }}"{% endif %}{% if inputmode %} inputmode="{{ inputmode }}"{% endif %}{{ described(errors, name) }}>
+  <input id="{{ id or name }}" name="{{ name }}" type="{{ type }}" value="{{ values.get(name, '') }}" maxlength="{{ maxlength }}"{% if required %} required{% endif %}{% if autocomplete %} autocomplete="{{ autocomplete }}"{% endif %}{% if inputmode %} inputmode="{{ inputmode }}"{% endif %}{{ described(errors, name) }}>
   {{ field_error(errors, name) }}
 </div>
 {%- endmacro %}

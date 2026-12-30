@@ -14,10 +14,10 @@
     <tbody>
     {% for row in rows %}
     <tr>
-      <td><input type="hidden" name="item" value="{{ row.token }}">{{ row.item.created_at.strftime("%Y-%m-%d %H:%M") }}</td>
-      <td>{{ row.person }}</td>
-      <td><a href="{{ row.href }}">{{ row.about }}</a>{% if row.replies %} <span class="hint">({{ row.replies }} {{ "reply" if row.replies == 1 else "replies" }})</span>{% endif %}</td>
-      <td>{{ row.item.email }}</td>
+      <td class="cell-date" data-label="Received (UTC)"><input type="hidden" name="item" value="{{ row.token }}">{{ row.item.created_at.strftime("%Y-%m-%d %H:%M") }}</td>
+      <td data-label="From">{{ row.person }}</td>
+      <td data-label="About"><a href="{{ row.href }}">{{ row.about }}</a>{% if row.replies %} <span class="hint">({{ row.replies }} {{ "reply" if row.replies == 1 else "replies" }})</span>{% endif %}</td>
+      <td class="cell-email" data-label="Email">{{ row.item.email }}</td>
     </tr>
     {% endfor %}
     </tbody>

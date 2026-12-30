@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { bodyOf, ME, mockApi, renderApp } from '../test/helpers';
@@ -44,6 +44,21 @@ describe('quotes', () => {
     expect(await screen.findByRole('link', { name: 'Old offer' })).toHaveAttribute('href', '/quotes/5');
     expect(screen.getByText('Expired')).toBeInTheDocument();
     expect(screen.getByText('Accepted')).toBeInTheDocument();
+  });
+
+  it('gives the unit price beside the quantity where the Unit price column is hidden', async () => {
+    mockApi((url) => {
+      if (url === '/api/portal/me') return { status: 200, body: ME };
+      if (url === '/api/portal/quotes/4') return { status: 200, body: QUOTE };
+      return undefined;
+    });
+    renderApp('/quotes/4');
+    const row = (await screen.findByText('Remote install')).closest('tr') as HTMLElement;
+    const [, quantity, unitPrice, amount] = within(row).getAllByRole('cell', { hidden: true });
+    expect(quantity).toHaveTextContent('1 × $600.00');
+    expect(within(quantity as HTMLElement).getByText(/× \$600\.00/)).toHaveClass('sm:hidden');
+    expect(unitPrice).toHaveClass('hidden', 'sm:table-cell');
+    expect(amount).toHaveTextContent('$600.00');
   });
 
   it('accepts a quote after confirming, sending the version that was shown', async () => {
