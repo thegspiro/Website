@@ -45,6 +45,12 @@ HELP_CSS_URL = "/static/css/help.css"
 # The search box on the help home page, linked by overrides/home.html.
 HELP_JS = Path(__file__).resolve().parent.parent / "static" / "js" / "help-tasks.js"
 HELP_JS_URL = "/static/js/help-tasks.js"
+# Loads the guides' search index only once search opens, and closes the site
+# header's menus. Both are linked by overrides/main.html.
+SEARCH_JS = Path(__file__).resolve().parent.parent / "static" / "js" / "help-search.js"
+SEARCH_JS_URL = "/static/js/help-search.js"
+MENU_JS = Path(__file__).resolve().parent.parent / "static" / "js" / "site-menu.js"
+MENU_JS_URL = "/static/js/site-menu.js"
 SITE_NAME = "The Logbook Help"
 BASE_CONFIG = "mkdocs.base.yml"
 LOGO = Path("static/logo.png")
@@ -119,6 +125,8 @@ def overlay_files(settings: Settings) -> dict[str, str]:
     # their content, so new pages are never drawn with an old copy.
     for page, url, path in (
         ("overrides/main.html", HELP_CSS_URL, HELP_CSS),
+        ("overrides/main.html", SEARCH_JS_URL, SEARCH_JS),
+        ("overrides/main.html", MENU_JS_URL, MENU_JS),
         ("overrides/home.html", HELP_JS_URL, HELP_JS),
     ):
         version = hashlib.sha256(path.read_bytes()).hexdigest()[:12]

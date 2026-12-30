@@ -42,7 +42,7 @@ function PlanCard({ plan }: { plan: DepartmentInfo['plan'] }) {
         </dl>
         {bought > 0 ? (
           <div>
-            <p className="text-3xl font-extrabold">{hoursText(left)} left</p>
+            <p className="text-3xl font-bold">{hoursText(left)} left</p>
             {/* SVG geometry, not a style attribute: the portal's CSP allows no inline styles. */}
             <svg
               className="my-2 block h-3 w-full"
@@ -51,7 +51,7 @@ function PlanCard({ plan }: { plan: DepartmentInfo['plan'] }) {
               role="img"
               aria-label={`${hoursText(used)} used of ${hoursText(bought)}`}
             >
-              <rect className="fill-slate-200 dark:fill-slate-700" width="100" height="10" rx="2" />
+              <rect className="fill-line" width="100" height="10" rx="2" />
               {percent > 0 && <rect className={tone} width={percent} height="10" rx="2" />}
             </svg>
             <p className="hint">

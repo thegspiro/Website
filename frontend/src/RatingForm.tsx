@@ -63,8 +63,8 @@ export function RatingForm({ ticketId, rating }: { ticketId: number; rating: Tic
               key={value}
               className={`cursor-pointer rounded-md border-2 px-3 py-2 font-semibold has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 ${
                 score === value
-                  ? 'border-brand bg-brand text-white dark:border-red-300 dark:bg-red-300 dark:text-slate-950'
-                  : 'border-slate-300 bg-white text-slate-900 hover:border-brand dark:border-slate-600 dark:bg-slate-950 dark:text-slate-100'
+                  ? 'border-brand bg-brand text-white'
+                  : 'border-line bg-surface text-ink hover:border-brand'
               }`}
             >
               <input

@@ -119,6 +119,10 @@ main { display: block; }
   background: var(--danger-bg);
   color: var(--danger-text);
 }
+.error-summary h2 { margin: 0; font-size: var(--text-lg); }
+.error-summary ul { margin: var(--space-2) 0 0; padding-left: 1.2rem; }
+.error-summary li { margin: 0.3rem 0; }
+.error-summary a { color: inherit; font-weight: 600; }
 .notice.ok { border-color: var(--success-border); background: var(--success-bg); color: var(--success-text); }
 /* The honeypot: hidden from people and screen readers, visible to naive bots. */
 .hp { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
@@ -237,9 +241,6 @@ h2 .card-icon { width: 2.2rem; height: 2.2rem; margin: 0 0.35rem 0 0; vertical-a
 .checks-list .icon { color: var(--success-text); margin-top: 0.2em; vertical-align: 0; }
 
 /* Support policy page */
-.steps-flow { list-style: none; padding: 0; margin: 1rem 0; display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); counter-reset: flow; }
-.steps-flow li { counter-increment: flow; margin: 0; }
-.steps-flow li h3::before { content: counter(flow) ". "; color: var(--link); }
 .policy-scroll { overflow-x: auto; }
 .policy-table { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
 .policy-table caption { text-align: left; color: var(--text-muted); padding: 0 0 0.5rem; }
