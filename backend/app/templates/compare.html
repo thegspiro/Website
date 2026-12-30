@@ -5,7 +5,7 @@
 {% block main %}
 {#- Compares The Logbook with the typical hosted subscription model, never
     with a named product. Every statement about The Logbook can be checked in
-    its source code and licence; statements about other applications describe
+    its source code and license; statements about other applications describe
     that model in general and say where products differ. -#}
 <section class="page-head"><div class="wrap">
   <h1>The Logbook compared with other applications</h1>
@@ -26,7 +26,7 @@
     <span class="ba-arrow" aria-hidden="true">vs</span>
     <div class="card model together">
       <h2><img class="model-logo" src="/static/img/logo-128.png" alt="" width="40" height="40">Owned</h2>
-      <p class="model-kind">The Logbook, open source under the MIT licence</p>
+      <p class="model-kind">The Logbook, open source under the MIT License</p>
       <ul class="model-list">
         <li>{{ icon("check") }} No fee for the software, ever</li>
         <li>{{ icon("check") }} Your records in your own database</li>
@@ -62,15 +62,11 @@
 
   <section class="section">
     <h2>Where renting is easier, and how we can help</h2>
-    <div class="grid">
-      {% for ic, title, text in tradeoffs %}
-      <div class="card">
-        <span class="card-icon">{{ icon(ic) }}</span>
-        <h3>{{ title }}</h3>
-        <p>{{ text }}</p>
-      </div>
+    <ul class="ruled">
+      {% for title, text in tradeoffs %}
+      <li><h3>{{ title }}</h3><p>{{ text }}</p></li>
       {% endfor %}
-    </div>
+    </ul>
   </section>
 
   <section class="section">
@@ -82,7 +78,7 @@
     </ul>
   </section>
 
-  <p class="fine-print">"Other applications" means hosted subscription software in general, not any one product. Products differ, and some offer things listed here, such as data exports or self-hosting. Check each vendor's own terms. Statements about The Logbook can be checked in its <a href="https://github.com/{{ source_repo }}">source code and licence</a>.</p>
+  <p class="fine-print">"Other applications" means hosted subscription software in general, not any one product. Products differ, and some offer things listed here, such as data exports or self-hosting. Check each vendor's own terms. Statements about The Logbook can be checked in its <a href="https://github.com/{{ source_repo }}">source code and license</a>.</p>
   <p class="actions"><a class="button" href="/features">See every module</a> <a class="button secondary" href="/pricing">Support and pricing</a></p>
 </div></div>
 {% endblock %}

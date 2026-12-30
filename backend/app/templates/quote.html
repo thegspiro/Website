@@ -21,7 +21,9 @@
       <fieldset{{ described(errors, "services") }}>
         <legend>What kind of help? Choose any.</legend>
         <div class="checks">
-          {% for value, label in [("install", "Install help"), ("setup", "Full setup, with records moved in and training"), ("hourly", "Hourly sessions"), ("block", "A block of prepaid hours"), ("retainer", "Monthly support"), ("annual", "Annual support"), ("other", "Something else")] %}
+          {#- Pricing has no annual plan any more; a year is paid up front on
+              the monthly one. Shown only where an older form or link chose it. #}
+          {% for value, label in [("install", "Install help"), ("setup", "Full setup, with records moved in and training"), ("hourly", "Hourly sessions"), ("block", "A block of prepaid hours"), ("retainer", "Monthly support"), ("annual", "Annual support"), ("other", "Something else")] if value != "annual" or value in values.get("services", []) %}
           <label><input type="checkbox"{% if loop.first %} id="services"{% endif %} name="services" value="{{ value }}"{% if value in values.get("services", []) %} checked{% endif %}> {{ label }}</label>
           {% endfor %}
         </div>

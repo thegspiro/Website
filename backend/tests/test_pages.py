@@ -563,3 +563,15 @@ async def test_app_pictures_have_a_phone_cut_and_true_sizes(
             size = f'"{picture}" width="{right - left}" height="{bottom - top}"'
             assert size in html, picture
             assert (await client.get(picture)).status_code == 200
+
+
+async def test_shared_links_show_the_station_picture(client) -> None:  # noqa: ANN001
+    html = (await client.get("/")).text
+    address = re.search(r'property="og:image" content="([^"]+)"', html).group(1)
+    assert address.startswith(get_settings().public_base_url)
+    picture = await client.get(address.removeprefix(get_settings().public_base_url))
+    assert picture.status_code == 200
+    # Its real size, from the PNG header, is the one the page gives.
+    width, height = (int.from_bytes(picture.content[n : n + 4], "big") for n in (16, 20))
+    assert f'og:image:width" content="{width}"' in html
+    assert f'og:image:height" content="{height}"' in html

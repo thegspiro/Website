@@ -337,3 +337,14 @@ async def test_a_short_answer_is_not_called_empty(client) -> None:  # noqa: ANN0
     )
     assert "Message: Use at least 10 characters" in page.text
     assert "Enter a message" not in page.text
+
+
+async def test_annual_support_is_kept_only_where_it_was_chosen(client) -> None:  # noqa: ANN001
+    """Pricing has no plan by that name, so the form doesn't offer it. A form
+    or link from before still works."""
+    assert "Annual support" not in (await client.get("/quote")).text
+    page = (await client.get("/quote?service=annual")).text
+    assert 'value="annual" checked' in page
+    token = await _token(client, "/quote")
+    data = {**VALID_QUOTE, "services": ["annual"], "form_token": token}
+    assert (await client.post("/quote", data=data)).status_code == 303

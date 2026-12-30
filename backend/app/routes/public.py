@@ -245,26 +245,22 @@ COMPARE_ROWS = (
 
 COMPARE_TRADEOFFS = (
     (
-        "server",
         "Someone runs the server",
         "With a hosted service, the vendor does this. The Logbook runs on a computer "
         "you already have, such as an Unraid server, or on a cloud server. We can "
         "set it up for you.",
     ),
     (
-        "refresh-cw",
         "Updates are your call",
         "Nothing changes until you say so, but someone has to apply updates. A "
         "support plan includes upgrade help as new versions ship.",
     ),
     (
-        "database",
         "Backups are your job",
         "Hosted services back up for you. The Logbook's guides cover backups, and "
         "we can set them up and check that they restore.",
     ),
     (
-        "headset",
         "Support is separate",
         "Community help on GitHub is free. If you want a person who answers within "
         "a set time, choose a support plan.",
@@ -338,23 +334,19 @@ async def pricing(request: Request) -> Response:
 # How a request moves, for the support policy page.
 SUPPORT_STEPS = (
     (
-        "message-square",
         "Open a ticket",
         "Sign in to the support portal and describe the problem. Attach screenshots or "
         "files if they help.",
     ),
     (
-        "shield-check",
         "We set a priority",
         "We read it and set its priority. If we need to know more, we ask in the ticket.",
     ),
     (
-        "wrench",
         "We work on it",
         "Replies and files stay together on the ticket, so nothing gets lost in email.",
     ),
     (
-        "check",
         "Resolved",
         "We mark it resolved. Reply to reopen it if the problem comes back.",
     ),
