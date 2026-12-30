@@ -3,7 +3,6 @@ logging, canned replies, response targets, plans and purchased hours."""
 
 from __future__ import annotations
 
-import hmac
 import re
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
@@ -40,6 +39,7 @@ from app.routes.admin_customers import (
     _get_department,
     _ticket_page,
 )
+from app.security import same_text
 from app.support import (
     canned_version,
     categories,
@@ -174,7 +174,7 @@ async def _ticket(session: AsyncSession, ticket_id: int, lock: bool = False) -> 
 
 
 async def _refuse_if_stale(session: AsyncSession, supplied: str, current: str, what: str) -> None:
-    if not hmac.compare_digest(supplied, current):
+    if not same_text(supplied, current):
         await session.rollback()
         raise HTTPException(
             status_code=409,
@@ -252,11 +252,18 @@ async def add_note(
 ) -> Response:
     await check_csrf(request, auth[0])
     ticket = await _ticket(session, ticket_id)
+    values = await _form_dict(request)
     try:
-        form = NoteForm(**await _form_dict(request))
+        form = NoteForm(**values)
     except ValidationError as exc:
         return await _ticket_page(
-            request, session, auth, ticket, _problem(errors_by_field(exc)), status_code=422
+            request,
+            session,
+            auth,
+            ticket,
+            _problem(errors_by_field(exc)),
+            status_code=422,
+            extra={"note_draft": str(values.get("body") or "")},
         )
     session.add(TicketNote(ticket_id=ticket.id, admin_user_id=auth[1].id, body=form.body))
     await audit(session, request, settings, "ticket_note", auth[1].id, f"ticket:{ticket.id}")

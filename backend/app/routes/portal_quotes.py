@@ -3,7 +3,6 @@ accepts or declines them. Drafts are never shown here."""
 
 from __future__ import annotations
 
-import hmac
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -24,6 +23,7 @@ from app.quotes import (
     notify_quote_decided,
     quote_items,
 )
+from app.security import same_text
 from app.support import form_version
 
 router = APIRouter(prefix="/api/portal", dependencies=[Depends(portal_request)])
@@ -154,7 +154,7 @@ async def decide_quote(
     if quote.status != "sent":
         await session.rollback()
         raise HTTPException(status_code=409, detail="This quote has already been answered.")
-    if not hmac.compare_digest(payload.version, portal_quote_version(quote, items)):
+    if not same_text(payload.version, portal_quote_version(quote, items)):
         await session.rollback()
         raise HTTPException(
             status_code=409, detail="This quote changed. Reload it before answering."

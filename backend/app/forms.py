@@ -18,6 +18,15 @@ COUNT_RE = re.compile(r"[0-9]+")
 MIN_PHONE_DIGITS = 7
 
 
+# What a MySQL TEXT column holds. A long message can pass its limit in
+# characters and still not fit, because an emoji takes four bytes.
+MAX_TEXT_BYTES = 65535
+
+
+def fits_text(value: str) -> bool:
+    return len(value.encode("utf-8", "surrogatepass")) <= MAX_TEXT_BYTES
+
+
 def _strip(value: Any) -> Any:
     return value.strip() if isinstance(value, str) else value
 
@@ -160,7 +169,8 @@ def errors_by_field(exc: ValidationError, empty: dict[str, str] | None = None) -
         if empty and field in empty and (given is None or not str(given).strip()):
             msg = empty[field]
         elif kind == "string_too_short":
-            msg = f"Use at least {err['ctx']['min_length']} characters"
+            least = err["ctx"]["min_length"]
+            msg = "Write something first" if least == 1 else f"Use at least {least} characters"
         elif kind == "string_too_long":
             msg = f"Use {err['ctx']['max_length']:,} characters or fewer"
         elif kind in ("missing", "list_type"):

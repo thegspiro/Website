@@ -175,7 +175,7 @@
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <div class="field">
         <label for="note_body">Add a note</label>
-        <textarea id="note_body" name="body" maxlength="10000" rows="3"></textarea>
+        <textarea id="note_body" name="body" maxlength="10000" rows="3">{{ note_draft }}</textarea>
       </div>
       <button class="button secondary" type="submit">Add note</button>
     </form>

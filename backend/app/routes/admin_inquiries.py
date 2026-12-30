@@ -5,7 +5,6 @@ answer, turn the conversation into a ticket, or delete it."""
 from __future__ import annotations
 
 import hashlib
-import hmac
 import re
 from dataclasses import dataclass
 from datetime import datetime
@@ -51,6 +50,7 @@ from app.models import (
 )
 from app.quotes import LOST_REASON_LABELS, QUOTE_STATUS_LABELS, money, read_lost
 from app.sales import SOURCE_LABELS
+from app.security import same_text
 from app.support import PRIORITY_LABELS, categories, mark_waiting
 from app.web import render
 
@@ -431,7 +431,7 @@ async def _update(
     if new_status not in kind.statuses:
         raise HTTPException(status_code=422, detail="Unknown status")
     item = await _load(session, kind, item_id, lock=True)
-    if not hmac.compare_digest(str(form.get("version") or ""), record_version(item)):
+    if not same_text(str(form.get("version") or ""), record_version(item)):
         await session.rollback()
         raise HTTPException(
             status_code=409,
@@ -520,7 +520,7 @@ async def _add_message(
             **draft,
         )
 
-    if not hmac.compare_digest(str(form.get("thread_version") or ""), current):
+    if not same_text(str(form.get("thread_version") or ""), current):
         return await refuse(CHANGED, 409)
     if item.ticket_id is not None:
         return await refuse("This is a ticket now. Continue the conversation there.", 409)
@@ -756,7 +756,7 @@ async def _convert(
         # Pressed twice, or done in another tab: go to the ticket it became.
         return RedirectResponse(f"/admin/tickets/{item.ticket_id}", status_code=303)
     current = thread_version(item, replies[-1].id if replies else None)
-    if not hmac.compare_digest(str(form.get("thread_version") or ""), current):
+    if not same_text(str(form.get("thread_version") or ""), current):
         return await refuse(CHANGED, status_code=409)
     if str(form.get("known") or "") != (str(known[0].id) if known else ""):
         return await refuse(

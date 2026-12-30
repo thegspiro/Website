@@ -259,7 +259,14 @@ async def logout(
     await audit(session, request, settings, "logout", user.id)
     await session.commit()
     response = RedirectResponse("/admin/login", status_code=303)
-    response.delete_cookie(cookie_name(settings), path="/")
+    # Browsers ignore a __Host- cookie sent without Secure, even to clear it.
+    response.delete_cookie(
+        cookie_name(settings),
+        path="/",
+        secure=settings.cookie_secure,
+        httponly=True,
+        samesite="strict",
+    )
     return response
 
 

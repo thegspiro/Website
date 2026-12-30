@@ -84,7 +84,7 @@
     <thead><tr><th scope="col">Item</th><th scope="col">Quantity</th><th scope="col">Price each</th><th scope="col">Amount</th></tr></thead>
     <tbody>
     {% for i in items %}
-    <tr><td data-label="Item">{{ i.description }}{% if i.kind == "hours" %} <span class="badge due">Support hours</span>{% endif %}</td><td data-label="Quantity">{{ i.quantity.normalize() }}</td><td data-label="Price each">{{ price_text(i) }}</td><td data-label="Amount">{{ money(i.line_cents) }}</td></tr>
+    <tr><td data-label="Item">{{ i.description }}{% if i.kind == "hours" %} <span class="badge due">Support hours</span>{% endif %}</td><td data-label="Quantity">{{ "{:f}".format(i.quantity.normalize()) }}</td><td data-label="Price each">{{ price_text(i) }}</td><td data-label="Amount">{{ money(i.line_cents) }}</td></tr>
     {% endfor %}
     </tbody>
     <tfoot><tr><th scope="row" colspan="3">{{ "Total to start" if recurring else "Total" }}</th><td class="quote-total">{{ money(quote.total_cents) }}</td></tr></tfoot>

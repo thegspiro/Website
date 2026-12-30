@@ -8,9 +8,9 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 from fastapi import FastAPI, Request
-from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse, Response
+from fastapi.routing import APIRoute
 from fastapi.staticfiles import StaticFiles
 from loguru import logger
 from sqlalchemy import text
@@ -84,6 +84,31 @@ SITE_CSP = (
 )
 
 
+# In the order they are tried.
+ROUTERS = (
+    public.router,
+    help.router,
+    admin.router,
+    admin_inquiries.router,
+    admin_customers.router,
+    admin_support.router,
+    admin_quotes.router,
+    admin_prices.router,
+    admin_sales.router,
+    admin_follow_ups.router,
+    admin_history.router,
+    admin_legal.router,
+    admin_passkeys.router,
+    portal_api.router,
+    portal_quotes.router,
+    portal_export.router,
+    portal_passkeys.router,
+    attachments.portal_router,
+    attachments.download_router,
+    portal_app.router,
+)
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()  # fail fast on missing or malformed configuration
@@ -99,26 +124,25 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     await close_redis()
 
 
-def _site_paths() -> set[str]:
-    """Fixed (parameter-free) page addresses served by this app's routers."""
-    paths: set[str] = set()
-    for router in (
-        public.router,
-        help.router,
-        admin.router,
-        admin_inquiries.router,
-        admin_customers.router,
-        admin_support.router,
-        admin_quotes.router,
-        admin_legal.router,
-        admin_passkeys.router,
-        portal_app.router,
-    ):
+def _answer_head() -> None:
+    """Let uptime monitors and link checkers ask for a page with HEAD.
+
+    FastAPI answers a GET route's HEAD with 405, unlike Starlette. The
+    server leaves out the body. The portal's JSON API stays GET only."""
+    for router in ROUTERS:
         for route in router.routes:
-            path = getattr(route, "path", "")
-            if path and "{" not in path:
-                paths.add(path)
-    return paths
+            if isinstance(route, APIRoute) and not route.path.startswith("/api/"):
+                if "GET" in route.methods:
+                    route.methods.add("HEAD")
+
+
+def _is_page(path: str) -> bool:
+    """Is this the address of something one of this app's routers serves?"""
+    return any(
+        isinstance(route, APIRoute) and "GET" in route.methods and route.path_regex.match(path)
+        for router in ROUTERS
+        for route in router.routes
+    )
 
 
 def create_app() -> FastAPI:
@@ -152,32 +176,15 @@ def create_app() -> FastAPI:
     app.add_middleware(UploadLimit, limit_for=upload_limit, is_upload=is_upload_path)
 
     app.mount("/static", StaticFiles(directory=str(APP_DIR / "static")), name="static")
-    app.include_router(public.router)
-    app.include_router(help.router)
-    app.include_router(admin.router)
-    app.include_router(admin_inquiries.router)
-    app.include_router(admin_customers.router)
-    app.include_router(admin_support.router)
-    app.include_router(admin_quotes.router)
-    app.include_router(admin_prices.router)
-    app.include_router(admin_sales.router)
-    app.include_router(admin_follow_ups.router)
-    app.include_router(admin_history.router)
-    app.include_router(admin_legal.router)
-    app.include_router(admin_passkeys.router)
-    app.include_router(portal_api.router)
-    app.include_router(portal_quotes.router)
-    app.include_router(portal_export.router)
-    app.include_router(portal_passkeys.router)
-    app.include_router(attachments.portal_router)
-    app.include_router(attachments.download_router)
-    app.include_router(portal_app.router)
+    _answer_head()
+    for router in ROUTERS:
+        app.include_router(router)
 
-    @app.get("/healthz", include_in_schema=False)
+    @app.api_route("/healthz", methods=["GET", "HEAD"], include_in_schema=False)
     async def healthz() -> PlainTextResponse:
         return PlainTextResponse("ok")
 
-    @app.get("/readyz", include_in_schema=False)
+    @app.api_route("/readyz", methods=["GET", "HEAD"], include_in_schema=False)
     async def readyz() -> PlainTextResponse:
         try:
             async with get_sessionmaker()() as session:
@@ -205,7 +212,11 @@ def create_app() -> FastAPI:
     @app.exception_handler(RequestValidationError)
     async def invalid_request(request: Request, exc: RequestValidationError) -> Response:
         if not is_api(request):
-            return await request_validation_exception_handler(request, exc)
+            # A mistyped address such as /admin/tickets/abc is a missing page.
+            if any(err.get("loc", ("",))[0] == "path" for err in exc.errors()):
+                return await http_error(request, StarletteHTTPException(status_code=404))
+            message = "Something in this address or form is not valid."
+            return await http_error(request, StarletteHTTPException(422, message))
         # Field names and messages only: the default handler echoes the
         # submitted values back, which would include passwords.
         problems = [
@@ -255,7 +266,7 @@ def create_app() -> FastAPI:
         a permanent redirect. A trailing-slash form of one of this site's own
         pages (the old /faq/) goes to that page.
         """
-        if len(path) > 1 and path.endswith("/") and path.rstrip("/") in _site_paths():
+        if len(path) > 1 and path.endswith("/") and _is_page(path.rstrip("/")):
             return path.rstrip("/")
         if path.startswith(("/help", "/admin", "/static", "/portal", "/api")):
             return None

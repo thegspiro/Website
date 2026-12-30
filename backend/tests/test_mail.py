@@ -415,3 +415,23 @@ async def test_requests_are_stored_without_email_set_up(client) -> None:  # noqa
     sent = await client.post("/contact", data={**VALID_CONTACT, "form_token": token})
     assert sent.status_code == 303
     assert await _outbox() == []
+
+
+async def test_an_odd_failure_does_not_stop_the_other_emails(  # noqa: ANN001
+    db, mail_on: Settings
+) -> None:
+    now = utcnow().replace(microsecond=0)
+    async with get_sessionmaker()() as session:
+        for to in ("odd@example.org", "ok@example.org"):
+            await mail.queue_email(session, mail_on, to, "Subject", "Body", "test")
+        await session.commit()
+
+    def sender(settings: Settings, row: EmailOutbox) -> None:
+        if row.to_addr.startswith("odd"):
+            raise IndexError("string index out of range")  # what email's parser raises
+
+    async with get_sessionmaker()() as session:
+        assert await mail.send_pending(session, mail_on, now, sender) == (1, 1)
+    odd, ok = await _outbox()
+    assert ok.sent_at is not None and odd.sent_at is None
+    assert odd.last_error.startswith("IndexError")

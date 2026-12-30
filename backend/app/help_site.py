@@ -133,15 +133,18 @@ def cache_control_for(rel_path: str) -> str:
 
 def _run(args: list[str], *, cwd: Path | None, env: dict[str, str], timeout: int) -> str:
     logger.info("help build: running {}", " ".join(args[:3]))
-    result = subprocess.run(  # nosec B603 - fixed argument list, no shell
-        args,
-        cwd=cwd,
-        env=env,
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-        check=False,
-    )
+    try:
+        result = subprocess.run(  # nosec B603 - fixed argument list, no shell
+            args,
+            cwd=cwd,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise HelpBuildError(f"{args[0]} did not finish in {timeout} seconds") from exc
     if result.returncode != 0:
         tail = (result.stderr or result.stdout)[-2000:]
         raise HelpBuildError(f"{args[0]} exited {result.returncode}: {tail}")

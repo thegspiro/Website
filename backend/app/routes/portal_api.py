@@ -21,6 +21,7 @@ from app.admin_auth import LOCKOUT_MINUTES, MAX_FAILED_LOGINS, utcnow, verify_to
 from app.attachments import attachments_by_message
 from app.config import Settings, get_settings
 from app.db import get_session
+from app.forms import fits_text
 from app.help_search import help_pages, suggest
 from app.mail import notify_customer_replied, notify_ticket_opened
 from app.models import (
@@ -71,6 +72,14 @@ SUPPORT_NAME = "The Logbook support"
 
 def _strip(value: Any) -> Any:
     return value.strip() if isinstance(value, str) else value
+
+
+def _refuse_if_too_long(body: str) -> None:
+    if not fits_text(body):
+        raise HTTPException(
+            status_code=422,
+            detail="This message is too long. Shorten it, or attach part of it as a file.",
+        )
 
 
 Stripped = Annotated[str, BeforeValidator(_strip)]
@@ -547,6 +556,7 @@ async def create_ticket(
     settings: Settings = Depends(get_settings),
 ) -> dict[str, Any]:
     _no_store(response)
+    _refuse_if_too_long(payload.body)
     await _user_limit(customer.user.id, "ticket", TICKETS_PER_HOUR)
     now = utcnow()
     ticket = Ticket(
@@ -722,6 +732,7 @@ async def add_message(
     settings: Settings = Depends(get_settings),
 ) -> dict[str, Any]:
     _no_store(response)
+    _refuse_if_too_long(payload.body)
     await _user_limit(customer.user.id, "message", MESSAGES_PER_HOUR)
     ticket = await _department_ticket(session, customer, ticket_id, lock=True)
     if ticket.status not in TICKET_REOPENABLE:

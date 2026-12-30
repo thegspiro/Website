@@ -61,6 +61,16 @@ def ip_hash(ip: str, settings: Settings) -> str:
     return hmac.new(settings.secret_key_bytes, ip.encode("utf-8"), hashlib.sha256).hexdigest()
 
 
+def same_text(supplied: str, expected: str) -> bool:
+    """Compare a submitted token or page version without leaking timing.
+
+    hmac.compare_digest refuses strings with characters outside ASCII, which
+    would turn a mangled value into a server error instead of a refusal."""
+    return hmac.compare_digest(
+        supplied.encode("utf-8", "surrogatepass"), expected.encode("utf-8", "surrogatepass")
+    )
+
+
 def make_form_token(settings: Settings, now: float | None = None) -> str:
     """A signed, timestamped token for the public forms.
 
@@ -80,7 +90,7 @@ def check_form_token(
 ) -> bool:
     if not cookie_value or not form_value:
         return False
-    if not hmac.compare_digest(cookie_value, form_value):
+    if not same_text(cookie_value, form_value):
         return False
     parts = form_value.split(".")
     if len(parts) != 3:
@@ -89,7 +99,7 @@ def check_form_token(
     expected = hmac.new(
         settings.secret_key_bytes, f"{issued_str}.{nonce}".encode(), hashlib.sha256
     ).hexdigest()
-    if not hmac.compare_digest(sig, expected):
+    if not same_text(sig, expected):
         return False
     try:
         issued = int(issued_str)
