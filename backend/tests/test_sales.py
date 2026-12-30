@@ -373,3 +373,37 @@ async def test_a_follow_up_counts_for_the_whole_sale(client) -> None:  # noqa: A
         follow_up.done_at = utcnow()
         await session.commit()
     assert "gone quiet" not in await _get(client, "/admin")
+
+
+@integration
+async def test_a_renewal_copied_from_a_won_quote_is_its_own_sale(client) -> None:  # noqa: ANN001
+    item = await _quote(status="quoted")
+    dept = await _make_department()
+    now = utcnow()
+    async with get_sessionmaker()() as session:
+        both = {"department_id": dept, "quote_request_id": item, "sent_at": now}
+        won = Quote(**both, title="Year 1", status="accepted", decided_at=now, total_cents=100)
+        declined = Quote(**both, title="Too much", status="declined", decided_at=now)
+        session.add_all([won, declined])
+        await session.commit()
+        pages = [f"/admin/quotations/{q.id}" for q in (won, declined)]
+    await _admin(client)
+    for page in pages:
+        assert (await _send(client, page, "copy")).status_code == 303
+    assert [q.quote_request_id for q in await _all(Quote)] == [item, item, None, item]
+
+
+@integration
+async def test_an_expired_quote_says_so_on_the_board(client) -> None:  # noqa: ANN001
+    dept = await _make_department()
+    today = utcnow().date()
+    async with get_sessionmaker()() as session:
+        both = {"department_id": dept, "status": "sent", "sent_at": utcnow()}
+        session.add(Quote(**both, title="Open", valid_until=today))
+        await session.commit()
+    await _admin(client)
+    assert "Expired" not in await _get(client, "/admin/sales")
+    async with get_sessionmaker()() as session:
+        session.add(Quote(**both, title="Old", valid_until=today - timedelta(days=1)))
+        await session.commit()
+    assert (await _get(client, "/admin/sales")).count("Expired") == 1
