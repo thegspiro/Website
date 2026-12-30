@@ -217,12 +217,17 @@ themselves:
 - **New** has not been answered. **Talking** has, or became a ticket that is
   still open.
 - **Won** means a quote was accepted. **Lost** means the last quote was
-  declined, or the request was closed without one. A withdrawn quote does not
-  count.
+  declined, or the request was closed without one. A quote withdrawn to
+  be replaced does not count.
 
 **Add a lead** is for a department that called or that you met. Your notes are
 kept as private notes and are never emailed or shown to them. Without an email
 address you can't reply, make a ticket or write a quote until you add one.
+
+**Why sales are lost.** A department can say why when it declines a quote. You
+can fill in or correct the reason on the quote's page, or choose one when you
+withdraw a quote or close a request. A quote withdrawn with a reason counts as
+lost; one without counts as replaced. The board adds up the reasons.
 
 **All quotes** lists every quote, by status if you like.
 
@@ -522,6 +527,10 @@ it back (`alembic downgrade 20261225_0011`) deletes the follow-ups.
 The sales upgrade (migration `20261230_0013`) adds two columns and changes no
 existing quote or request. Rolling it back (`alembic downgrade 20261230_0012`)
 drops them: quotes stay but are no longer tied to a request.
+
+The lost sales upgrade (migration `20261230_0014`) adds two empty columns to
+quotes and to quote requests. Rolling it back (`alembic downgrade
+20261230_0013`) deletes the reasons saved in them.
 
 ### Server commands
 

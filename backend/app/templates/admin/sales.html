@@ -41,11 +41,13 @@
     <h2 id="stage-{{ key }}">{{ name }} in the last {{ board.days }} days <span>{{ list.cards|length }}</span></h2>
     {% if list.cards %}
     {% if list.cents %}<p class="sales-total">{{ money(list.cents) }}</p>{% endif %}
+    {% if key == "lost" %}<p class="sales-total">{% for label, count in board.reasons %}{{ label }} {{ count }}{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
     <ul>
       {% for c in list.cards %}
       <li><a class="sales-card" href="{{ c.href }}">
         <b>{{ c.title }}</b>
         <span>{{ c.about }}</span>
+        {% if key == "lost" %}<span class="sales-why">{{ c.reason or "Reason not recorded" }}{% if c.why %}: {{ c.why }}{% endif %}</span>{% endif %}
         <span class="sales-foot"><strong>{{ money(c.cents) if c.cents is not none else "No quote" }}</strong><small>{{ c.since.strftime("%Y-%m-%d") }}</small></span>
       </a></li>
       {% endfor %}

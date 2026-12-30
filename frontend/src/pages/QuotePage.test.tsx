@@ -104,6 +104,30 @@ describe('quotes', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('This quote changed');
   });
 
+  it('sends why a quote was declined, if they say', async () => {
+    const user = userEvent.setup();
+    const calls = mockApi((url, init) => {
+      if (url === '/api/portal/me') return { status: 200, body: ME };
+      if (url === '/api/portal/quotes/4/decision' && init.method === 'POST')
+        return { status: 200, body: { status: 'declined', minutes_added: 0 } };
+      if (url === '/api/portal/quotes/4') return { status: 200, body: QUOTE };
+      return undefined;
+    });
+    renderApp('/quotes/4');
+    await user.click(await screen.findByRole('button', { name: 'Decline' }));
+    await user.selectOptions(screen.getByLabelText(/Why\?/), 'It wasn’t approved');
+    await user.type(screen.getByLabelText(/Anything we should know/), 'Try us in July');
+    await user.click(screen.getByRole('button', { name: 'Yes, decline' }));
+    expect(await screen.findByText(/You declined this quote/)).toBeInTheDocument();
+    const post = calls.find((c) => c.init.method === 'POST');
+    expect(post && bodyOf(post.init)).toEqual({
+      decision: 'decline',
+      version: 'v1',
+      reason: 'approval',
+      comment: 'Try us in July',
+    });
+  });
+
   it('offers no buttons on an expired quote', async () => {
     mockApi((url) => {
       if (url === '/api/portal/me') return { status: 200, body: ME };

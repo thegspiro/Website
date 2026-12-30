@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
@@ -25,6 +26,16 @@ QUOTE_STATUS_LABELS = {
     "declined": "Declined",
     "withdrawn": "Withdrawn",
 }
+LOST_REASON_LABELS = {
+    "price": "Price",
+    "timing": "Not the right time",
+    "approval": "Not approved",
+    "elsewhere": "Chose something else",
+    "ourselves": "Doing it themselves",
+    "no_reply": "Stopped answering",
+    "other": "Something else",
+}
+MAX_LOST_NOTE = 500
 ITEM_KIND_LABELS = {"service": "Service", "hours": "Prepaid support hours"}
 
 
@@ -139,6 +150,22 @@ async def quote_items(
     return list((await session.execute(query)).scalars())
 
 
+def read_lost(form: Mapping[str, object]) -> tuple[str, str]:
+    """The reason and comment from an admin form; ValueError if either is not
+    one the page could have sent."""
+    reason = str(form.get("lost_reason") or "")
+    note = " ".join(str(form.get("lost_note") or "").split())
+    if reason and reason not in LOST_REASON_LABELS:
+        raise ValueError("Choose a reason from the list")
+    if len(note) > MAX_LOST_NOTE:
+        raise ValueError(f"Keep the comment under {MAX_LOST_NOTE} characters")
+    return reason, note
+
+
+def is_lost(quote: Quote) -> bool:
+    return quote.status == "declined" or (quote.status == "withdrawn" and bool(quote.lost_reason))
+
+
 def is_expired(quote: Quote, today: date) -> bool:
     return quote.valid_until is not None and quote.valid_until < today
 
@@ -193,6 +220,10 @@ async def notify_quote_decided(
     session: AsyncSession, settings: Settings, quote: Quote, department: Department, who: str
 ) -> None:
     link = f"{settings.public_base_url}/admin/quotations/{quote.id}"
+    why = LOST_REASON_LABELS.get(quote.lost_reason, "")
+    if quote.lost_note:
+        why = f"{why}. {quote.lost_note}" if why else quote.lost_note
+    why = f"Why: {why}\n\n" if why else ""
     await queue_email(
         session,
         settings,
@@ -200,7 +231,7 @@ async def notify_quote_decided(
         f"[Quote #{quote.id}] {quote.status.capitalize()}: {quote.title}",
         f"{who} at {department.name} {quote.status} quote #{quote.id}, "
         f'"{one_line(quote.title)}" ({money(quote.total_cents)}).\n\n'
-        f"Open it in admin:\n{link}\n",
+        f"{why}Open it in admin:\n{link}\n",
         "quote_decided",
     )
 

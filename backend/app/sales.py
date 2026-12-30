@@ -7,7 +7,7 @@ nothing has to be moved by hand and the board cannot disagree with them.
 
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta
 from typing import Any
 
@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.follow_ups import is_late
 from app.models import Department, FollowUp, Quote, QuoteRequest, Ticket
+from app.quotes import LOST_REASON_LABELS, is_lost
 
 OPEN_STAGES = (
     ("new", "New"),
@@ -39,6 +40,13 @@ SOURCE_LABELS = {
 }
 
 
+def _why(item: Quote | QuoteRequest) -> dict[str, str]:
+    return {
+        "reason": LOST_REASON_LABELS.get(item.lost_reason or "", ""),
+        "why": item.lost_note or "",
+    }
+
+
 def _quote_card(quote: Quote, who: str, stage: str, since: datetime, cents: int) -> dict[str, Any]:
     return {
         "stage": stage,
@@ -54,11 +62,12 @@ def _quote_card(quote: Quote, who: str, stage: str, since: datetime, cents: int)
 
 def lone_quote(quote: Quote, department: str) -> dict[str, Any] | None:
     """A quote that has no request, or outlived the sale it belonged to."""
-    if quote.status == "withdrawn":
-        return None
-    stage = {"accepted": "won", "declined": "lost"}.get(quote.status, quote.status)
+    if quote.status == "withdrawn" and not is_lost(quote):
+        return None  # taken back to be replaced
+    stage = "lost" if is_lost(quote) else {"accepted": "won"}.get(quote.status, quote.status)
     since = {"draft": quote.created_at, "sent": quote.sent_at}.get(quote.status, quote.decided_at)
-    return _quote_card(quote, department, stage, since or quote.updated_at, quote.total_cents)
+    card = _quote_card(quote, department, stage, since or quote.updated_at, quote.total_cents)
+    return {**card, **_why(quote)}
 
 
 def sale_cards(
@@ -112,18 +121,19 @@ def sale_cards(
             return []
         href = f"/admin/tickets/{request.ticket_id}"
         return [{**card, "stage": "talking", "since": request.created_at, "href": href}]
-    if declined := by_status["declined"]:
-        last = declined[-1]
+    if lost := [q for q, _ in quotes if is_lost(q)]:
+        last = max(lost, key=lambda q: q.id)
         return [
             {
                 **card,
                 "stage": "lost",
                 "cents": last.total_cents,
                 "since": last.decided_at or last.updated_at,
+                **_why(last if last.lost_reason else request),
             }
         ]
     if request.status == "closed":
-        return [{**card, "stage": "lost", "since": request.updated_at}]
+        return [{**card, "stage": "lost", "since": request.updated_at, **_why(request)}]
     return [{**card, "stage": "talking", "since": request.created_at}]
 
 
@@ -132,6 +142,7 @@ async def board(session: AsyncSession, now: datetime) -> dict[str, Any]:
     wanted_quotes = or_(
         Quote.status.in_(("draft", "sent")),
         and_(Quote.status.in_(("accepted", "declined")), Quote.decided_at >= recent),
+        and_(Quote.status == "withdrawn", Quote.lost_reason != "", Quote.updated_at >= recent),
     )
     with_quotes = select(Quote.quote_request_id).where(
         wanted_quotes, Quote.quote_request_id.is_not(None)
@@ -210,7 +221,13 @@ async def board(session: AsyncSession, now: datetime) -> dict[str, Any]:
         found = [c for c in cards if c["stage"] == key and c["since"] >= recent]
         found.sort(key=lambda c: c["since"], reverse=True)
         finished[key] = {"cards": found, "cents": _total(found)}
-    return {"stages": stages, **finished, "days": RECENT_DAYS}
+    reasons = Counter(c["reason"] or "Not recorded" for c in finished["lost"]["cards"])
+    return {
+        "stages": stages,
+        **finished,
+        "days": RECENT_DAYS,
+        "reasons": sorted(reasons.items(), key=lambda pair: (-pair[1], pair[0])),
+    }
 
 
 def _total(cards: list[dict[str, Any]]) -> int:

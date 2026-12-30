@@ -16,7 +16,14 @@ from app.config import Settings, get_settings
 from app.db import get_session
 from app.models import Quote, QuoteItem
 from app.portal_auth import Customer, audit, portal_request, require_customer
-from app.quotes import credit_hours, decided_now, is_expired, notify_quote_decided, quote_items
+from app.quotes import (
+    MAX_LOST_NOTE,
+    credit_hours,
+    decided_now,
+    is_expired,
+    notify_quote_decided,
+    quote_items,
+)
 from app.support import form_version
 
 router = APIRouter(prefix="/api/portal", dependencies=[Depends(portal_request)])
@@ -27,6 +34,9 @@ VISIBLE = ("sent", "accepted", "declined", "withdrawn")
 class Decision(BaseModel):
     decision: Literal["accept", "decline"]
     version: str = Field(max_length=64)
+    # Only read when declining, and both optional.
+    reason: Literal["", "price", "timing", "approval", "elsewhere", "ourselves", "other"] = ""
+    comment: str = Field(default="", max_length=MAX_LOST_NOTE)
 
 
 def _no_store(response: Response) -> None:
@@ -154,6 +164,9 @@ async def decide_quote(
     minutes = 0
     if status == "accepted":
         minutes = await credit_hours(session, quote, items, now.date())
+    else:
+        quote.lost_reason = payload.reason
+        quote.lost_note = " ".join(payload.comment.split())
     await audit(
         session, request, settings, f"quote_{status}", customer.user.id, f"quote:{quote.id}"
     )

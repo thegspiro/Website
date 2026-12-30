@@ -7,6 +7,9 @@
       {% for s in statuses %}<option value="{{ s }}"{% if s == item.status %} selected{% endif %}>{{ s|capitalize }}</option>{% endfor %}
     </select>
   </div>
+  {% if kind == "quote" %}
+  {% with lost_reason = item.lost_reason, lost_note = item.lost_note, lost_label = "If you close it as lost, why?" %}{% include "admin/_lost_fields.html" %}{% endwith %}
+  {% endif %}
   <div class="field">
     <label for="admin_notes">Private notes</label>
     <textarea id="admin_notes" name="admin_notes" maxlength="10000">{{ item.admin_notes }}</textarea>
