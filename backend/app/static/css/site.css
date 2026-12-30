@@ -394,6 +394,14 @@ h2 .card-icon { width: 2.2rem; height: 2.2rem; margin: 0 0.35rem 0 0; vertical-a
 .follow-ups .button { padding: 0.35rem 0.9rem; }
 .follow-ups .is-late, .admin-table .is-late { color: var(--link); font-weight: 700; }
 .admin-table time, .next-when { white-space: nowrap; }
+.history { list-style: none; margin: var(--space-3) 0; padding: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.history li { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: var(--space-1) var(--space-4); padding: var(--space-3) var(--space-4); }
+.history li + li { border-top: 1px solid var(--border); }
+.history li > div { max-width: 48rem; overflow-wrap: anywhere; }
+.history p { margin: 0; }
+.history time, .history-kind { color: var(--text-muted); font-size: var(--text-sm); }
+.history time { font-variant-numeric: tabular-nums; }
+.history .icon { width: 1rem; height: 1rem; margin-right: 0.4rem; vertical-align: -0.15em; }
 .page-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-3) var(--space-6); margin-bottom: var(--space-6); }
 .page-head h1, .page-head p { margin: 0; }
 .sales-board, .sales-done { display: grid; gap: var(--space-5); align-items: start; margin-bottom: var(--space-6); line-height: 1.45; }
@@ -440,6 +448,7 @@ h2 .card-icon { width: 2.2rem; height: 2.2rem; margin: 0 0.35rem 0 0; vertical-a
 @media (max-width: 52rem) {
   .next-row { grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-1) var(--space-3); }
   .next-main { grid-column: 1 / -1; }
+  .history li { grid-template-columns: minmax(0, 1fr); }
   .next-tags { flex-flow: row wrap; align-items: center; gap: var(--space-1) var(--space-3); }
 }
 @media (prefers-color-scheme: dark) {

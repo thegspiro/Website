@@ -57,6 +57,19 @@
 
 {% include "admin/_follow_up.html" %}
 
+<section aria-labelledby="history-heading" id="history">
+  <h2 id="history-heading">History</h2>
+  <details class="card stack">
+    <summary>Write down a call, meeting or note</summary>
+    <form class="form" method="post" action="/admin/departments/{{ dept.id }}/notes" novalidate>
+      {% with note_values = {"happened_on": today}, note_errors = {} %}{% include "admin/_note_fields.html" %}{% endwith %}
+      <button class="button secondary" type="submit">Save</button>
+    </form>
+  </details>
+  {% if entries %}{% include "admin/_history.html" %}{% else %}<p>Nothing yet.</p>{% endif %}
+  {% if older %}<p><a href="/admin/departments/{{ dept.id }}/history">See all of it</a></p>{% endif %}
+</section>
+
 <section aria-labelledby="quotes-heading" id="quotes">
   <h2 id="quotes-heading">Quotes</h2>
   {% if quotes %}

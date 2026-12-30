@@ -1,0 +1,15 @@
+{% extends "admin/layout.html" %}
+{% block title %}History · {{ dept.name }} · Admin · The Logbook{% endblock %}
+{% block admin %}
+<p><a href="/admin/departments/{{ dept.id }}">{{ dept.name }}</a></p>
+<h1>History</h1>
+<p class="hint">Newest first. Dates are UTC.</p>
+{% if entries %}{% include "admin/_history.html" %}{% else %}<p>{% if page > 1 %}Nothing this far back.{% else %}Nothing yet.{% endif %}</p>{% endif %}
+{% if page > 1 or older %}
+<nav aria-label="Pages of history">
+  {% if page > 1 %}<a href="/admin/departments/{{ dept.id }}/history?page={{ page - 1 }}">Newer</a>{% endif %}
+  {% if page > 1 and older %} · {% endif %}
+  {% if older %}<a href="/admin/departments/{{ dept.id }}/history?page={{ page + 1 }}">Older</a>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}

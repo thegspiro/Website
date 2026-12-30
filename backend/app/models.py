@@ -712,3 +712,24 @@ class FollowUp(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     # Set once it is dealt with; NULL while it is open.
     done_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+NOTE_KINDS = ("call", "meeting", "email", "note")
+
+
+class DepartmentNote(Base):
+    """A call, a meeting or anything else an admin wrote down about a
+    department. Seen by admins only, never returned by the portal API."""
+
+    __tablename__ = "department_notes"
+    __table_args__ = (Index("ix_department_notes_day", "department_id", "happened_on"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    department_id: Mapped[int] = mapped_column(ForeignKey("departments.id", ondelete="CASCADE"))
+    kind: Mapped[str] = mapped_column(String(16))
+    happened_on: Mapped[date] = mapped_column(Date)
+    body: Mapped[str] = mapped_column(Text)
+    created_by: Mapped[int | None] = mapped_column(
+        ForeignKey("admin_users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())

@@ -1,0 +1,19 @@
+{#- The boxes shared by the department page's note form and a note's page. -#}
+{% from "_macros.html" import field_error, described %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<div class="field{% if note_errors.get('kind') %} has-error{% endif %}">
+  <label for="kind">What it was</label>
+  <select id="kind" name="kind"{{ described(note_errors, "kind") }}>{% for k, label in note_kinds.items() %}<option value="{{ k }}"{% if note_values.get("kind", "call") == k %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+  {{ field_error(note_errors, "kind") }}
+</div>
+<div class="field{% if note_errors.get('happened_on') %} has-error{% endif %}">
+  <label for="happened_on">Date</label>
+  <input id="happened_on" name="happened_on" type="date" required value="{{ note_values.get('happened_on', '') }}"{{ described(note_errors, "happened_on") }}>
+  {{ field_error(note_errors, "happened_on") }}
+</div>
+<div class="field{% if note_errors.get('body') %} has-error{% endif %}">
+  <label for="body">What happened</label>
+  <p class="hint">Only admins see this.</p>
+  <textarea id="body" name="body" maxlength="5000" required{{ described(note_errors, "body") }}>{{ note_values.get("body", "") }}</textarea>
+  {{ field_error(note_errors, "body") }}
+</div>
