@@ -20,6 +20,11 @@ GUIDES = {
     "00-getting-started": ("getting-started", "Getting started", "material-login"),
     "01-membership": ("members", "Members", "material-account-group"),
     "02-knowledge-tests": ("knowledge-tests", "Knowledge tests", "material-help-box-multiple"),
+    "02-knowledge-test-cheating": (
+        "knowledge-test-cheating",
+        "Supervised tests",
+        "material-shield-account",
+    ),
     "02-training": ("training", "Training", "material-school"),
     "03-scheduling": ("shifts", "Shifts and scheduling", "material-calendar-clock"),
     "04-events-meetings": ("events", "Events and meetings", "material-calendar-month"),

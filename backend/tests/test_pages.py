@@ -317,11 +317,15 @@ async def test_support_policy_shows_the_response_targets(client) -> None:  # noq
 async def test_menus_reach_every_page_without_script(client) -> None:  # noqa: ANN001
     """The wide menu and the phone menu both list every page, open with
     <details> (no script), and mark the current page, also on the Product
-    menu when one of its pages is open."""
+    menu when one of its pages is open. The one script on the page only
+    closes an open menu on Escape or a click elsewhere."""
     from app.web import NAV
 
     html = (await client.get("/features")).text
-    assert "<script" not in html
+    assert re.findall(r"<script\b[^>]*>", html) == [
+        '<script src="/static/js/site-menu.js" defer>'
+    ]
+    assert (await client.get("/static/js/site-menu.js")).status_code == 200
     header = html.split("</header>", 1)[0]
     wide = header.split('class="site-nav nav-wide"', 1)[1].split("</nav>", 1)[0]
     phone = header.split('class="nav-phone-panel"', 1)[1].split("</nav>", 1)[0]

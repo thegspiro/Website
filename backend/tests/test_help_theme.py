@@ -14,6 +14,8 @@ from app.help_theme import (
     HELP_CSS,
     HELP_JS,
     HIDDEN_PAGES,
+    MENU_JS,
+    SEARCH_JS,
     OverlayError,
     apply_overlay,
     filter_nav,
@@ -305,3 +307,26 @@ def test_help_has_the_public_pages_look() -> None:
     home = overlay_files(get_settings())["overrides/home.html"]
     picture = re.search(r'class="lb-help-hero__station" src="/static/([^"]+)"', home)
     assert picture and (static / picture.group(1)).is_file()
+
+
+def test_search_index_waits_until_search_opens() -> None:
+    """The guides' index is many megabytes. The script that holds the theme's
+    request for it has to come before the theme's own script."""
+    files = overlay_files(get_settings())
+    main = files["overrides/main.html"]
+    version = hashlib.sha256(SEARCH_JS.read_bytes()).hexdigest()[:12]
+    held = main.index(f'<script src="/static/js/help-search.js?v={version}"></script>')
+    assert main.index("{% block scripts %}") < held < main.index("{{ super() }}", held)
+    assert "search_index" in SEARCH_JS.read_text("utf-8")
+
+
+def test_help_pages_close_the_site_menus_too() -> None:
+    main = overlay_files(get_settings())["overrides/main.html"]
+    version = hashlib.sha256(MENU_JS.read_bytes()).hexdigest()[:12]
+    assert f'<script src="/static/js/site-menu.js?v={version}" defer></script>' in main
+
+
+def test_help_search_window_has_a_name() -> None:
+    bar = overlay_files(get_settings())["overrides/partials/header.html"]
+    assert 'aria-label="Search the guides"' in bar
+    assert not re.search(r"<label[^>]*aria-label", bar)  # not allowed on a label

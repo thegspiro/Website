@@ -9,7 +9,7 @@ It is planned to be served at `thelogbook.us`, with the documentation at
 
 | Area | Where | Notes |
 | --- | --- | --- |
-| Public pages | `/`, `/features`, `/one-place`, `/our-story`, `/pricing`, `/install`, `/faq`, `/changelog` | Server-rendered HTML; no script except Cloudflare Turnstile on the two forms and a small typing filter on the quote form |
+| Public pages | `/`, `/features`, `/one-place`, `/our-story`, `/pricing`, `/install`, `/faq`, `/changelog` | Server-rendered HTML; the pages work without script. The only scripts are Cloudflare Turnstile on the two forms, a small typing filter on the quote form, and one that closes an open menu on Escape or a click elsewhere |
 | Help docs | `/help/` | Built from The Logbook's own `docs-site/` and served as files |
 | Forms | `/quote`, `/contact` | Stored in MySQL; CSRF token, honeypot, per-IP rate limit, optional Turnstile |
 | Customer portal | `/portal/` | React app for department contacts: sign in, a home page with support hours left, open tickets and quotes to answer, open tickets, read and add replies, see the department's details |
