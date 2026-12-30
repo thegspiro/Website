@@ -161,6 +161,10 @@ def _row(target: str, item_id: int, kind: str, icon: str, **values: Any) -> dict
     }
 
 
+# Quotes that ended a sale without winning it, as the sales board counts them.
+LOST = Quote.status == "declined"
+
+
 def _joined(*parts: str) -> str:
     return " · ".join(part for part in parts if part)
 
@@ -290,12 +294,12 @@ async def gone_quiet(session: AsyncSession, now: datetime, limit: int) -> dict[s
             .order_by(since, model.id)
         )
         if name == "quote":
-            # Its quote is what to watch once one has been sent.
+            # Its quote is what to watch once one has been sent, and a declined
+            # one ends the sale unless another is being written.
+            quoted = select(Quote.id).where(Quote.quote_request_id == model.id).correlate(model)
             query = query.where(
-                ~select(Quote.id)
-                .where(Quote.quote_request_id == model.id, Quote.status.in_(("sent", "accepted")))
-                .correlate(model)
-                .exists()
+                ~quoted.where(Quote.status.in_(("sent", "accepted"))).exists(),
+                or_(quoted.where(Quote.status == "draft").exists(), ~quoted.where(LOST).exists()),
             )
         total += await _count(session, query)
         for item, quiet_since in (await session.execute(query.limit(limit))).all():

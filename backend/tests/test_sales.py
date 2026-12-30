@@ -468,6 +468,24 @@ async def test_a_follow_up_counts_for_the_whole_sale(client) -> None:  # noqa: A
 
 
 @integration
+async def test_a_lost_sale_does_not_go_quiet(client) -> None:  # noqa: ANN001
+    old = utcnow() - timedelta(days=20)
+    item = await _quote(status="quoted", updated_at=old)
+    dept = await _make_department()
+    async with get_sessionmaker()() as session:
+        both = {"department_id": dept, "quote_request_id": item, "created_at": old}
+        session.add(Quote(**both, title="Setup", status="declined", sent_at=old, decided_at=old))
+        await session.commit()
+    await _admin(client)
+    assert "gone quiet" not in await _get(client, "/admin")
+    # Writing another quote opens it again.
+    async with get_sessionmaker()() as session:
+        session.add(Quote(**both, title="Smaller setup", status="draft"))
+        await session.commit()
+    assert "1 gone quiet" in await _get(client, "/admin")
+
+
+@integration
 async def test_a_renewal_copied_from_a_won_quote_is_its_own_sale(client) -> None:  # noqa: ANN001
     item = await _quote(status="quoted")
     dept = await _make_department()
