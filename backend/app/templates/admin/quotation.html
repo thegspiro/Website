@@ -87,11 +87,16 @@
     </form>
     {% endif %}
     {% if quote.status == "sent" %}
-    <form class="inline-form" method="post" action="/admin/quotations/{{ quote.id }}/withdraw">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <input type="hidden" name="version" value="{{ version }}">
-      <button class="button secondary" type="submit">Withdraw</button>
-    </form>
+    <details class="withdraw">
+      <summary class="button secondary">Withdraw</summary>
+      <form class="form" method="post" action="/admin/quotations/{{ quote.id }}/withdraw">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="version" value="{{ version }}">
+        <p class="hint">The department can no longer accept it. Give a reason if the sale is lost. Leave it empty if you are replacing this quote with another.</p>
+        {% with lost_reason = "", lost_note = "", lost_label = "Why was it lost?" %}{% include "admin/_lost_fields.html" %}{% endwith %}
+        <button class="button" type="submit">Withdraw this quote</button>
+      </form>
+    </details>
     {% endif %}
     <form class="inline-form" method="post" action="/admin/quotations/{{ quote.id }}/copy">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -100,6 +105,18 @@
   </div>
   {% if quote.status == "draft" %}<p class="hint">Once sent, a quote can't be changed. To revise one, withdraw it and copy it to a new draft.</p>{% endif %}
 </section>
+{% if quote.status in ("declined", "withdrawn") %}
+<section class="card stack" id="lost">
+  <h2>Why it was lost</h2>
+  <form class="form" method="post" action="/admin/quotations/{{ quote.id }}/reason">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="version" value="{{ lost_version }}">
+    <p class="hint">{% if quote.status == "declined" %}The department can say why when they decline. Fill it in or correct it here.{% else %}With a reason, this quote counts as a lost sale. Without one it counts as replaced.{% endif %}</p>
+    {% with lost_reason = quote.lost_reason, lost_note = quote.lost_note, lost_label = "Reason" %}{% include "admin/_lost_fields.html" %}{% endwith %}
+    <button class="button secondary" type="submit">Save reason</button>
+  </form>
+</section>
+{% endif %}
 {% include "admin/_follow_up.html" %}
 {% endif %}
 {% endblock %}

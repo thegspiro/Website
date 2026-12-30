@@ -49,7 +49,7 @@ from app.models import (
     TicketMessage,
     TicketNote,
 )
-from app.quotes import QUOTE_STATUS_LABELS, money
+from app.quotes import LOST_REASON_LABELS, QUOTE_STATUS_LABELS, money, read_lost
 from app.sales import SOURCE_LABELS
 from app.support import PRIORITY_LABELS, categories, mark_waiting
 from app.web import render
@@ -103,8 +103,10 @@ def record_version(item: Item) -> str:
     Saving compares it with the row as it is now, so a save from a tab opened
     before someone else's edit is refused instead of overwriting their notes.
     """
-    raw = f"{item.status}\0{item.admin_notes}".encode("utf-8")
-    return hashlib.sha256(raw).hexdigest()
+    raw = f"{item.status}\0{item.admin_notes}"
+    if isinstance(item, QuoteRequest):
+        raw += f"\0{item.lost_reason}\0{item.lost_note}"
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
 def thread_version(item: Item, last_reply_id: int | None) -> str:
@@ -287,6 +289,7 @@ async def _page(
             "quote_errors": quote_errors or {},
             "quote_labels": QUOTE_STATUS_LABELS,
             "money": money,
+            "lost_reasons": LOST_REASON_LABELS,
             "source_labels": SOURCE_LABELS,
             "service_labels": SERVICE_LABELS,
         },
@@ -438,6 +441,15 @@ async def _update(
         )
     item.status = new_status
     item.admin_notes = str(form.get("admin_notes") or "")[:10000]
+    if isinstance(item, QuoteRequest):
+        try:
+            reason, note = read_lost(form)
+        except ValueError as exc:
+            await session.rollback()
+            raise HTTPException(status_code=422, detail=str(exc)) from None
+        # A request that is open again is no longer lost.
+        lost = new_status == "closed"
+        item.lost_reason, item.lost_note = (reason, note) if lost else ("", "")
     await audit(
         session,
         request,

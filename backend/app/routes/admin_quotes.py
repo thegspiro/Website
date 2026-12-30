@@ -24,6 +24,7 @@ from app.models import CustomerUser, Department, Quote, QuoteItem, QuoteRequest
 from app.quotes import (
     ITEM_KIND_LABELS,
     ITEM_ROWS,
+    LOST_REASON_LABELS,
     QUOTE_STATUS_LABELS,
     ItemInput,
     hours_minutes,
@@ -32,6 +33,7 @@ from app.quotes import (
     notify_quote_sent,
     parse_items,
     quote_items,
+    read_lost,
     replace_items,
 )
 from app.routes.admin_customers import NO_STORE, Auth, _base_context, _form_dict, _get_department
@@ -52,6 +54,10 @@ def quote_version(quote: Quote, items: list[QuoteItem]) -> str:
         quote.note,
         *(f"{i.kind}|{i.description}|{i.quantity}|{i.unit_cents}" for i in items),
     )
+
+
+def lost_version(quote: Quote) -> str:
+    return form_version(quote.status, quote.lost_reason, quote.lost_note)
 
 
 def _item_values(items: list[QuoteItem]) -> dict[str, str]:
@@ -162,6 +168,8 @@ async def _quote_page(
             "expired": bool(quote and is_expired(quote, today)),
             "follow_up": (await panel(session, "quotation", quote.id, utcnow()) if quote else None),
             "today": today.isoformat(),
+            "lost_reasons": LOST_REASON_LABELS,
+            "lost_version": lost_version(quote) if quote else "",
             "source": source,
             "service_labels": SERVICE_LABELS,
             # Without one, sending emails nobody and nobody can accept it.
@@ -347,6 +355,35 @@ async def send_quote(
     return RedirectResponse(f"/admin/quotations/{quote.id}", status_code=303)
 
 
+def _lost(form: dict[str, str]) -> tuple[str, str]:
+    try:
+        return read_lost(form)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+
+
+@router.post("/quotations/{quote_id}/reason")
+async def save_reason(
+    quote_id: int,
+    request: Request,
+    auth: Auth = Depends(require_admin),
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    """Note why a quote was lost, when the department didn't say."""
+    await check_csrf(request, auth[0])
+    quote = await _get_quote(session, quote_id, lock=True)
+    form = await _form_dict(request)
+    await _refuse_if_stale(session, form.get("version", ""), lost_version(quote))
+    if quote.status not in ("declined", "withdrawn"):
+        await session.rollback()
+        raise HTTPException(status_code=409, detail="Only a quote that was not accepted.")
+    quote.lost_reason, quote.lost_note = _lost(form)
+    await audit(session, request, settings, "quote_reason", auth[1].id, f"quote:{quote.id}")
+    await session.commit()
+    return RedirectResponse(f"/admin/quotations/{quote.id}", status_code=303)
+
+
 @router.post("/quotations/{quote_id}/withdraw")
 async def withdraw_quote(
     quote_id: int,
@@ -363,6 +400,7 @@ async def withdraw_quote(
     if quote.status != "sent":
         await session.rollback()
         raise HTTPException(status_code=409, detail="Only a quote waiting for an answer.")
+    quote.lost_reason, quote.lost_note = _lost(form)
     quote.status = "withdrawn"
     await audit(session, request, settings, "quote_withdrawn", auth[1].id, f"quote:{quote.id}")
     await session.commit()

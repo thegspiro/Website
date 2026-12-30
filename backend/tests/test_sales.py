@@ -26,7 +26,7 @@ from app.models import (
 from app.sales import sale_cards
 from tests.test_admin import _token
 from tests.test_inquiries import _admin, _all, _convert, _form, _quote, _send, mail_on  # noqa: F401
-from tests.test_portal import _make_department
+from tests.test_portal import PORTAL, _make_department, _signed_in_customer, _write
 
 integration = pytest.mark.integration
 NOW = utcnow()
@@ -325,3 +325,95 @@ async def test_a_request_with_its_quote_out_is_not_quiet_twice(client) -> None: 
     await _admin(client)
     html = await _get(client, "/admin")
     assert "1 gone quiet" in html and f'href="/admin/quotes/{item}"' not in html
+
+
+# Why a sale was lost --------------------------------------------------------
+
+
+def test_a_withdrawn_quote_is_lost_only_with_a_reason() -> None:
+    quote, name = _priced(1, "withdrawn")
+    assert [c["stage"] for c in sale_cards(_request(), [(quote, name)], False)] == ["talking"]
+    quote.lost_reason = "no_reply"
+    [card] = sale_cards(_request(), [(quote, name)], False)
+    assert (card["stage"], card["reason"]) == ("lost", "Stopped answering")
+
+
+async def _sent(dept: int, title: str = "Setup") -> int:
+    async with get_sessionmaker()() as session:
+        quote = Quote(
+            department_id=dept, title=title, status="sent", total_cents=100, sent_at=utcnow()
+        )
+        session.add(quote)
+        await session.commit()
+        return quote.id
+
+
+@integration
+async def test_a_department_says_why_it_declined(client, mail_on: Settings) -> None:  # noqa
+    me, dept = await _signed_in_customer(client)
+    said, silent = await _sent(dept), await _sent(dept, "Training")
+
+    async def decline(quote_id: int, **values: str):  # noqa: ANN202
+        shown = (await client.get(f"/api/portal/quotes/{quote_id}", headers=PORTAL)).json()
+        return await client.post(
+            f"/api/portal/quotes/{quote_id}/decision",
+            json={"decision": "decline", "version": shown["quote"]["version"], **values},
+            headers=_write(me),
+        )
+
+    assert (await decline(said, reason="no_reply")).status_code == 422
+    assert (await decline(said, comment="x" * 501)).status_code == 422
+    answered = await decline(said, reason="price", comment=" Over <b>budget</b>\nthis year ")
+    assert answered.json() == {"status": "declined", "minutes_added": 0}
+    assert (await decline(silent)).status_code == 200  # a page from before this existed
+    emails = [e.body_text for e in await _all(EmailOutbox)]
+    assert any("Why: Price. Over <b>budget</b> this year" in text for text in emails)
+
+    client.cookies.clear()
+    await _admin(client)
+    html = await _get(client, "/admin/sales")
+    assert "Price: Over &lt;b&gt;budget&lt;/b&gt; this year" in html
+    assert "Reason not recorded" in html
+    assert "Not recorded 1 · Price 1" in html
+
+    page = f"/admin/quotations/{silent}"
+    saved = await _send(client, page, "reason", lost_reason="timing", lost_note="")
+    assert saved.status_code == 303
+    assert "Not the right time 1" in await _get(client, "/admin/sales")
+    assert (await _send(client, page, "reason", lost_reason="aliens")).status_code == 422
+    stale = {"csrf_token": _token(await _get(client, page), "csrf_token"), "version": "old"}
+    assert (await client.post(f"{page}/reason", data=stale)).status_code == 409
+
+
+@integration
+async def test_withdrawing_with_a_reason_is_a_loss(client) -> None:  # noqa: ANN001
+    dept = await _make_department()
+    lost, replaced = await _sent(dept, "Lost"), await _sent(dept, "Old")
+    still_open = await _sent(dept, "Open")
+    await _admin(client)
+    page = "/admin/quotations/{}".format
+    await _send(client, page(lost), "withdraw", lost_reason="no_reply", lost_note="Three calls")
+    await _send(client, page(replaced), "withdraw")
+    html = await _get(client, "/admin/sales")
+    assert "Stopped answering: Three calls" in html and ">Old<" not in html
+    html = await _get(client, page(still_open))
+    token = _token(html, "csrf_token")
+    assert "/reason" not in html
+    refused = await client.post(f"{page(still_open)}/reason", data={"csrf_token": token})
+    assert refused.status_code == 409
+
+
+@integration
+async def test_a_request_closed_as_lost_keeps_the_reason(client) -> None:  # noqa: ANN001
+    item = await _quote(status="reviewed")
+    await _admin(client)
+    page = f"/admin/quotes/{item}"
+    lost = {"lost_reason": "elsewhere", "lost_note": "Went with spreadsheets"}
+    assert (await _send(client, page, "", status="closed", **lost)).status_code == 303
+    assert "Chose something else: Went with spreadsheets" in await _get(client, "/admin/sales")
+    bad = await _send(client, page, "", status="closed", lost_reason="aliens")
+    assert bad.status_code == 422
+    # Opened again, it is not lost any more.
+    await _send(client, page, "", status="reviewed", **lost)
+    [request] = await _all(QuoteRequest)
+    assert (request.lost_reason, request.lost_note) == ("", "")

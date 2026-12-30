@@ -111,6 +111,9 @@ class QuoteRequest(Base):
     # this says how they heard from the department.
     source: Mapped[str] = mapped_column(String(16), default="website", server_default="website")
     admin_notes: Mapped[str] = mapped_column(Text, default="")
+    # Why the sale was lost: a key of LOST_REASONS, and a comment.
+    lost_reason: Mapped[str] = mapped_column(String(24), default="", server_default="")
+    lost_note: Mapped[str] = mapped_column(String(500), default="", server_default="")
     # A keyed hash, never the raw address: enough to spot repeat senders.
     ip_hash: Mapped[str] = mapped_column(String(64), default="")
     # The ticket this was turned into, if any. From then on the conversation
@@ -558,6 +561,9 @@ class InboundEmail(Base):
 
 QUOTE_STATUSES = ("draft", "sent", "accepted", "declined", "withdrawn")
 QUOTE_ITEM_KINDS = ("service", "hours")
+# Why a sale was lost. The portal words these for the department in
+# frontend/src/pages/QuotePage.tsx, which leaves out "no_reply".
+LOST_REASONS = ("price", "timing", "approval", "elsewhere", "ourselves", "no_reply", "other")
 
 
 class Quote(Base):
@@ -580,6 +586,10 @@ class Quote(Base):
     valid_until: Mapped[date | None] = mapped_column(Date, nullable=True)
     note: Mapped[str] = mapped_column(Text, default="")
     total_cents: Mapped[int] = mapped_column(Integer, default=0)
+    # Why it was declined, from the department or noted by an admin. Set on a
+    # withdrawn quote only when it was given up on, not replaced.
+    lost_reason: Mapped[str] = mapped_column(String(24), default="", server_default="")
+    lost_note: Mapped[str] = mapped_column(String(500), default="", server_default="")
     created_by: Mapped[int | None] = mapped_column(
         ForeignKey("admin_users.id", ondelete="SET NULL"), nullable=True
     )

@@ -6,6 +6,16 @@ import { QuoteBadge } from './QuotesPage';
 
 type Choice = 'accept' | 'decline';
 
+// The backend's reason keys (LOST_REASONS in models.py), in our customers' words.
+const DECLINE_REASONS = [
+  ['price', 'It costs too much'],
+  ['timing', 'It isn’t the right time'],
+  ['approval', 'It wasn’t approved'],
+  ['elsewhere', 'We chose something else'],
+  ['ourselves', 'We’ll do it ourselves'],
+  ['other', 'Another reason'],
+] as const;
+
 export function QuotePage() {
   const { quoteId = '' } = useParams();
   const [data, setData] = useState<QuoteDetail | null>(null);
@@ -13,6 +23,8 @@ export function QuotePage() {
   const [confirming, setConfirming] = useState<Choice | null>(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState('');
+  const [reason, setReason] = useState('');
+  const [comment, setComment] = useState('');
 
   const load = useCallback(() => {
     return api<QuoteDetail>(`/quotes/${encodeURIComponent(quoteId)}`).then(setData);
@@ -36,10 +48,15 @@ export function QuotePage() {
     if (!data) return;
     setBusy(true);
     setError('');
+    const body = {
+      decision: choice,
+      version: data.quote.version,
+      ...(choice === 'decline' && { reason, comment }),
+    };
     try {
       const result = await api<{ status: string; minutes_added: number }>(
         `/quotes/${encodeURIComponent(quoteId)}/decision`,
-        { method: 'POST', body: { decision: choice, version: data.quote.version } }
+        { method: 'POST', body }
       );
       setDone(
         result.status === 'accepted'
@@ -160,6 +177,36 @@ export function QuotePage() {
               ? `Accept this quote for ${money(quote.total_cents)} on behalf of your department?`
               : 'Decline this quote?'}
           </p>
+          {confirming === 'decline' && (
+            <>
+              <div>
+                <label htmlFor="reason">
+                  Why? <span className="hint">(optional)</span>
+                </label>
+                <select id="reason" className="input" value={reason} onChange={(e) => setReason(e.target.value)}>
+                  <option value="">Rather not say</option>
+                  {DECLINE_REASONS.map(([key, label]) => (
+                    <option key={key} value={key}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="comment">
+                  Anything we should know? <span className="hint">(optional)</span>
+                </label>
+                <textarea
+                  id="comment"
+                  className="input"
+                  rows={3}
+                  maxLength={500}
+                  value={comment}
+                  onChange={(e) => setComment(e.target.value)}
+                />
+              </div>
+            </>
+          )}
           <div className="flex flex-wrap gap-3">
             <button type="button" className="button" disabled={busy} onClick={() => void answer(confirming)}>
               {confirming === 'accept' ? 'Yes, accept' : 'Yes, decline'}

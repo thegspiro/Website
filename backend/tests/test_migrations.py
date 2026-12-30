@@ -354,3 +354,11 @@ def test_sales_migration_round_trips_and_keeps_quotes(migrated: None) -> None:
             conn.exec_driver_sql("DELETE FROM quote_requests WHERE id = 952")
             conn.exec_driver_sql("DELETE FROM departments WHERE id = 950")
         engine.dispose()
+
+
+def test_lost_reason_migration_round_trips(migrated: None) -> None:
+    added = {"lost_reason", "lost_note"}
+    run_alembic("downgrade", "20261230_0013")
+    assert not (added & (_columns("quotes") | _columns("quote_requests")))
+    run_alembic("upgrade", "head")
+    assert added <= _columns("quotes") and added <= _columns("quote_requests")

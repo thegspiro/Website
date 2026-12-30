@@ -1,0 +1,12 @@
+{#- Why a sale was lost. Expects lost_reason, lost_note and lost_label. -#}
+<div class="field">
+  <label for="lost_reason">{{ lost_label }} <span class="hint">(optional)</span></label>
+  <select id="lost_reason" name="lost_reason">
+    <option value="">Not recorded</option>
+    {% for key, label in lost_reasons.items() %}<option value="{{ key }}"{% if key == lost_reason %} selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select>
+</div>
+<div class="field">
+  <label for="lost_note">Comment <span class="hint">(optional)</span></label>
+  <input id="lost_note" name="lost_note" type="text" maxlength="500" value="{{ lost_note }}">
+</div>
