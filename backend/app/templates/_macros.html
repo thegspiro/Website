@@ -6,6 +6,21 @@
   {% if errors.get(name) %} aria-invalid="true" aria-describedby="{{ name }}-error"{% endif %}
 {%- endmacro %}
 
+{# What to correct, above a form that was sent back. Each line goes to its
+   field, in the order of the page, and the box takes the keyboard focus as the
+   page opens, so screen readers start there. `labels` is (field, label); the label is left
+   out where the message already names the field. #}
+{% macro error_summary(errors, labels) -%}
+{% if errors %}
+<div class="notice error-summary" role="alert" tabindex="-1" autofocus>
+  <h2>{{ "Check this answer" if errors|length == 1 else "Check these " ~ errors|length ~ " answers" }}</h2>
+  <ul>
+    {% for name, label in labels if errors.get(name) %}<li><a href="#{{ name }}">{% if label.split()[-1]|lower not in errors[name]|lower %}{{ label }}: {% endif %}{{ errors[name] }}</a></li>{% endfor %}
+  </ul>
+</div>
+{% endif %}
+{%- endmacro %}
+
 {% macro text_field(name, label, values, errors, type="text", required=False, hint="", autocomplete="", maxlength=200, inputmode="", id="") -%}
 {#- id: only when the page already uses the field's name as an id. -#}
 <div class="field{% if errors.get(name) %} has-error{% endif %}">

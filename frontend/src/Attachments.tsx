@@ -5,7 +5,7 @@ import { FILE_TYPES, fileProblem, formatSize, MAX_FILES, type Attachment } from 
 export function AttachmentList({ files }: { files: Attachment[] | undefined }) {
   if (!files || files.length === 0) return null;
   return (
-    <ul className="mt-3 space-y-1 border-t border-slate-200 pt-3 dark:border-slate-700" aria-label="Attached files">
+    <ul className="mt-3 space-y-1 border-t border-line pt-3" aria-label="Attached files">
       {files.map((file) => (
         <li key={file.id} className="flex flex-wrap items-center gap-2">
           <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4 shrink-0 fill-none stroke-current stroke-2">
@@ -70,7 +70,7 @@ export function FilePicker({
         multiple
         accept={FILE_TYPES.join(',')}
         aria-describedby={`${id}-hint`}
-        className="block max-w-full text-sm file:mr-3 file:cursor-pointer file:rounded-md file:border file:border-slate-400 file:bg-white file:px-3 file:py-1.5 file:font-semibold file:text-slate-900 dark:file:border-slate-500 dark:file:bg-slate-950 dark:file:text-slate-100"
+        className="block max-w-full text-sm file:mr-3 file:cursor-pointer file:rounded-md file:border file:border-field-line file:bg-surface file:px-3 file:py-1.5 file:font-semibold file:text-ink"
         disabled={files.length >= MAX_FILES}
         onChange={add}
       />

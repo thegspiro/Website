@@ -9,7 +9,7 @@ at [thelogbook.us/help](https://thelogbook.us/help/).
 
 | Area | Where | Notes |
 | --- | --- | --- |
-| Public pages | `/`, `/features`, `/one-place`, `/our-story`, `/pricing`, `/install`, `/faq`, `/changelog` | Server-rendered HTML; no script except Cloudflare Turnstile on the two forms and a small typing filter on the quote form |
+| Public pages | `/`, `/features`, `/one-place`, `/our-story`, `/pricing`, `/install`, `/faq`, `/changelog` | Server-rendered HTML; the pages work without script. The only scripts are Cloudflare Turnstile on the two forms, a small typing filter on the quote form, and one that closes an open menu on Escape or a click elsewhere |
 | Help docs | `/help/` | Built from The Logbook's own `docs-site/` and served as files |
 | Forms | `/quote`, `/contact` | Stored in MySQL; CSRF token, honeypot, per-IP rate limit, optional Turnstile |
 | Customer portal | `/portal/` | React app for department contacts: sign in, a home page with support hours left, open tickets and quotes to answer, open tickets, read and add replies, see the department's details |
@@ -354,7 +354,9 @@ python3 scripts/refresh_screenshots.py /path/to/the-logbook
 
 The small `clip-` pictures on Home and the `crop-` pictures on Home and Features
 are cut out of those screenshots at fixed positions, so check them after a
-refresh and adjust `CLIPS` and `CROPS` in the script if the app's layout moved.
+refresh and adjust `CLIPS`, `CROPS` and `PHONE_CROPS` in the script if the
+app's layout moved. `static/img/share.png` is the picture other sites show for a
+link to ours: the station drawing beside the site's name, 1200 by 630.
 The list of source files is at the top of the script; the page tests fail if a
 page names a picture that is not there.
 
@@ -575,8 +577,9 @@ value wherever one differs. `site.css` (admin and attachment pages) imports it.
 `public.css` adds the public pages' look on top of `site.css`; their colours,
 square corners and font (Public Sans) are the `.site-look` values in
 `tokens.css`, which the shared header and footer use on /help too. The portal
-links `tokens.css` from `frontend/index.html` and maps its Tailwind `brand`
-colours onto it in `frontend/src/index.css`. Change a value there, not in the
+has the same look: `frontend/index.html` links `tokens.css` and puts
+`site-look` on the body, and `frontend/src/index.css` maps Tailwind's colours,
+corners and font onto those values. Change a value there, not in the
 stylesheets that use it. Keep every text colour at 7:1
 contrast or better on the surfaces it sits on. A backend test fails if a
 stylesheet or template uses a token that `tokens.css` does not define.

@@ -91,6 +91,17 @@ body {
 .md-typeset h1 { font-weight: 750; line-height: 1.1; letter-spacing: -0.03em; }
 .md-typeset :is(h2, h3) { font-weight: 700; letter-spacing: var(--tracking-tight); }
 
+/* Links in running text are underlined, as on the rest of the site: their dark
+   red is too close to the text around them to tell apart by colour alone.
+   Buttons, whole-row links and links around a picture are not text links. */
+.md-typeset :is(p, li, td, th, dd, figcaption, summary) a:not(.md-button, .headerlink, .glightbox, :has(> img)) {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  text-decoration-thickness: 1px;
+}
+.md-typeset :is(p, li, td, th, dd, figcaption, summary) a:not(.md-button, .headerlink, .glightbox, :has(> img)):hover { text-decoration-thickness: 2px; }
+.md-typeset .lb-grid > ul > li a:not(.md-button) { text-decoration: none; }
+
 /* Guides sit straight on the page; the site has no cards around its text. */
 .md-content__inner { background: none; border: 0; border-radius: 0; box-shadow: none; }
 

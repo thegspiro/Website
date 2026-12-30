@@ -33,14 +33,7 @@ function HoursRing({ used, bought }: { used: number; bought: number }) {
   // r = 15.9155 makes the circumference 100, so the dash is a percentage.
   return (
     <svg viewBox="0 0 36 36" className="size-20 shrink-0" aria-hidden="true">
-      <circle
-        cx="18"
-        cy="18"
-        r="15.9155"
-        fill="none"
-        strokeWidth="4"
-        className="stroke-slate-200 dark:stroke-slate-700"
-      />
+      <circle cx="18" cy="18" r="15.9155" fill="none" strokeWidth="4" className="stroke-line" />
       {leftShare > 0 && (
         <circle
           cx="18"
@@ -60,7 +53,7 @@ function HoursRing({ used, bought }: { used: number; bought: number }) {
 
 function Tile({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <section aria-label={label} className="card flex items-center gap-5 rounded-2xl shadow-sm">
+    <section aria-label={label} className="card flex items-center gap-5">
       {children}
     </section>
   );
@@ -102,7 +95,7 @@ export function HomePage() {
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
           {firstName && <p className="hint">Hello, {firstName}</p>}
-          <h1 className="text-3xl font-bold tracking-tight">Here’s where things stand</h1>
+          <h1 className="text-3xl font-bold">Here’s where things stand</h1>
         </div>
         <Link to="/tickets/new" className="button">
           Open a ticket
@@ -123,7 +116,7 @@ export function HomePage() {
                   <HoursRing used={plan.minutes_used} bought={plan.minutes_bought} />
                   <div>
                     <p className="hint font-semibold">Support hours left</p>
-                    <p className="text-3xl font-extrabold">
+                    <p className="text-3xl font-bold">
                       {hoursText(Math.max(plan.minutes_bought - plan.minutes_used, 0))}
                     </p>
                     <p className="hint">of {hoursText(plan.minutes_bought)}</p>
@@ -141,12 +134,12 @@ export function HomePage() {
             <Tile label="Open tickets">
               <div>
                 <p className="hint font-semibold">Open tickets</p>
-                <p className="text-3xl font-extrabold">
+                <p className="text-3xl font-bold">
                   {open.length}
                   {more}
                 </p>
                 {waitingOnYou > 0 ? (
-                  <p className="mt-1 inline-block rounded-full border border-amber-300 bg-amber-50 px-3 py-0.5 text-sm font-semibold text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100">
+                  <p className="mt-1 inline-block rounded-md border border-amber-300 bg-amber-50 px-3 py-0.5 text-sm font-semibold text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100">
                     {waitingOnYou}
                     {more} waiting on you
                   </p>
@@ -160,7 +153,7 @@ export function HomePage() {
             <Tile label="Quotes">
               <div>
                 <p className="hint font-semibold">Quotes to answer</p>
-                <p className="text-3xl font-extrabold">{toAnswer.length}</p>
+                <p className="text-3xl font-bold">{toAnswer.length}</p>
                 {toAnswer[0] ? (
                   <p className="mt-1 text-sm">
                     <Link to={`/quotes/${toAnswer[0].id}`} className="font-semibold">

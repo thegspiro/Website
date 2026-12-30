@@ -98,7 +98,7 @@ export function QuotePage() {
       <section className="card" aria-label="Items">
         <table className="block w-full text-left sm:table">
           <thead className="sr-only sm:not-sr-only sm:table-header-group">
-            <tr className="border-b border-slate-200 text-sm text-slate-600 dark:border-slate-700 dark:text-slate-300">
+            <tr className="border-b border-rule text-sm text-muted">
               <th scope="col" className="py-2 pr-3">
                 Item
               </th>
@@ -117,7 +117,7 @@ export function QuotePage() {
             {items.map((item, index) => (
               <tr
                 key={index}
-                className="flex flex-wrap items-baseline justify-between gap-x-3 border-b border-slate-100 py-3 sm:table-row dark:border-slate-800"
+                className="flex flex-wrap items-baseline justify-between gap-x-3 border-b border-line py-3 sm:table-row"
               >
                 <td className="block w-full wrap-anywhere sm:table-cell sm:w-auto sm:py-2 sm:pr-3">
                   {item.description}
@@ -137,7 +137,7 @@ export function QuotePage() {
               <th scope="row" colSpan={3} className="pt-3 sm:pr-3 sm:text-right">
                 Total
               </th>
-              <td className="pt-3 text-right text-xl font-extrabold">{money(quote.total_cents)}</td>
+              <td className="pt-3 pl-3 text-right text-xl font-bold">{money(quote.total_cents)}</td>
             </tr>
           </tfoot>
         </table>

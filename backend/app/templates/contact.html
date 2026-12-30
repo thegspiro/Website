@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import text_field, textarea_field, form_guard %}
+{% from "_macros.html" import text_field, textarea_field, error_summary, form_guard %}
 {% block title %}Contact · The Logbook{% endblock %}
 {% block description %}Send us a question about The Logbook or our support.{% endblock %}
 {% block head %}{% if turnstile_site_key %}<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>{% endif %}{% endblock %}
@@ -10,7 +10,7 @@
 </div></section>
 <div class="page"><div class="wrap">
   {% if problem %}<div class="notice" role="alert">{{ problem }}</div>{% endif %}
-  {% if errors %}<div class="notice" role="alert">Please fix the {{ errors|length }} field{{ "s" if errors|length != 1 }} marked below.</div>{% endif %}
+  {{ error_summary(errors, [("name", "Your name"), ("email", "Email"), ("organization", "Department or organization"), ("subject", "Subject"), ("message", "Message")]) }}
   <div class="form-layout">
   <form class="form" method="post" action="/contact" novalidate>
     {{ form_guard(form_token, turnstile_site_key) }}
