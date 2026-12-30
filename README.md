@@ -516,6 +516,9 @@ changes no existing account. Rolling it back
 (`alembic downgrade 20261224_0010`) deletes everyone's passkeys; they still sign
 in with their password and authenticator code.
 
+The follow-up upgrade (migration `20261230_0012`) adds one empty table. Rolling
+it back (`alembic downgrade 20261225_0011`) deletes the follow-ups.
+
 ### Server commands
 
 ```sh
