@@ -1,0 +1,37 @@
+{# The short videos on Home (app/videos.py, content/videos.toml). Without
+   script this is a row that scrolls sideways, and each cover links to its
+   video on YouTube. static/js/videos.js plays them in place and adds the
+   arrows. Nothing is loaded from YouTube until someone presses play. #}
+{% from "_visuals.html" import icon, play_link %}
+<section class="band shorts" aria-labelledby="shorts-title">
+  <div class="wrap">
+    <div class="shorts-head">
+      <div>
+        <h2 class="section-title" id="shorts-title">Meet The Binder</h2>
+        <p>Short videos about a paper binder that its fire department has outgrown. They have music but no narration, so the words on screen are written out under each one.</p>
+      </div>
+      <div class="shorts-arrows" hidden>
+        <button class="shorts-arrow shorts-back" type="button" aria-controls="shorts-list">{{ icon("chevron-down") }}<span class="visually-hidden">Previous videos</span></button>
+        <button class="shorts-arrow shorts-next" type="button" aria-controls="shorts-list">{{ icon("chevron-down") }}<span class="visually-hidden">Next videos</span></button>
+      </div>
+    </div>
+    {# role="list": Safari drops the list otherwise, as it has no bullets. #}
+    <ul class="shorts-list" id="shorts-list" role="list">
+      {% for video in videos %}
+      <li>
+        <div class="short-frame">
+          {% call play_link(video.youtube_id, video.title) %}
+            {% if video.cover %}<img src="/static/img/videos/{{ video.cover }}" width="720" height="1280" alt="" loading="lazy" decoding="async">{% else %}<span class="short-blank" aria-hidden="true">{{ video.title }}</span>{% endif %}
+          {% endcall %}
+        </div>
+        <h3>{{ video.title }}</h3>
+        <p>{{ video.description }}</p>
+        <details class="short-words">
+          <summary>Read the words<span class="visually-hidden"> in {{ video.title }}</span></summary>
+          {% for line in video.words %}<p>{{ line }}</p>{% endfor %}
+        </details>
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+</section>

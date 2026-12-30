@@ -1,0 +1,80 @@
+# The short videos on the home page, shown in the order they are listed here.
+# This file is the only place to edit: add, remove or move a [[video]] block.
+#
+# title        Shown under the cover.
+# description  One line under the title.
+# youtube      The video's YouTube ID, such as "dQw4w9WgXcQ", or its whole link
+#              copied from YouTube. Leave it "" to keep the video off the site.
+# cover        A picture file in backend/app/static/img/videos/, upright (9:16),
+#              720 x 1280 pixels, JPEG or WebP, under 200 KB. With "", the card
+#              shows the title on navy instead.
+# words        Everything the video says on screen, one line for each line. The
+#              video has no narration, so this is the only version some people
+#              can read. A video stays off the site until this is filled in.
+#
+# While no video has both a YouTube ID and its words, the whole section is
+# left off the page.
+
+[[video]]
+title = "How many hours?"
+description = "Look up a member's training hours."
+youtube = ""
+cover = ""
+words = """
+"""
+
+[[video]]
+title = "Anyone free tonight?"
+description = "Fill an open shift."
+youtube = ""
+cover = ""
+words = """
+"""
+
+[[video]]
+title = "Linda would know"
+description = "See who has which gear."
+youtube = ""
+cover = ""
+words = """
+"""
+
+[[video]]
+title = "It was on the sheet"
+description = "Keep truck checks with the truck's record."
+youtube = ""
+cover = ""
+words = """
+"""
+
+[[video]]
+title = "What's the catch?"
+description = "The Logbook is free, open source and runs on your own server."
+youtube = ""
+cover = ""
+words = """
+"""
+
+[[video]]
+title = "Budget's due"
+description = "Collect budget requests from your officers."
+youtube = ""
+cover = ""
+words = """
+"""
+
+[[video]]
+title = "Can you bring the truck?"
+description = "Handle requests for community visits and events."
+youtube = ""
+cover = ""
+words = """
+"""
+
+[[video]]
+title = "How many smoke alarms?"
+description = "Keep track of Community Risk Reduction work."
+youtube = ""
+cover = ""
+words = """
+"""

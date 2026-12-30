@@ -9,7 +9,7 @@ at [thelogbook.us/help](https://thelogbook.us/help/).
 
 | Area | Where | Notes |
 | --- | --- | --- |
-| Public pages | `/`, `/features`, `/one-place`, `/our-story`, `/pricing`, `/install`, `/faq`, `/changelog` | Server-rendered HTML; the pages work without script. The only scripts are Cloudflare Turnstile on the two forms, a small typing filter on the quote form, and one that closes an open menu on Escape or a click elsewhere |
+| Public pages | `/`, `/features`, `/one-place`, `/our-story`, `/pricing`, `/install`, `/faq`, `/changelog` | Server-rendered HTML; the pages work without script. The only scripts are Cloudflare Turnstile on the two forms, a small typing filter on the quote form, one that plays the home page's videos in place, and one that closes an open menu on Escape or a click elsewhere |
 | Help docs | `/help/` | Built from The Logbook's own `docs-site/` and served as files |
 | Forms | `/quote`, `/contact` | Stored in MySQL; CSRF token, honeypot, per-IP rate limit, optional Turnstile |
 | Customer portal | `/portal/` | React app for department contacts: sign in, a home page with support hours left, open tickets and quotes to answer, open tickets, read and add replies, see the department's details |
@@ -65,6 +65,20 @@ A background worker checks The Logbook's repository every
 
 Links in synced content point at the `/help` page for a guide when the help
 build publishes it, and at GitHub otherwise.
+
+### Short videos on the home page
+
+The row of short videos comes from one list, `backend/content/videos.toml`:
+title, description, YouTube ID or link, cover picture and the words shown on
+screen. Edit only that file to add, remove or reorder videos; covers go in
+`backend/app/static/img/videos/`. A video is on the page once it has both an
+ID and its words, and the section is left out while no video does. A mistake
+in the list fails the tests; on a running site it is logged and leaves the
+section out. The site has to be rebuilt and redeployed for a change to show.
+
+Neither this row nor the overview video further down loads anything from
+YouTube until someone presses play. The player then comes from `www.youtube-nocookie.com`, which the site's
+Content-Security-Policy already allows as a frame.
 
 ### Old docs addresses
 

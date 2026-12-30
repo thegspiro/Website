@@ -5,6 +5,17 @@
 <svg class="{{ cls }}" aria-hidden="true" focusable="false"><use href="/static/img/icons.svg#{{ name }}"></use></svg>
 {%- endmacro %}
 
+{# A video's cover, passed in as the body. It links to YouTube, and
+   static/js/videos.js turns it into a button that plays the video in place, so
+   nothing is loaded from YouTube before that. #}
+{% macro play_link(youtube_id, title) -%}
+<a class="video-play" href="https://www.youtube.com/watch?v={{ youtube_id }}" data-video="{{ youtube_id }}" data-title="{{ title }}">
+  {{ caller() }}
+  <span class="video-button">{{ icon("play") }}</span>
+  <span class="visually-hidden">Play video: {{ title }}</span>
+</a>
+{%- endmacro %}
+
 {# The part of a module's screen worth reading, cut to size, and a closer cut
    for phones, where the wide one would shrink its text too far to read. The
    sizes match CROPS and PHONE_CROPS in scripts/refresh_screenshots.py. #}

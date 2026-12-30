@@ -381,19 +381,28 @@ async def test_home_and_pricing_are_visual(client) -> None:  # noqa: ANN001
 
 
 async def test_home_shows_the_overview_video(client) -> None:  # noqa: ANN001
-    """The player has a name, waits until it is near the screen, comes from an
-    address the page's own CSP lets it frame, and has a plain link beside it."""
+    """The page asks YouTube for nothing until play is pressed: the overview is
+    a named cover that links to it, and static/js/videos.js plays it in place
+    from an address the page's own CSP lets it frame."""
     response = await client.get("/")
     html = response.text
-    frames = re.findall(r"<iframe\b[^>]*>", html)
-    assert len(frames) == 1
-    source = re.search(r'src="(https://[^/"]+)/embed/([A-Za-z0-9_-]{11})\?', frames[0])
-    assert source is not None
-    assert source.group(1) == "https://www.youtube-nocookie.com"
-    assert 'title="The Logbook overview video"' in frames[0]
-    assert 'loading="lazy"' in frames[0]
+    assert "<iframe" not in html
+    assert not re.search(r'\bsrc(?:set)?="[^"]*(?:youtu|ytimg)', html)
+    assert '<script src="/static/js/videos.js" defer></script>' in html
+    # "Watch the video" jumps to the video itself, not to text above it.
+    assert 'href="#overview"' in html
+    cover = re.search(
+        r'<div id="overview">\s*<div class="video">\s*'
+        r'<a class="video-play" href="https://www\.youtube\.com/watch\?v=([A-Za-z0-9_-]{11})"',
+        html,
+    )
+    assert cover is not None
+    assert f'data-video="{cover.group(1)}"' in html
+    assert "Play video: The Logbook overview" in html
+    script = (STATIC / "js" / "videos.js").read_text("utf-8")
+    assert "https://www.youtube-nocookie.com/embed/" in script
     # YouTube refuses to play for a page that sends no referrer.
-    assert 'referrerpolicy="strict-origin-when-cross-origin"' in frames[0]
+    assert 'referrerPolicy = "strict-origin-when-cross-origin"' in script
     policy = dict(
         part.strip().split(" ", 1)
         for part in response.headers["content-security-policy"].split(";")
@@ -403,10 +412,6 @@ async def test_home_shows_the_overview_video(client) -> None:  # noqa: ANN001
         "https://www.youtube-nocookie.com",
     ]
     assert policy["script-src"] == "'self' https://challenges.cloudflare.com"
-    assert f'href="https://www.youtube.com/watch?v={source.group(2)}"' in html
-    # "Watch the video" jumps to the player itself, not to text above it.
-    assert 'href="#overview"' in html
-    assert re.search(r'<div id="overview">\s*<iframe\b', html)
 
 
 async def test_public_pages_have_their_own_title_and_description(client) -> None:  # noqa: ANN001
