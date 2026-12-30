@@ -77,6 +77,7 @@
 
 <aside class="ticket-side" aria-label="Tools">
   {% if not item.ticket_id %}
+  {% include "admin/_follow_up.html" %}
   <section class="card stack" id="ticket">
     <h2>Make it a ticket</h2>
     <p class="hint">Copies this conversation to a new ticket, handled by you. {{ person }} is not emailed about it.</p>

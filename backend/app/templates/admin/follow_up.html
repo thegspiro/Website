@@ -1,0 +1,13 @@
+{% extends "admin/layout.html" %}
+{% block title %}Set a follow-up · Admin · The Logbook{% endblock %}
+{% block admin %}
+<p><a href="{{ back }}#follow-up">Back without saving</a></p>
+<h1>Set a follow-up</h1>
+<div class="notice" role="alert">It was not saved yet. Check the marked box.</div>
+<form class="form" method="post" action="/admin/follow-ups" novalidate>
+  {% with fields = {"target": values.get("target", ""), "target_id": values.get("target_id", ""), "due_on": values.get("due_on", ""), "note": values.get("note", "")}, field_errors = errors %}
+  {% include "admin/_follow_up_fields.html" %}
+  {% endwith %}
+  <button class="button" type="submit">Set follow-up</button>
+</form>
+{% endblock %}

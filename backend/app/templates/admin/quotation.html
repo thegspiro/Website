@@ -98,5 +98,6 @@
   </div>
   {% if quote.status == "draft" %}<p class="hint">Once sent, a quote can't be changed. To revise one, withdraw it and copy it to a new draft.</p>{% endif %}
 </section>
+{% include "admin/_follow_up.html" %}
 {% endif %}
 {% endblock %}

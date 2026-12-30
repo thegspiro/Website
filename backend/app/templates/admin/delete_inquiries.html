@@ -6,7 +6,7 @@
 {% if problem %}<div class="notice" role="alert">{{ problem }}</div>{% endif %}
 {% if kept %}<p>{{ kept }} {{ "is" if kept == 1 else "are" }} left out because {{ "it is" if kept == 1 else "they are" }} already a ticket.</p>{% endif %}
 {% if rows %}
-<p>This removes the text, the sender's details, your private notes and any replies kept with them. It cannot be undone here.</p>
+<p>This removes the text, the sender's details, your private notes, follow-ups and any replies kept with them. It cannot be undone here.</p>
 <form method="post" action="/admin/inquiries/delete">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <table class="admin-table">

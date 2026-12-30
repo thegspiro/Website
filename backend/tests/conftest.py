@@ -44,6 +44,7 @@ os.environ.update(
 )
 
 TABLES = (
+    "follow_ups",
     "customer_passkeys",
     "admin_passkeys",
     "inbound_emails",
@@ -76,14 +77,15 @@ TABLES = (
     "content_items",
 )
 # Tables each migration adds, in the order TABLES lists them.
-PASSKEY_TABLES = TABLES[:2]
-INQUIRY_TABLES = TABLES[2:4]
-RATING_TABLES = TABLES[4:5]
-ATTACHMENT_TABLES = TABLES[5:6]
-QUOTE_TABLES = TABLES[6:8]
-EMAIL_TABLES = TABLES[8:9]
-TOOLS_TABLES = TABLES[9:15]
-PORTAL_TABLES = TABLES[15:22]
+FOLLOW_UP_TABLES = TABLES[:1]
+PASSKEY_TABLES = TABLES[1:3]
+INQUIRY_TABLES = TABLES[3:5]
+RATING_TABLES = TABLES[5:6]
+ATTACHMENT_TABLES = TABLES[6:7]
+QUOTE_TABLES = TABLES[7:9]
+EMAIL_TABLES = TABLES[9:10]
+TOOLS_TABLES = TABLES[10:16]
+PORTAL_TABLES = TABLES[16:23]
 
 
 def starting_categories() -> tuple[tuple[str, str], ...]:

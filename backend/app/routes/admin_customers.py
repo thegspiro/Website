@@ -30,6 +30,7 @@ from app.attachments import (
 )
 from app.config import Settings, get_settings
 from app.db import get_session
+from app.follow_ups import panel
 from app.forms import PHONE_RE, Text, _email, errors_by_field
 from app.mail import (
     delivery_text,
@@ -346,6 +347,7 @@ async def _department_page(
             **_base_context(auth),
             "dept": dept,
             "version": department_version(dept),
+            "follow_up": await panel(session, "department", dept.id, utcnow()),
             "values": values,
             "errors": dept_errors or {},
             "contacts": [{"c": c, "state": _contact_state(c, pending.get(c.id))} for c in contacts],

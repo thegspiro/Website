@@ -87,7 +87,7 @@ main { display: block; }
 .field label, .field legend { display: block; font-weight: 600; margin-bottom: 0.3rem; }
 .field .hint { color: var(--text-muted); font-size: 0.92rem; margin: 0 0 0.35rem; }
 .field input[type="text"], .field input[type="email"], .field input[type="tel"],
-.field input[type="number"], .field input[type="password"], .field select, .field textarea {
+.field input[type="number"], .field input[type="password"], .field input[type="date"], .field select, .field textarea {
   width: 100%;
   padding: 0.6rem 0.7rem;
   border: 1px solid var(--input-border);
@@ -371,8 +371,14 @@ h2 .card-icon { width: 2.2rem; height: 2.2rem; margin: 0 0.35rem 0 0; vertical-a
 .next-kind, .next-when, .next-empty { display: inline-flex; align-items: center; gap: 0.4rem; }
 .next-when { justify-content: flex-end; color: var(--text-2); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
 .next-when.is-late { font-weight: 700; }
-.next-layout .icon, .system-status summary .icon { flex: none; width: 1rem; height: 1rem; vertical-align: 0; }
+.next-row .icon, .next-layout .icon, .system-status summary .icon { flex: none; width: 1rem; height: 1rem; vertical-align: 0; }
 .next-more { margin: var(--space-2) 0 0; }
+.follow-ups { list-style: none; margin: 0 0 var(--space-3); padding: 0; display: grid; gap: var(--space-3); }
+.follow-ups li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: var(--space-2) var(--space-3); }
+.follow-ups li > span { flex: 1 1 9rem; min-width: 0; overflow-wrap: anywhere; }
+.follow-ups .button { padding: 0.35rem 0.9rem; }
+.follow-ups .is-late, .admin-table .is-late { color: var(--link); font-weight: 700; }
+.admin-table time, .next-when { white-space: nowrap; }
 .next-links { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-6); }
 .next-side section { margin-bottom: var(--space-8); }
 .next-side p { margin: 0 0 var(--space-1); }

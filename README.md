@@ -181,11 +181,21 @@ page to move them to the portal; once they sign up, they get the usual notices.
   against those hours. The portal's department page shows the plan, the hours
   left and a usage bar, but never your time notes or invoice notes.
 - **Dashboard:** "Next up" lists what to answer, soonest first: late tickets,
-  tickets due within a day, new inquiries (longest wait first), then the rest.
+  tickets due within a day, follow-ups due, new inquiries (longest wait
+  first), sales gone quiet, plans about to renew, then the rest.
   Each group shows up to 10. Without response targets, tickets are listed by
   priority above the inquiries. Beside it are the departments with the fewest
   hours left and recent ratings. One line at the bottom says whether email and
   site updates work; it opens by itself when something needs attention.
+- **Follow-ups** (admin menu): set a date and a short note on the page of a
+  quote request, message, quote or department, to get back to them. It shows on
+  the dashboard from that date until you press **Done**. Only admins see these.
+  When an inquiry becomes a ticket, its open follow-ups move to the department.
+  The same page lists what has **gone quiet**: answered inquiries that are not
+  closed and sent quotes with nothing new for 7 days, plus sent quotes that
+  expire within 2 days or already have. One with a follow-up set is left out
+  until that is done. **Renewals** are plans whose renewal date is within 30
+  days or has passed. Dates are in UTC.
 - **Follow-up on quiet tickets:** a ticket set to "Waiting on customer" with
   no new message for `TICKET_REMINDER_DAYS` (7 by default) gets one reminder
   email to the department. If they still have not replied by
