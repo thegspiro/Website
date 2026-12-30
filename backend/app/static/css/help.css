@@ -37,6 +37,9 @@
    stays in reach while reading a long guide. z-index 0 keeps the header under
    the sections drawer that slides in on phones. */
 .site-header { position: relative; z-index: 0; }
+/* The menu's full-width buttons are sized with their padding, as site.css does
+   on the other pages; without it they ran off the side of a phone. */
+.site-header .button { box-sizing: border-box; }
 /* While the Product menu is open it drops over the help bar, so the header
    comes above it then (the help bar is at 4, the drawer and its backdrop
    at 5). Once search or the drawer opens, the header drops back under them. */
@@ -134,6 +137,18 @@ body {
      left over the bar instead of squeezing the sections. */
   .lb-help-bar .md-search { flex: 0 0 11.7rem; }
   #__search:checked ~ .lb-help-bar .md-search__inner { width: 30rem; }
+  /* The theme sets the results at its own box's width, which cut off the end
+     of each line in this narrower one. */
+  .lb-help-bar .md-search__scrollwrap { width: 100%; }
+}
+/* The names above the two side lists (the section on the left, "Table of
+   contents" on the right) stay put as the lists scroll, so the lists must not
+   show through them. */
+@media screen and (min-width: 60em) {
+  .md-sidebar--secondary .md-nav__title { background: var(--bg); }
+}
+@media screen and (min-width: 76.25em) {
+  .md-nav--lifted > .md-nav__list > .md-nav__item--active > .md-nav__link { background: var(--bg); }
 }
 /* Help home has its own large search box, so the bar's box shows there only
    while it is in use. Not display: none, so the large box's "Search every

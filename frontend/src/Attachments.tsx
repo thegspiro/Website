@@ -11,7 +11,7 @@ export function AttachmentList({ files }: { files: Attachment[] | undefined }) {
           <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4 shrink-0 fill-none stroke-current stroke-2">
             <path d="M21 12.5 12.5 21a5.5 5.5 0 0 1-7.8-7.8l9-9a3.7 3.7 0 0 1 5.2 5.2l-9 9a1.8 1.8 0 0 1-2.6-2.6L15.5 7" />
           </svg>
-          <a href={`/api/portal/attachments/${file.id}`} download={file.filename}>
+          <a href={`/api/portal/attachments/${file.id}`} download={file.filename} className="min-w-0 wrap-anywhere">
             {file.filename}
           </a>
           <span className="hint">{formatSize(file.size)}</span>
@@ -70,7 +70,7 @@ export function FilePicker({
         multiple
         accept={FILE_TYPES.join(',')}
         aria-describedby={`${id}-hint`}
-        className="block w-full text-sm"
+        className="block max-w-full text-sm file:mr-3 file:cursor-pointer file:rounded-md file:border file:border-field-line file:bg-surface file:px-3 file:py-1.5 file:font-semibold file:text-ink"
         disabled={files.length >= MAX_FILES}
         onChange={add}
       />
@@ -85,7 +85,7 @@ export function FilePicker({
         <ul className="mt-2 space-y-1" aria-label="Files to send">
           {files.map((file, index) => (
             <li key={`${file.name}-${index}`} className="flex flex-wrap items-center gap-2">
-              <span>{file.name}</span>
+              <span className="min-w-0 wrap-anywhere">{file.name}</span>
               <span className="hint">{formatSize(file.size)}</span>
               <button
                 type="button"
