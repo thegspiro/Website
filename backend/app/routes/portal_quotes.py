@@ -51,7 +51,11 @@ def portal_quote_version(quote: Quote, items: list[QuoteItem]) -> str:
         quote.status,
         quote.total_cents,
         quote.valid_until,
-        *(f"{i.description}|{i.quantity}|{i.unit_cents}" for i in items),
+        *(
+            f"{i.description}|{i.quantity}|{i.unit_cents}"
+            + ("" if i.billing == "once" else f"|{i.billing}")
+            for i in items
+        ),
     )
 
 
@@ -123,6 +127,7 @@ async def get_quote(
             {
                 "description": i.description,
                 "kind": i.kind,
+                "billing": i.billing,
                 "quantity": f"{i.quantity.normalize():f}",
                 "unit_cents": i.unit_cents,
                 "line_cents": i.line_cents,

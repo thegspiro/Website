@@ -14,7 +14,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings
 from app.mail import contact_for_department, one_line, queue_email, support_inbox
-from app.models import QUOTE_ITEM_KINDS, Department, HourBlock, Quote, QuoteItem
+from app.models import (
+    BILLINGS,
+    QUOTE_ITEM_KINDS,
+    Department,
+    HourBlock,
+    PriceItem,
+    Quote,
+    QuoteItem,
+)
 
 ITEM_ROWS = 8
 MAX_QUANTITY = Decimal("10000")
@@ -36,6 +44,8 @@ LOST_REASON_LABELS = {
     "other": "Something else",
 }
 MAX_LOST_NOTE = 500
+BILLING_LABELS = {"once": "Once", "monthly": "Every month", "yearly": "Every year"}
+BILLING_SUFFIX = {"once": "", "monthly": " a month", "yearly": " a year"}
 ITEM_KIND_LABELS = {"service": "Service", "hours": "Prepaid support hours"}
 
 
@@ -45,6 +55,7 @@ class ItemInput:
     description: str
     quantity: Decimal
     unit_cents: int
+    billing: str = "once"
 
     @property
     def line_cents(self) -> int:
@@ -81,41 +92,86 @@ def _decimal(text: str, money: bool = False) -> Decimal | None:
     return value if value.is_finite() else None
 
 
-def parse_items(form: dict[str, str]) -> tuple[list[ItemInput], dict[str, str]]:
-    """Read the item rows (item-N-description, -kind, -quantity, -price).
+def parse_item(
+    form: Mapping[str, str], prefix: str = ""
+) -> tuple[ItemInput | None, dict[str, str]]:
+    """Read one item from the boxes that start with prefix. Errors are keyed
+    by box name so the page can mark the box."""
+    errors: dict[str, str] = {}
+    description = " ".join(form.get(prefix + "description", "").split())
+    kind = form.get(prefix + "kind", "service")
+    billing = form.get(prefix + "billing", "once")
+    if not description or len(description) > 255:
+        errors[prefix + "description"] = "Describe the item in up to 255 characters"
+    if kind not in QUOTE_ITEM_KINDS:
+        errors[prefix + "kind"] = "Choose what kind of item this is"
+    if billing not in BILLINGS:
+        errors[prefix + "billing"] = "Choose how often it is paid"
+    elif kind == "hours" and billing != "once":
+        # Accepting adds the hours one time, so they can't repeat by themselves.
+        errors[prefix + "billing"] = "Support hours are paid once"
+    quantity = _decimal(form.get(prefix + "quantity", "").strip() or "1")
+    if quantity is None or quantity <= 0 or quantity > MAX_QUANTITY:
+        errors[prefix + "quantity"] = "Enter a quantity from 0.01 to 10000, such as 1.5"
+    elif quantity != quantity.quantize(Decimal("0.01")):
+        errors[prefix + "quantity"] = "Use at most two decimal places"
+    price = _decimal(form.get(prefix + "price", "").strip(), money=True)
+    if price is None or price < 0 or price * 100 > MAX_UNIT_CENTS:
+        errors[prefix + "price"] = "Enter a price in dollars, such as 95, 95.50 or 1,250"
+    elif price != price.quantize(Decimal("0.01")):
+        errors[prefix + "price"] = "Use whole cents"
+    if errors:
+        return None, errors
+    assert quantity is not None and price is not None
+    return ItemInput(kind, description, quantity, int(price * 100), billing), {}
 
-    A row with every box empty is skipped. Errors are keyed by box name so the
-    page can mark the box."""
+
+def row_is_empty(form: Mapping[str, str], n: int) -> bool:
+    return not any(
+        form.get(f"item-{n}-{box}", "").strip() for box in ("description", "quantity", "price")
+    )
+
+
+def parse_items(form: dict[str, str]) -> tuple[list[ItemInput], dict[str, str]]:
+    """Read the item rows (item-N-description, -kind, -billing, -quantity,
+    -price). A row with every box empty is skipped."""
     items: list[ItemInput] = []
     errors: dict[str, str] = {}
     for n in range(ITEM_ROWS):
-        prefix = f"item-{n}-"
-        description = " ".join(form.get(prefix + "description", "").split())
-        quantity_text = form.get(prefix + "quantity", "").strip()
-        price_text = form.get(prefix + "price", "").strip()
-        kind = form.get(prefix + "kind", "service")
-        if not (description or quantity_text or price_text):
+        if row_is_empty(form, n):
             continue
-        if not description or len(description) > 255:
-            errors[prefix + "description"] = "Describe the item in up to 255 characters"
-        if kind not in QUOTE_ITEM_KINDS:
-            errors[prefix + "kind"] = "Choose what kind of item this is"
-        quantity = _decimal(quantity_text or "1")
-        if quantity is None or quantity <= 0 or quantity > MAX_QUANTITY:
-            errors[prefix + "quantity"] = "Enter a quantity from 0.01 to 10000, such as 1.5"
-        elif quantity != quantity.quantize(Decimal("0.01")):
-            errors[prefix + "quantity"] = "Use at most two decimal places"
-        price = _decimal(price_text, money=True)
-        if price is None or price < 0 or price * 100 > MAX_UNIT_CENTS:
-            errors[prefix + "price"] = "Enter a price in dollars, such as 95, 95.50 or 1,250"
-        elif price != price.quantize(Decimal("0.01")):
-            errors[prefix + "price"] = "Use whole cents"
-        if not any(k.startswith(prefix) for k in errors):
-            assert quantity is not None and price is not None
-            items.append(ItemInput(kind, description, quantity, int(price * 100)))
+        item, wrong = parse_item(form, f"item-{n}-")
+        errors.update(wrong)
+        if item is not None:
+            items.append(item)
     if not items and not errors:
         errors["items"] = "Add at least one item"
     return items, errors
+
+
+async def price_list(session: AsyncSession) -> list[PriceItem]:
+    query = select(PriceItem).order_by(PriceItem.description, PriceItem.id)
+    return list((await session.execute(query)).scalars())
+
+
+def price_text(item: PriceItem | QuoteItem) -> str:
+    return money(item.unit_cents) + BILLING_SUFFIX[item.billing]
+
+
+def dollars(cents: int) -> str:
+    """As typed in a price box: 9550 -> "95.50"."""
+    return f"{cents / 100:.2f}"
+
+
+def recurring_text(items: list[QuoteItem]) -> str:
+    """What is paid after the first payment: "$50.00 a month and $900.00 a
+    year", or "" if nothing repeats."""
+    parts = []
+    for billing in ("monthly", "yearly"):
+        cents = sum(item.line_cents for item in items if item.billing == billing)
+        if cents:
+            parts.append(money(cents) + BILLING_SUFFIX[billing])
+    return " and ".join(parts)
 
 
 def replace_items(
@@ -126,6 +182,7 @@ def replace_items(
             quote_id=quote.id,
             position=i,
             kind=item.kind,
+            billing=item.billing,
             description=item.description,
             quantity=item.quantity,
             unit_cents=item.unit_cents,
@@ -200,6 +257,8 @@ async def notify_quote_sent(
     if contact is None:
         return
     link = f"{settings.public_base_url}/portal/quotes/{quote.id}"
+    after = recurring_text(await quote_items(session, quote.id))
+    price = money(quote.total_cents) + (f" to start, then {after}" if after else "")
     expiry = f" It is valid until {quote.valid_until.isoformat()}." if quote.valid_until else ""
     await queue_email(
         session,
@@ -208,7 +267,7 @@ async def notify_quote_sent(
         f"[Quote #{quote.id}] {quote.title}",
         f"Hello {contact.name},\n\n"
         f'The Logbook support sent {department.name} a quote, "{one_line(quote.title)}", '
-        f"for {money(quote.total_cents)}.{expiry}\n\n"
+        f"for {price}.{expiry}\n\n"
         f"Review it and accept or decline it here:\n{link}\n\n"
         "The Logbook support\n",
         "quote_sent",

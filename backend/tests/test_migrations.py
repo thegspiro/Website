@@ -12,6 +12,7 @@ from tests.conftest import (
     INQUIRY_TABLES,
     PASSKEY_TABLES,
     PORTAL_TABLES,
+    PRICE_TABLES,
     QUOTE_TABLES,
     RATING_TABLES,
     TABLES,
@@ -79,6 +80,7 @@ def test_portal_downgrade_keeps_phase_1_tables_and_rows(migrated: None) -> None:
                 + INQUIRY_TABLES
                 + PASSKEY_TABLES
                 + FOLLOW_UP_TABLES
+                + PRICE_TABLES
             )
             & remaining
         )
@@ -94,6 +96,7 @@ def test_portal_downgrade_keeps_phase_1_tables_and_rows(migrated: None) -> None:
                 + INQUIRY_TABLES
                 + PASSKEY_TABLES
                 + FOLLOW_UP_TABLES
+                + PRICE_TABLES
             )
             <= remaining
         )
@@ -362,3 +365,32 @@ def test_lost_reason_migration_round_trips(migrated: None) -> None:
     assert not (added & (_columns("quotes") | _columns("quote_requests")))
     run_alembic("upgrade", "head")
     assert added <= _columns("quotes") and added <= _columns("quote_requests")
+
+
+def test_price_list_migration_round_trips_and_keeps_items(migrated: None) -> None:
+    engine = create_engine(os.environ["DATABASE_URL_SYNC"])
+    try:
+        run_alembic("downgrade", "20261230_0014")
+        assert not (set(PRICE_TABLES) & _tables())
+        with engine.begin() as conn:
+            conn.exec_driver_sql(
+                "INSERT INTO departments (id, name, department_type, location, hosting,"
+                " admin_notes) VALUES (960, 'Priced FD', 'volunteer', '', 'unknown', '')"
+            )
+            conn.exec_driver_sql(
+                "INSERT INTO quotes (id, department_id, title, status, note, total_cents)"
+                " VALUES (961, 960, 'Setup', 'sent', '', 100)"
+            )
+            conn.exec_driver_sql(
+                "INSERT INTO quote_items (quote_id, position, kind, description, quantity,"
+                " unit_cents, line_cents) VALUES (961, 0, 'service', 'Setup', 1, 100, 100)"
+            )
+        run_alembic("upgrade", "head")
+        with engine.connect() as conn:
+            billing = conn.exec_driver_sql("SELECT billing FROM quote_items WHERE quote_id = 961")
+            assert billing.scalar_one() == "once"
+        assert set(PRICE_TABLES) <= _tables()
+    finally:
+        with engine.begin() as conn:
+            conn.exec_driver_sql("DELETE FROM departments WHERE id = 960")
+        engine.dispose()

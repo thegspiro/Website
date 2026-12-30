@@ -19,8 +19,22 @@ const QUOTE = {
     version: 'v1',
   },
   items: [
-    { description: 'Remote install', kind: 'service', quantity: '1', unit_cents: 60000, line_cents: 60000 },
-    { description: 'Prepaid support', kind: 'hours', quantity: '10', unit_cents: 9500, line_cents: 95000 },
+    {
+      description: 'Remote install',
+      kind: 'service',
+      billing: 'once',
+      quantity: '1',
+      unit_cents: 60000,
+      line_cents: 60000,
+    },
+    {
+      description: 'Prepaid support',
+      kind: 'hours',
+      billing: 'once',
+      quantity: '10',
+      unit_cents: 9500,
+      line_cents: 95000,
+    },
   ],
 };
 
@@ -87,6 +101,24 @@ describe('quotes', () => {
     const post = calls.find((c) => c.init.method === 'POST');
     expect(post && bodyOf(post.init)).toEqual({ decision: 'accept', version: 'v1' });
     expect(screen.queryByRole('button', { name: 'Accept quote' })).not.toBeInTheDocument();
+  });
+
+  it('says what is paid again each month and year', async () => {
+    const user = userEvent.setup();
+    const items = [
+      { ...QUOTE.items[0], billing: 'monthly', unit_cents: 5000, line_cents: 5000 },
+      { ...QUOTE.items[0], billing: 'yearly', unit_cents: 90000, line_cents: 90000 },
+    ];
+    mockApi((url) => {
+      if (url === '/api/portal/me') return { status: 200, body: ME };
+      if (url === '/api/portal/quotes/4') return { status: 200, body: { ...QUOTE, items } };
+      return undefined;
+    });
+    renderApp('/quotes/4');
+    expect(await screen.findByText('Total to start')).toBeInTheDocument();
+    expect(screen.getByText('Then $50.00 a month and $900.00 a year.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Accept quote' }));
+    expect(screen.getByText(/to start, then \$50.00 a month and \$900.00 a year, on behalf/)).toBeInTheDocument();
   });
 
   it('shows why an answer was refused', async () => {

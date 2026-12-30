@@ -196,6 +196,7 @@ async def _quotes(session: AsyncSession, dept_id: int) -> list[dict[str, Any]]:
                 {
                     "description": i.description,
                     "kind": i.kind,
+                    "billing": i.billing,
                     "quantity": f"{i.quantity.normalize():f}",
                     "unit_cents": i.unit_cents,
                     "line_cents": i.line_cents,

@@ -561,6 +561,8 @@ class InboundEmail(Base):
 
 QUOTE_STATUSES = ("draft", "sent", "accepted", "declined", "withdrawn")
 QUOTE_ITEM_KINDS = ("service", "hours")
+# How often a line is paid.
+BILLINGS = ("once", "monthly", "yearly")
 # Why a sale was lost. The portal words these for the department in
 # frontend/src/pages/QuotePage.tsx, which leaves out "no_reply".
 LOST_REASONS = ("price", "timing", "approval", "elsewhere", "ourselves", "no_reply", "other")
@@ -569,7 +571,8 @@ LOST_REASONS = ("price", "timing", "approval", "elsewhere", "ourselves", "no_rep
 class Quote(Base):
     """A priced quote for one department. Drafts are only seen by admins;
     once sent it is fixed, and the department accepts or declines it in the
-    portal. Money is whole cents."""
+    portal. Money is whole cents. The total is what is due at the start: lines
+    paid once, and the first month or year of the others."""
 
     __tablename__ = "quotes"
     __table_args__ = (Index("ix_quotes_department", "department_id", "id"),)
@@ -616,9 +619,27 @@ class QuoteItem(Base):
     position: Mapped[int] = mapped_column(Integer)
     kind: Mapped[str] = mapped_column(String(16), default="service")
     description: Mapped[str] = mapped_column(String(255))
+    billing: Mapped[str] = mapped_column(String(8), default="once", server_default="once")
     quantity: Mapped[Decimal] = mapped_column(Numeric(10, 2))
     unit_cents: Mapped[int] = mapped_column(Integer)
     line_cents: Mapped[int] = mapped_column(Integer)
+
+
+class PriceItem(Base):
+    """Something on the price list. Quotes copy it, so changing or deleting
+    it here leaves them as they are."""
+
+    __tablename__ = "price_items"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    description: Mapped[str] = mapped_column(String(255))
+    kind: Mapped[str] = mapped_column(String(16), default="service")
+    billing: Mapped[str] = mapped_column(String(8), default="once")
+    unit_cents: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, server_default=func.now(), onupdate=func.now()
+    )
 
 
 class TicketAttachment(Base):

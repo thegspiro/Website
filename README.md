@@ -239,6 +239,13 @@ start with a request, go to the department's page and choose **Write a quote**. 
 service or prepaid support hours, with a quantity and a price each. Save it
 as a draft, check what the department will see, then press **Send**.
 
+- **Price list** (admin menu): keep your usual services and prices there, then
+  add them to a quote with **Add to the quote** and change them as needed. It
+  starts empty. Changing it never changes quotes already written.
+- Each line is paid once, every month or every year. The total is what is due
+  to start: lines paid once, plus the first month or year of the others. What
+  repeats is shown below it. Nothing is charged or invoiced by itself. Prepaid
+  hours are always paid once.
 - The department sees the quote under **Quotes** in the portal and accepts or
   declines it. When email is on, their primary contact gets a link, once they
   have a portal sign-in. The quote's page warns you if they don't.
@@ -531,6 +538,11 @@ drops them: quotes stay but are no longer tied to a request.
 The lost sales upgrade (migration `20261230_0014`) adds two empty columns to
 quotes and to quote requests. Rolling it back (`alembic downgrade
 20261230_0013`) deletes the reasons saved in them.
+
+The price list upgrade (migration `20261230_0015`) adds an empty table and marks
+every existing quote line as paid once, so no total changes. Rolling it back
+(`alembic downgrade 20261230_0014`) deletes the price list and which lines
+repeat; the lines and totals stay.
 
 ### Server commands
 

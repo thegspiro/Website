@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
-import { api, ApiError, formatWhen, money, type QuoteDetail } from '../api';
+import { api, ApiError, formatWhen, money, type QuoteDetail, type QuoteItem } from '../api';
 import { hoursText } from './DepartmentPage';
 import { QuoteBadge } from './QuotesPage';
 
@@ -15,6 +15,19 @@ const DECLINE_REASONS = [
   ['ourselves', 'We’ll do it ourselves'],
   ['other', 'Another reason'],
 ] as const;
+
+const EVERY = { once: '', monthly: ' a month', yearly: ' a year' };
+
+/** What is paid after the first payment, or '' if nothing repeats. */
+function recurringText(items: QuoteItem[]): string {
+  return (['monthly', 'yearly'] as const)
+    .map((billing) => {
+      const cents = items.filter((i) => i.billing === billing).reduce((sum, i) => sum + i.line_cents, 0);
+      return cents ? `${money(cents)}${EVERY[billing]}` : '';
+    })
+    .filter(Boolean)
+    .join(' and ');
+}
 
 export function QuotePage() {
   const { quoteId = '' } = useParams();
@@ -83,6 +96,7 @@ export function QuotePage() {
 
   const { quote, items } = data;
   const open = quote.status === 'sent' && !quote.expired;
+  const recurring = recurringText(items);
   const hoursMinutes = Math.round(
     items.filter((i) => i.kind === 'hours').reduce((sum, i) => sum + Number(i.quantity) * 60, 0)
   );
@@ -142,9 +156,9 @@ export function QuotePage() {
                 </td>
                 <td className="sm:table-cell sm:py-2 sm:pr-3">
                   {item.quantity}
-                  <span className="hint sm:hidden"> × {money(item.unit_cents)}</span>
+                  <span className="hint sm:hidden"> × {`${money(item.unit_cents)}${EVERY[item.billing]}`}</span>
                 </td>
-                <td className="hidden sm:table-cell sm:py-2 sm:pr-3">{money(item.unit_cents)}</td>
+                <td className="hidden sm:table-cell sm:py-2 sm:pr-3">{`${money(item.unit_cents)}${EVERY[item.billing]}`}</td>
                 <td className="text-right sm:py-2">{money(item.line_cents)}</td>
               </tr>
             ))}
@@ -152,13 +166,14 @@ export function QuotePage() {
           <tfoot className="block sm:table-footer-group">
             <tr className="flex items-baseline justify-between sm:table-row">
               <th scope="row" colSpan={3} className="pt-3 sm:pr-3 sm:text-right">
-                Total
+                {recurring ? 'Total to start' : 'Total'}
               </th>
               <td className="pt-3 pl-3 text-right text-xl font-bold">{money(quote.total_cents)}</td>
             </tr>
           </tfoot>
         </table>
       </section>
+      {recurring && <p>Then {recurring}.</p>}
       {quote.note && <p className="whitespace-pre-wrap wrap-anywhere">{quote.note}</p>}
       {open && hoursMinutes > 0 && (
         <p className="hint">Accepting adds {hoursText(hoursMinutes)} of support time to your department.</p>
@@ -180,7 +195,7 @@ export function QuotePage() {
         <div className="card space-y-3" role="group" aria-label="Confirm your answer">
           <p className="font-semibold">
             {confirming === 'accept'
-              ? `Accept this quote for ${money(quote.total_cents)} on behalf of your department?`
+              ? `Accept this quote for ${money(quote.total_cents)}${recurring ? ` to start, then ${recurring},` : ''} on behalf of your department?`
               : 'Decline this quote?'}
           </p>
           {confirming === 'decline' && (
