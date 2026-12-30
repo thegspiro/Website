@@ -9,11 +9,11 @@
   <tbody>
   {% for row in departments %}
   <tr>
-    <td><a href="/admin/departments/{{ row.dept.id }}">{{ row.dept.name }}</a></td>
-    <td>{{ department_types.get(row.dept.department_type, row.dept.department_type) }}</td>
-    <td>{{ row.dept.location }}</td>
-    <td>{{ row.contacts }}</td>
-    <td>{{ row.open_tickets }}</td>
+    <td data-label="Department"><a href="/admin/departments/{{ row.dept.id }}">{{ row.dept.name }}</a></td>
+    <td data-label="Type">{{ department_types.get(row.dept.department_type, row.dept.department_type) }}</td>
+    <td data-label="Location">{{ row.dept.location }}</td>
+    <td data-label="Contacts">{{ row.contacts }}</td>
+    <td data-label="Open tickets">{{ row.open_tickets }}</td>
   </tr>
   {% endfor %}
   </tbody>

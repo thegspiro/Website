@@ -2,14 +2,14 @@
 
 The business website for [The Logbook](https://github.com/thegspiro/the-logbook):
 what the app is, how to install it, help docs, and requests for paid support.
-It is planned to be served at `thelogbook.us`, with the documentation at
-`thelogbook.us/help`.
+It is served at [thelogbook.us](https://thelogbook.us), with the documentation
+at [thelogbook.us/help](https://thelogbook.us/help/).
 
 ## What it does
 
 | Area | Where | Notes |
 | --- | --- | --- |
-| Public pages | `/`, `/features`, `/one-place`, `/our-story`, `/pricing`, `/install`, `/faq`, `/changelog` | Server-rendered HTML; no script except Cloudflare Turnstile on the two forms and a small typing filter on the quote form |
+| Public pages | `/`, `/features`, `/one-place`, `/our-story`, `/pricing`, `/install`, `/faq`, `/changelog` | Server-rendered HTML; the pages work without script. The only scripts are Cloudflare Turnstile on the two forms, a small typing filter on the quote form, and one that closes an open menu on Escape or a click elsewhere |
 | Help docs | `/help/` | Built from The Logbook's own `docs-site/` and served as files |
 | Forms | `/quote`, `/contact` | Stored in MySQL; CSRF token, honeypot, per-IP rate limit, optional Turnstile |
 | Customer portal | `/portal/` | React app for department contacts: sign in, a home page with support hours left, open tickets and quotes to answer, open tickets, read and add replies, see the department's details |
@@ -355,8 +355,8 @@ and redeploy; links in them are used as written.
 
 ### Screenshots and icons
 
-The pictures on Home and Features are screenshots of The Logbook's demo
-department (made-up data) from the app's training guides, saved in
+The pictures on Home and Features are cut from screenshots of The Logbook's demo
+department (made-up data) in the app's training guides, and saved in
 `backend/app/static/img/screens/`. When those guides get new images, refresh
 them from a checkout of the-logbook (needs Pillow 13 with WebP) and redeploy:
 
@@ -366,7 +366,11 @@ python3 scripts/refresh_screenshots.py /path/to/the-logbook
 
 The small `clip-` pictures on Home and the `crop-` pictures on Home and Features
 are cut out of those screenshots at fixed positions, so check them after a
-refresh and adjust `CLIPS` and `CROPS` in the script if the app's layout moved.
+refresh and adjust `CLIPS`, `CROPS` and `PHONE_CROPS` in the script if the
+app's layout moved. `static/img/share.png` is the picture other sites show for a
+link to ours: the station drawing beside the site's name, 1200 by 630.
+The list of source files is at the top of the script; the page tests fail if a
+page names a picture that is not there.
 
 The cutaway fire station is drawn by a script (standard library only). Each room
 stands for one module. To change the drawing, edit the script and run it; it
@@ -377,9 +381,8 @@ fails if they are out of date:
 python3 scripts/draw_station.py
 ```
 
-The list of source files is at the top of the script; the page tests fail if
-a page names a picture that is not there. Icons come from Lucide and live in
-one sprite, `backend/app/static/img/icons.svg`.
+Icons come from Lucide and live in one sprite,
+`backend/app/static/img/icons.svg`.
 
 ## Layout
 
@@ -520,6 +523,11 @@ The mailbox upgrade (migration `20261224_0010`) adds one table and two empty
 columns, and nothing is read until `IMAP_HOST` is set. Rolling it back
 (`alembic downgrade 20261224_0009`) drops them; answers already added stay.
 
+The passkey upgrade (migration `20261225_0011`) adds two empty tables and
+changes no existing account. Rolling it back
+(`alembic downgrade 20261224_0010`) deletes everyone's passkeys; they still sign
+in with their password and authenticator code.
+
 ### Server commands
 
 ```sh
@@ -581,8 +589,9 @@ value wherever one differs. `site.css` (admin and attachment pages) imports it.
 `public.css` adds the public pages' look on top of `site.css`; their colours,
 square corners and font (Public Sans) are the `.site-look` values in
 `tokens.css`, which the shared header and footer use on /help too. The portal
-links `tokens.css` from `frontend/index.html` and maps its Tailwind `brand`
-colours onto it in `frontend/src/index.css`. Change a value there, not in the
+has the same look: `frontend/index.html` links `tokens.css` and puts
+`site-look` on the body, and `frontend/src/index.css` maps Tailwind's colours,
+corners and font onto those values. Change a value there, not in the
 stylesheets that use it. Keep every text colour at 7:1
 contrast or better on the surfaces it sits on. A backend test fails if a
 stylesheet or template uses a token that `tokens.css` does not define.

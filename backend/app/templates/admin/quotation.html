@@ -43,10 +43,10 @@
       <tbody>
       {% for n in rows %}{% set p = "item-" ~ n ~ "-" %}
       <tr>
-        <td><label class="visually-hidden" for="{{ p }}description">Item {{ n + 1 }} description</label><input id="{{ p }}description" name="{{ p }}description" type="text" maxlength="255" value="{{ values.get(p ~ 'description', '') }}"{{ aria(p ~ 'description') }}>{{ err(p ~ 'description') }}</td>
-        <td><label class="visually-hidden" for="{{ p }}kind">Item {{ n + 1 }} kind</label><select id="{{ p }}kind" name="{{ p }}kind">{% for k, label in kinds.items() %}<option value="{{ k }}"{% if values.get(p ~ 'kind', 'service') == k %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>{{ err(p ~ 'kind') }}</td>
-        <td><label class="visually-hidden" for="{{ p }}quantity">Item {{ n + 1 }} quantity</label><input id="{{ p }}quantity" name="{{ p }}quantity" type="text" inputmode="decimal" maxlength="9" value="{{ values.get(p ~ 'quantity', '') }}"{{ aria(p ~ 'quantity') }}>{{ err(p ~ 'quantity') }}</td>
-        <td><label class="visually-hidden" for="{{ p }}price">Item {{ n + 1 }} price each</label><input id="{{ p }}price" name="{{ p }}price" type="text" inputmode="decimal" maxlength="14" value="{{ values.get(p ~ 'price', '') }}"{{ aria(p ~ 'price') }}>{{ err(p ~ 'price') }}</td>
+        <td data-label="Description"><label class="visually-hidden" for="{{ p }}description">Item {{ n + 1 }} description</label><input id="{{ p }}description" name="{{ p }}description" type="text" maxlength="255" value="{{ values.get(p ~ 'description', '') }}"{{ aria(p ~ 'description') }}>{{ err(p ~ 'description') }}</td>
+        <td data-label="Kind"><label class="visually-hidden" for="{{ p }}kind">Item {{ n + 1 }} kind</label><select id="{{ p }}kind" name="{{ p }}kind">{% for k, label in kinds.items() %}<option value="{{ k }}"{% if values.get(p ~ 'kind', 'service') == k %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>{{ err(p ~ 'kind') }}</td>
+        <td data-label="Quantity"><label class="visually-hidden" for="{{ p }}quantity">Item {{ n + 1 }} quantity</label><input id="{{ p }}quantity" name="{{ p }}quantity" type="text" inputmode="decimal" maxlength="9" value="{{ values.get(p ~ 'quantity', '') }}"{{ aria(p ~ 'quantity') }}>{{ err(p ~ 'quantity') }}</td>
+        <td data-label="Price each ($)"><label class="visually-hidden" for="{{ p }}price">Item {{ n + 1 }} price each</label><input id="{{ p }}price" name="{{ p }}price" type="text" inputmode="decimal" maxlength="14" value="{{ values.get(p ~ 'price', '') }}"{{ aria(p ~ 'price') }}>{{ err(p ~ 'price') }}</td>
         <td data-label="Paid"><label class="visually-hidden" for="{{ p }}billing">Item {{ n + 1 }} paid</label><select id="{{ p }}billing" name="{{ p }}billing"{{ aria(p ~ 'billing') }}>{% for k, label in billings.items() %}<option value="{{ k }}"{% if values.get(p ~ 'billing', 'once') == k %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>{{ err(p ~ 'billing') }}</td>
       </tr>
       {% endfor %}
@@ -84,7 +84,7 @@
     <thead><tr><th scope="col">Item</th><th scope="col">Quantity</th><th scope="col">Price each</th><th scope="col">Amount</th></tr></thead>
     <tbody>
     {% for i in items %}
-    <tr><td>{{ i.description }}{% if i.kind == "hours" %} <span class="badge due">Support hours</span>{% endif %}</td><td>{{ i.quantity.normalize() }}</td><td>{{ price_text(i) }}</td><td>{{ money(i.line_cents) }}</td></tr>
+    <tr><td data-label="Item">{{ i.description }}{% if i.kind == "hours" %} <span class="badge due">Support hours</span>{% endif %}</td><td data-label="Quantity">{{ i.quantity.normalize() }}</td><td data-label="Price each">{{ price_text(i) }}</td><td data-label="Amount">{{ money(i.line_cents) }}</td></tr>
     {% endfor %}
     </tbody>
     <tfoot><tr><th scope="row" colspan="3">{{ "Total to start" if recurring else "Total" }}</th><td class="quote-total">{{ money(quote.total_cents) }}</td></tr></tfoot>

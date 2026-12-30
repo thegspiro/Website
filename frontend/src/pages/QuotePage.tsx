@@ -126,10 +126,10 @@ export function QuotePage() {
           {error}
         </div>
       )}
-      <section className="card overflow-x-auto" aria-label="Items">
-        <table className="w-full text-left">
-          <thead>
-            <tr className="border-b border-slate-200 text-sm text-slate-600 dark:border-slate-700 dark:text-slate-300">
+      <section className="card" aria-label="Items">
+        <table className="block w-full text-left sm:table">
+          <thead className="sr-only sm:not-sr-only sm:table-header-group">
+            <tr className="border-b border-rule text-sm text-muted">
               <th scope="col" className="py-2 pr-3">
                 Item
               </th>
@@ -144,31 +144,37 @@ export function QuotePage() {
               </th>
             </tr>
           </thead>
-          <tbody>
+          <tbody className="block sm:table-row-group">
             {items.map((item, index) => (
-              <tr key={index} className="border-b border-slate-100 dark:border-slate-800">
-                <td className="py-2 pr-3">
+              <tr
+                key={index}
+                className="flex flex-wrap items-baseline justify-between gap-x-3 border-b border-line py-3 sm:table-row"
+              >
+                <td className="block w-full wrap-anywhere sm:table-cell sm:w-auto sm:py-2 sm:pr-3">
                   {item.description}
                   {item.kind === 'hours' && <span className="hint"> · support hours</span>}
                 </td>
-                <td className="py-2 pr-3">{item.quantity}</td>
-                <td className="py-2 pr-3">{`${money(item.unit_cents)}${EVERY[item.billing]}`}</td>
-                <td className="py-2 text-right">{money(item.line_cents)}</td>
+                <td className="sm:table-cell sm:py-2 sm:pr-3">
+                  {item.quantity}
+                  <span className="hint sm:hidden"> × {`${money(item.unit_cents)}${EVERY[item.billing]}`}</span>
+                </td>
+                <td className="hidden sm:table-cell sm:py-2 sm:pr-3">{`${money(item.unit_cents)}${EVERY[item.billing]}`}</td>
+                <td className="text-right sm:py-2">{money(item.line_cents)}</td>
               </tr>
             ))}
           </tbody>
-          <tfoot>
-            <tr>
-              <th scope="row" colSpan={3} className="pt-3 text-right">
+          <tfoot className="block sm:table-footer-group">
+            <tr className="flex items-baseline justify-between sm:table-row">
+              <th scope="row" colSpan={3} className="pt-3 sm:pr-3 sm:text-right">
                 {recurring ? 'Total to start' : 'Total'}
               </th>
-              <td className="pt-3 text-right text-xl font-extrabold">{money(quote.total_cents)}</td>
+              <td className="pt-3 pl-3 text-right text-xl font-bold">{money(quote.total_cents)}</td>
             </tr>
           </tfoot>
         </table>
       </section>
       {recurring && <p>Then {recurring}.</p>}
-      {quote.note && <p className="whitespace-pre-wrap">{quote.note}</p>}
+      {quote.note && <p className="whitespace-pre-wrap wrap-anywhere">{quote.note}</p>}
       {open && hoursMinutes > 0 && (
         <p className="hint">Accepting adds {hoursText(hoursMinutes)} of support time to your department.</p>
       )}

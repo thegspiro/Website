@@ -37,6 +37,9 @@
    stays in reach while reading a long guide. z-index 0 keeps the header under
    the sections drawer that slides in on phones. */
 .site-header { position: relative; z-index: 0; }
+/* The menu's full-width buttons are sized with their padding, as site.css does
+   on the other pages; without it they ran off the side of a phone. */
+.site-header .button { box-sizing: border-box; }
 /* While the Product menu is open it drops over the help bar, so the header
    comes above it then (the help bar is at 4, the drawer and its backdrop
    at 5). Once search or the drawer opens, the header drops back under them. */
@@ -88,6 +91,17 @@ body {
 .md-typeset h1 { font-weight: 750; line-height: 1.1; letter-spacing: -0.03em; }
 .md-typeset :is(h2, h3) { font-weight: 700; letter-spacing: var(--tracking-tight); }
 
+/* Links in running text are underlined, as on the rest of the site: their dark
+   red is too close to the text around them to tell apart by colour alone.
+   Buttons, whole-row links and links around a picture are not text links. */
+.md-typeset :is(p, li, td, th, dd, figcaption, summary) a:not(.md-button, .headerlink, .glightbox, :has(> img)) {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  text-decoration-thickness: 1px;
+}
+.md-typeset :is(p, li, td, th, dd, figcaption, summary) a:not(.md-button, .headerlink, .glightbox, :has(> img)):hover { text-decoration-thickness: 2px; }
+.md-typeset .lb-grid > ul > li a:not(.md-button) { text-decoration: none; }
+
 /* Guides sit straight on the page; the site has no cards around its text. */
 .md-content__inner { background: none; border: 0; border-radius: 0; box-shadow: none; }
 
@@ -123,6 +137,18 @@ body {
      left over the bar instead of squeezing the sections. */
   .lb-help-bar .md-search { flex: 0 0 11.7rem; }
   #__search:checked ~ .lb-help-bar .md-search__inner { width: 30rem; }
+  /* The theme sets the results at its own box's width, which cut off the end
+     of each line in this narrower one. */
+  .lb-help-bar .md-search__scrollwrap { width: 100%; }
+}
+/* The names above the two side lists (the section on the left, "Table of
+   contents" on the right) stay put as the lists scroll, so the lists must not
+   show through them. */
+@media screen and (min-width: 60em) {
+  .md-sidebar--secondary .md-nav__title { background: var(--bg); }
+}
+@media screen and (min-width: 76.25em) {
+  .md-nav--lifted > .md-nav__list > .md-nav__item--active > .md-nav__link { background: var(--bg); }
 }
 /* Help home has its own large search box, so the bar's box shows there only
    while it is in use. Not display: none, so the large box's "Search every

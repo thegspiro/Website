@@ -130,8 +130,24 @@ FIELD_LABELS = {
 }
 
 
-def errors_by_field(exc: ValidationError) -> dict[str, str]:
-    """One plain message per field, for showing beside the inputs."""
+# What to say when a required field was left empty. The shared messages below
+# can't name it: the admin forms use the same field names for other things.
+QUOTE_EMPTY = {
+    "contact_name": "Enter your name",
+    "email": "Enter your email address",
+    "department_name": "Enter your department's name",
+}
+CONTACT_EMPTY = {
+    "name": "Enter your name",
+    "email": "Enter your email address",
+    "subject": "Enter a subject",
+    "message": "Enter a message",
+}
+
+
+def errors_by_field(exc: ValidationError, empty: dict[str, str] | None = None) -> dict[str, str]:
+    """One plain message per field, for showing beside the inputs. `empty` has
+    the message for each field that must not be left blank."""
     out: dict[str, str] = {}
     for err in exc.errors():
         field = str(err["loc"][0]) if err["loc"] else "form"
@@ -140,10 +156,13 @@ def errors_by_field(exc: ValidationError) -> dict[str, str]:
         msg = str(err.get("msg", "Check this field"))
         msg = msg.removeprefix("Value error, ")
         kind = err.get("type", "")
-        if kind == "string_too_short":
-            msg = "This is too short"
+        given = err.get("input")
+        if empty and field in empty and (given is None or not str(given).strip()):
+            msg = empty[field]
+        elif kind == "string_too_short":
+            msg = f"Use at least {err['ctx']['min_length']} characters"
         elif kind == "string_too_long":
-            msg = "This is too long"
+            msg = f"Use {err['ctx']['max_length']:,} characters or fewer"
         elif kind in ("missing", "list_type"):
             msg = "This is required"
         elif kind == "too_short" and field == "services":

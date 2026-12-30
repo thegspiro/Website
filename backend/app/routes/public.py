@@ -14,8 +14,9 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.config import Settings, get_settings
 from app.db import get_session
-from app.forms import ContactForm, QuoteForm, errors_by_field
+from app.forms import CONTACT_EMPTY, QUOTE_EMPTY, ContactForm, QuoteForm, errors_by_field
 from app.help_site import current_release
+from app.install_guide import split_guide
 from app.legal import PAGES, is_live, legal_html, live_pages
 from app.mail import notify_new_request
 from app.models import SERVICE_CHOICES, ContactMessage, ContentItem, QuoteRequest, Release
@@ -193,7 +194,7 @@ async def one_place(request: Request) -> Response:
 
 
 # The comparison never names another product. Each answer about The Logbook
-# follows from its MIT licence, public code and self-hosted design; each
+# follows from its MIT License, public code and self-hosted design; each
 # answer about other applications describes the hosted subscription model in
 # general, and the page says that products differ.
 COMPARE_ROWS = (
@@ -244,26 +245,22 @@ COMPARE_ROWS = (
 
 COMPARE_TRADEOFFS = (
     (
-        "server",
         "Someone runs the server",
         "With a hosted service, the vendor does this. The Logbook runs on a computer "
         "you already have, such as an Unraid server, or on a cloud server. We can "
         "set it up for you.",
     ),
     (
-        "refresh-cw",
         "Updates are your call",
         "Nothing changes until you say so, but someone has to apply updates. A "
         "support plan includes upgrade help as new versions ship.",
     ),
     (
-        "database",
         "Backups are your job",
         "Hosted services back up for you. The Logbook's guides cover backups, and "
         "we can set them up and check that they restore.",
     ),
     (
-        "headset",
         "Support is separate",
         "Community help on GitHub is free. If you want a person who answers within "
         "a set time, choose a support plan.",
@@ -296,7 +293,13 @@ async def compare(request: Request) -> Response:
 @router.get("/install", response_class=HTMLResponse)
 async def install(request: Request, session: AsyncSession = Depends(get_session)) -> Response:
     content = await _content(session, "install")
-    return render(request, "synced_page.html", {"item": content.get("install"), "kind": "install"})
+    item = content.get("install")
+    intro, sections = split_guide(item.body_html) if item else ("", [])
+    return render(
+        request,
+        "synced_page.html",
+        {"item": item, "kind": "install", "intro": intro, "sections": sections},
+    )
 
 
 @router.get("/faq", response_class=HTMLResponse)
@@ -331,23 +334,19 @@ async def pricing(request: Request) -> Response:
 # How a request moves, for the support policy page.
 SUPPORT_STEPS = (
     (
-        "message-square",
         "Open a ticket",
         "Sign in to the support portal and describe the problem. Attach screenshots or "
         "files if they help.",
     ),
     (
-        "shield-check",
         "We set a priority",
         "We read it and set its priority. If we need to know more, we ask in the ticket.",
     ),
     (
-        "wrench",
         "We work on it",
         "Replies and files stay together on the ticket, so nothing gets lost in email.",
     ),
     (
-        "check",
         "Resolved",
         "We mark it resolved. Reply to reopen it if the problem comes back.",
     ),
@@ -469,7 +468,7 @@ async def quote_submit(
             request,
             settings,
             "quote.html",
-            {"values": values, "errors": errors_by_field(exc)},
+            {"values": values, "errors": errors_by_field(exc, QUOTE_EMPTY)},
             422,
         )
     record = QuoteRequest(**data.model_dump(), ip_hash=hashed, status="new")
@@ -513,7 +512,7 @@ async def contact_submit(
             request,
             settings,
             "contact.html",
-            {"values": values, "errors": errors_by_field(exc)},
+            {"values": values, "errors": errors_by_field(exc, CONTACT_EMPTY)},
             422,
         )
     record = ContactMessage(**data.model_dump(), ip_hash=hashed, status="new")

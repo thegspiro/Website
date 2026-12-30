@@ -9,7 +9,7 @@
   <nav class="md-header__inner md-grid" aria-label="Help">
     {#- A list icon, not a second "menu" icon: on phones the site header's
         own menu button sits just above this one. -#}
-    <label class="md-header__button md-icon" for="__drawer" aria-label="Help sections" title="Help sections">
+    <label class="md-header__button md-icon" for="__drawer" title="Help sections">
       {% include ".icons/material/format-list-bulleted.svg" %}
     </label>
     <div class="md-header__title" data-md-component="header-title">
@@ -40,11 +40,13 @@
     {% if "material/search" in config.plugins %}
       {% set search = config.plugins["material/search"] | attr("config") %}
       {% if search.enabled %}
-        <label class="md-header__button md-icon" for="__search" aria-label="Search">
+        <label class="md-header__button md-icon" for="__search" title="Search">
           {% set icon = config.theme.icon.search or "material/magnify" %}
           {% include ".icons/" ~ icon ~ ".svg" %}
         </label>
-        {% include "partials/search.html" %}
+        {#- The theme's search window has no name for screen readers. -#}
+        {% set search_window %}{% include "partials/search.html" %}{% endset %}
+        {{ search_window | replace('role="dialog"', 'role="dialog" aria-label="Search the guides"') }}
       {% endif %}
     {% endif %}
   </nav>

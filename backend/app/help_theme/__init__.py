@@ -17,6 +17,7 @@ website's header and footer and read as part of the site:
   pages (HIDDEN_PAGES, used by app.routes.help).
 - The one long Videos page becomes a page of playlists and a page for each
   (see videos.py).
+- The logo the reference index shows is published with the pages.
 - Each task in the training guides gets a short page of its own, and the help
   home page leads to them (see tasks.py).
 
@@ -44,8 +45,15 @@ HELP_CSS_URL = "/static/css/help.css"
 # The search box on the help home page, linked by overrides/home.html.
 HELP_JS = Path(__file__).resolve().parent.parent / "static" / "js" / "help-tasks.js"
 HELP_JS_URL = "/static/js/help-tasks.js"
+# Loads the guides' search index only once search opens, and closes the site
+# header's menus. Both are linked by overrides/main.html.
+SEARCH_JS = Path(__file__).resolve().parent.parent / "static" / "js" / "help-search.js"
+SEARCH_JS_URL = "/static/js/help-search.js"
+MENU_JS = Path(__file__).resolve().parent.parent / "static" / "js" / "site-menu.js"
+MENU_JS_URL = "/static/js/site-menu.js"
 SITE_NAME = "The Logbook Help"
 BASE_CONFIG = "mkdocs.base.yml"
+LOGO = Path("static/logo.png")
 
 # /help pages the website has its own copy of: help address -> website page.
 # Their tabs are removed; the pages are still built, because other guides
@@ -117,6 +125,8 @@ def overlay_files(settings: Settings) -> dict[str, str]:
     # their content, so new pages are never drawn with an old copy.
     for page, url, path in (
         ("overrides/main.html", HELP_CSS_URL, HELP_CSS),
+        ("overrides/main.html", SEARCH_JS_URL, SEARCH_JS),
+        ("overrides/main.html", MENU_JS_URL, MENU_JS),
         ("overrides/home.html", HELP_JS_URL, HELP_JS),
     ):
         version = hashlib.sha256(path.read_bytes()).hexdigest()[:12]
@@ -170,6 +180,13 @@ def apply_overlay(docs_site: Path, files: dict[str, str]) -> None:
             raise OverlayError(f"overlay path outside docs-site: {rel}")
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(text, "utf-8")
+    # docs/README.md shows the logo from the repository's static/, which the
+    # docs' own build does not publish. content/ is served from /help/.
+    logo = docs_site.parent / LOGO
+    if logo.is_file():
+        published = docs_site / "content" / LOGO
+        published.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(logo, published)
     nav = docs_site / "nav" / "root.nav.yml"
     if nav.is_file():
         nav.write_text(filter_nav(nav.read_text("utf-8")), "utf-8")
