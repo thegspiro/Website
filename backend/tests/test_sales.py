@@ -517,3 +517,21 @@ async def test_an_expired_quote_says_so_on_the_board(client) -> None:  # noqa: A
         session.add(Quote(**both, title="Old", valid_until=today - timedelta(days=1)))
         await session.commit()
     assert (await _get(client, "/admin/sales")).count("Expired") == 1
+
+
+@integration
+async def test_a_sale_given_up_on_does_not_go_quiet(client) -> None:  # noqa: ANN001
+    old = utcnow() - timedelta(days=20)
+    item = await _quote(status="quoted", updated_at=old)
+    dept = await _make_department()
+    async with get_sessionmaker()() as session:
+        both = {"department_id": dept, "quote_request_id": item, "sent_at": old}
+        session.add(Quote(**both, title="Setup", status="withdrawn"))
+        await session.commit()
+    await _admin(client)
+    assert "1 gone quiet" in await _get(client, "/admin")
+    [quote] = await _all(Quote)
+    page = f"/admin/quotations/{quote.id}"
+    saved = await _send(client, page, "reason", lost_reason="no_reply", lost_note="")
+    assert saved.status_code == 303
+    assert "gone quiet" not in await _get(client, "/admin")
