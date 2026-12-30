@@ -2,7 +2,8 @@
 
 Tickets waiting on support are grouped by how close their response target is.
 Quote requests and messages have no target, so new ones are a group of their
-own, longest wait first.
+own, longest wait first. Follow-ups that are due, sales that have gone quiet and
+plans about to renew have their own groups too.
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ from sqlalchemy import and_, func, not_, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
+from app.follow_ups import gone_quiet, open_follow_ups, renewals
 from app.models import (
     TICKET_AWAITING_SUPPORT,
     AdminUser,
@@ -30,6 +32,13 @@ from app.support import due_at, overdue_clause, response_targets
 # Rows shown per group; the heading counts all of them.
 GROUP_SIZE = 10
 SOON = timedelta(hours=24)
+# For the summary line when a group has one row.
+SINGULAR = {
+    "inquiries": "inquiry",
+    "tickets": "ticket",
+    "follow-ups": "follow-up",
+    "renewals": "renewal",
+}
 
 
 def span_text(delta: timedelta) -> str:
@@ -174,26 +183,48 @@ async def next_up(session: AsyncSession, now: datetime, user_id: int) -> dict[st
         "more": "/admin/inquiries?status=new",
         **await _inquiries(session, now),
     }
+    follow_ups = {
+        "name": "Follow-ups due",
+        "more": "/admin/follow-ups",
+        **await open_follow_ups(session, now, GROUP_SIZE, due_only=True),
+    }
+    quiet = {
+        "name": "Gone quiet",
+        "more": "/admin/follow-ups#quiet",
+        **await gone_quiet(session, now, GROUP_SIZE),
+    }
+    renewing = {
+        "name": "Renewals soon",
+        "more": "/admin/follow-ups#renewals",
+        **await renewals(session, now, GROUP_SIZE),
+    }
     if targets:
         # NOT (NULL) is NULL, so tickets without a deadline are named here.
         rest = or_(_deadline().is_(None), and_(not_(late), not_(soon)))
         groups = [
             {"name": "Late", "more": "/admin/tickets?overdue=1", **await tickets(late)},
             {"name": "Due within a day", "more": waiting, **await tickets(soon)},
+            follow_ups,
             inquiries,
+            quiet,
+            renewing,
             {"name": "Later", "more": waiting, **await tickets(rest)},
         ]
     else:
         groups = [
             {"name": "Tickets waiting on you", "more": waiting, **await tickets()},
+            follow_ups,
             inquiries,
+            quiet,
+            renewing,
         ]
     groups = [group for group in groups if group["total"]]
     summary = []
     for group in groups:
         words = group["name"].lower()
         if group["total"] == 1:
-            words = words.replace("inquiries", "inquiry").replace("tickets", "ticket")
+            for many, one in SINGULAR.items():
+                words = words.replace(many, one)
         if group["name"] != "Later":
             summary.append(f"{group['total']} {words}")
     return {

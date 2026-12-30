@@ -1,0 +1,15 @@
+{#- The boxes shared by the Follow-up card and the page that shows its errors. -#}
+{% from "_macros.html" import field_error, described %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<input type="hidden" name="target" value="{{ fields.target }}">
+<input type="hidden" name="target_id" value="{{ fields.target_id }}">
+<div class="field{% if field_errors.get('due_on') %} has-error{% endif %}">
+  <label for="due_on">Follow up on</label>
+  <input id="due_on" name="due_on" type="date" required value="{{ fields.due_on }}"{{ described(field_errors, "due_on") }}>
+  {{ field_error(field_errors, "due_on") }}
+</div>
+<div class="field{% if field_errors.get('note') %} has-error{% endif %}">
+  <label for="follow-up-note">What to do <span class="hint">(optional)</span></label>
+  <input id="follow-up-note" name="note" type="text" maxlength="200" value="{{ fields.note }}"{{ described(field_errors, "note") }}>
+  {{ field_error(field_errors, "note") }}
+</div>

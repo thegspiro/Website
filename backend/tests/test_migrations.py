@@ -8,6 +8,7 @@ from sqlalchemy import create_engine, inspect
 from tests.conftest import (
     ATTACHMENT_TABLES,
     EMAIL_TABLES,
+    FOLLOW_UP_TABLES,
     INQUIRY_TABLES,
     PASSKEY_TABLES,
     PORTAL_TABLES,
@@ -77,6 +78,7 @@ def test_portal_downgrade_keeps_phase_1_tables_and_rows(migrated: None) -> None:
                 + RATING_TABLES
                 + INQUIRY_TABLES
                 + PASSKEY_TABLES
+                + FOLLOW_UP_TABLES
             )
             & remaining
         )
@@ -91,6 +93,7 @@ def test_portal_downgrade_keeps_phase_1_tables_and_rows(migrated: None) -> None:
                 + RATING_TABLES
                 + INQUIRY_TABLES
                 + PASSKEY_TABLES
+                + FOLLOW_UP_TABLES
             )
             <= remaining
         )
@@ -287,4 +290,29 @@ def test_passkey_migration_round_trips_and_keeps_accounts(migrated: None) -> Non
     finally:
         with engine.begin() as conn:
             conn.exec_driver_sql("DELETE FROM admin_users WHERE id = 930")
+        engine.dispose()
+
+
+def test_follow_up_migration_round_trips_and_keeps_departments(migrated: None) -> None:
+    engine = create_engine(os.environ["DATABASE_URL_SYNC"])
+    insert = "INSERT INTO follow_ups (department_id, due_on) VALUES (940, '2026-12-31')"
+    try:
+        run_alembic("upgrade", "head")
+        with engine.begin() as conn:
+            conn.exec_driver_sql(
+                "INSERT INTO departments (id, name, department_type, location, hosting,"
+                " admin_notes) VALUES (940, 'Followed FD', 'volunteer', '', 'unknown', '')"
+            )
+            conn.exec_driver_sql(insert)
+        run_alembic("downgrade", "20261225_0011")
+        assert not (set(FOLLOW_UP_TABLES) & _tables())
+        run_alembic("upgrade", "head")
+        with engine.begin() as conn:
+            conn.exec_driver_sql(insert)
+            conn.exec_driver_sql("DELETE FROM departments WHERE id = 940")
+            left = conn.exec_driver_sql("SELECT COUNT(*) FROM follow_ups").scalar_one()
+        assert left == 0
+    finally:
+        with engine.begin() as conn:
+            conn.exec_driver_sql("DELETE FROM departments WHERE id = 940")
         engine.dispose()

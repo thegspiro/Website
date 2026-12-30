@@ -22,6 +22,7 @@ from app.admin_auth import audit, check_csrf, require_admin, utcnow
 from app.admin_nav import admin_nav
 from app.config import Settings, get_settings
 from app.db import get_session
+from app.follow_ups import move_to_department, panel
 from app.mail import (
     delivery_text,
     email_inquiry_reply,
@@ -229,6 +230,7 @@ async def _page(
             "kind": kind.name,
             "kind_label": "quote request" if kind is QUOTE else "message",
             "statuses": kind.statuses,
+            "follow_up": await panel(session, kind.name, item.id, utcnow()),
             "version": record_version(item),
             "thread_version": thread_version(item, replies[-1].id if replies else None),
             "person": person(item),
@@ -754,6 +756,7 @@ async def _convert(
                 created_at=now,
             )
         )
+    await move_to_department(session, kind.name, item.id, dept.id)
     item.ticket_id = ticket.id
     item.status = "closed"
     await audit(

@@ -1,0 +1,18 @@
+{#- The rows of a "Next up" group, on the dashboard and the Follow-ups page. -#}
+{% macro icon(name) %}<svg class="icon" aria-hidden="true" focusable="false"><use href="/static/img/icons.svg#{{ name }}"></use></svg>{% endmacro %}
+{% macro next_rows(rows, priority_labels) %}
+    <ul class="next-list">
+      {% for row in rows %}
+      <li><a class="next-row" href="{{ row.href }}">
+        <span class="next-main"><b>{{ row.title }}</b><span>{{ row.about }}</span></span>
+        <span class="next-tags">
+          {% if row.priority %}<span class="badge prio prio-{{ row.priority }}">{{ priority_labels[row.priority] }}</span>
+          <span class="next-owner{% if not row.owner %} nobody{% endif %}">{{ row.owner or "Nobody yet" }}</span>
+          {% else %}<span class="next-kind">{{ icon(row.icon) }}{{ row.kind }}</span>{% endif %}
+        </span>
+        {% if row.at %}<time class="next-when{% if row.late %} is-late{% endif %}" datetime="{{ row.at.strftime("%Y-%m-%dT%H:%M:%SZ") }}" title="{{ row.at.strftime("%Y-%m-%d %H:%M") }} UTC">{% if row.late %}{{ icon("clock") }}{% endif %}{{ row.when }}</time>
+        {% else %}<span class="next-when{% if row.late %} is-late{% endif %}">{% if row.late %}{{ icon("clock") }}{% endif %}{{ row.when }}</span>{% endif %}
+      </a></li>
+      {% endfor %}
+    </ul>
+{% endmacro %}

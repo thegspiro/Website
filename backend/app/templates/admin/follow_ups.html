@@ -1,0 +1,43 @@
+{% extends "admin/layout.html" %}
+{% from "admin/_next_rows.html" import next_rows %}
+{% block title %}Follow-ups · Admin · The Logbook{% endblock %}
+{% macro more(list) %}{% if list.total > list.rows|length %}<p>Showing the first {{ list.rows|length }} of {{ list.total }}.</p>{% endif %}{% endmacro %}
+{% block admin %}
+<h1>Follow-ups</h1>
+<p>Set one from the page of a quote request, message, quote or department. It shows on the dashboard from its date until you mark it done.</p>
+<h2 id="open">Open</h2>
+{% if open.rows %}
+<table class="admin-table">
+  <thead><tr><th scope="col">Date</th><th scope="col">What to do</th><th scope="col">About</th><th scope="col">Action</th></tr></thead>
+  <tbody>
+  {% for row in open.rows %}
+  <tr>
+    <td class="cell-date" data-label="Date"><time datetime="{{ row.day }}"{% if row.late %} class="is-late"{% endif %}>{{ row.day }}</time>{% if row.late %}<span class="visually-hidden"> (late)</span>{% endif %}</td>
+    <td data-label="What to do"><a href="{{ row.href }}">{{ row.title }}</a></td>
+    <td data-label="About">{{ row.about }}</td>
+    <td data-label="Action">
+      <form class="inline-form" method="post" action="/admin/follow-ups/{{ row.id }}/done">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="from" value="list">
+        <button class="button secondary" type="submit">Done<span class="visually-hidden">: {{ row.title }}</span></button>
+      </form>
+    </td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{{ more(open) }}
+{% else %}<p>None set.</p>{% endif %}
+
+<section aria-labelledby="quiet">
+<h2 id="quiet">Gone quiet</h2>
+<p class="hint">Answered inquiries and sent quotes with nothing new for {{ quiet_days }} days, and quotes about to expire. Set a follow-up to take one off this list until that date. To take it off for good, close the inquiry or withdraw the quote.</p>
+{% if quiet.rows %}{{ next_rows(quiet.rows, priority_labels) }}{{ more(quiet) }}{% else %}<p>None.</p>{% endif %}
+</section>
+
+<section aria-labelledby="renewals">
+<h2 id="renewals">Renewals</h2>
+<p class="hint">Plans that renew in the next {{ renewal_days }} days, or whose date has passed. Move the date on the department's page once it has renewed.</p>
+{% if renewals.rows %}{{ next_rows(renewals.rows, priority_labels) }}{{ more(renewals) }}{% else %}<p>None.</p>{% endif %}
+</section>
+{% endblock %}

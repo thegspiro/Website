@@ -1,0 +1,29 @@
+{#- The Follow-up card on the page of anything that can have one. Expects
+    `follow_up` from app.follow_ups.panel. -#}
+<section class="card stack" id="follow-up">
+  <h2>Follow-up</h2>
+  {% if follow_up.open %}
+  <ul class="follow-ups">
+    {% for row in follow_up.open %}
+    <li>
+      <span><strong{% if row.late %} class="is-late"{% endif %}>Due {{ row.f.due_on.isoformat() }}</strong>{% if row.f.note %}<br>{{ row.f.note }}{% endif %}</span>
+      <form method="post" action="/admin/follow-ups/{{ row.f.id }}/done">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button class="button secondary" type="submit">Done<span class="visually-hidden">: {{ row.f.note or "follow-up due " ~ row.f.due_on.isoformat() }}</span></button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="hint">Pick a date and it shows on your dashboard that day.</p>
+  {% endif %}
+  <details{% if not follow_up.open and follow_up.target != "department" %} open{% endif %}>
+    <summary>{% if follow_up.open %}Set another{% else %}Set a date{% endif %}</summary>
+    <form class="form" method="post" action="/admin/follow-ups">
+      {% with fields = {"target": follow_up.target, "target_id": follow_up.target_id, "due_on": follow_up.default_due, "note": ""}, field_errors = {} %}
+      {% include "admin/_follow_up_fields.html" %}
+      {% endwith %}
+      <button class="button secondary" type="submit">Set follow-up</button>
+    </form>
+  </details>
+</section>

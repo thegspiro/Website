@@ -2,7 +2,7 @@
 {% block title %}Next up · Admin · The Logbook{% endblock %}
 {% block admin %}
 {% from "admin/_bars.html" import bar %}
-{% macro icon(name) %}<svg class="icon" aria-hidden="true" focusable="false"><use href="/static/img/icons.svg#{{ name }}"></use></svg>{% endmacro %}
+{% from "admin/_next_rows.html" import icon, next_rows %}
 <div class="next-head">
   <h1>Next up</h1>
   {% if next_up.summary %}<p>{{ next_up.summary }}</p>{% endif %}
@@ -12,20 +12,7 @@
   {% for group in next_up.groups %}
   <section class="next-group{% if group.name == "Late" %} is-late{% endif %}" aria-labelledby="group-{{ loop.index }}">
     <h2 id="group-{{ loop.index }}">{{ group.name }} <span>{{ group.total }}</span></h2>
-    <ul class="next-list">
-      {% for row in group.rows %}
-      <li><a class="next-row" href="{{ row.href }}">
-        <span class="next-main"><b>{{ row.title }}</b><span>{{ row.about }}</span></span>
-        <span class="next-tags">
-          {% if row.priority %}<span class="badge prio prio-{{ row.priority }}">{{ priority_labels[row.priority] }}</span>
-          <span class="next-owner{% if not row.owner %} nobody{% endif %}">{{ row.owner or "Nobody yet" }}</span>
-          {% else %}<span class="next-kind">{{ icon(row.icon) }}{{ row.kind }}</span>{% endif %}
-        </span>
-        {% if row.at %}<time class="next-when{% if row.late %} is-late{% endif %}" datetime="{{ row.at.strftime("%Y-%m-%dT%H:%M:%SZ") }}" title="{{ row.at.strftime("%Y-%m-%d %H:%M") }} UTC">{% if row.late %}{{ icon("clock") }}{% endif %}{{ row.when }}</time>
-        {% else %}<span class="next-when">{{ row.when }}</span>{% endif %}
-      </a></li>
-      {% endfor %}
-    </ul>
+    {{ next_rows(group.rows, priority_labels) }}
     {% if group.total > group.rows|length %}<p class="next-more"><a href="{{ group.more }}">{{ group.total - group.rows|length }} more</a></p>{% endif %}
   </section>
   {% else %}
@@ -35,6 +22,7 @@
   <p class="next-links">
     <a href="/admin/tickets">All tickets</a>
     <a href="/admin/inquiries">All inquiries</a>
+    <a href="/admin/follow-ups">All follow-ups</a>
     {% if support.unassigned %}<a href="/admin/tickets?status=open&amp;assignee=none">{{ support.unassigned }} open with nobody handling</a>{% endif %}
   </p>
 </div>

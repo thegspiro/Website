@@ -13,10 +13,11 @@ from fastapi import Depends, Request
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.admin_auth import cookie_name, load_session
+from app.admin_auth import cookie_name, load_session, utcnow
 from app.config import Settings, get_settings
 from app.db import get_session
-from app.models import ContactMessage, QuoteRequest, Ticket
+from app.follow_ups import due_clause
+from app.models import ContactMessage, FollowUp, QuoteRequest, Ticket
 
 
 async def admin_nav(
@@ -40,4 +41,9 @@ async def admin_nav(
     waiting = await count(
         select(func.count()).select_from(Ticket).where(Ticket.status.in_(("new", "waiting_on_us")))
     )
-    request.state.admin_nav = {"requests": new_requests, "tickets": waiting}
+    follow_ups = await count(select(func.count()).select_from(FollowUp).where(due_clause(utcnow())))
+    request.state.admin_nav = {
+        "requests": new_requests,
+        "tickets": waiting,
+        "follow_ups": follow_ups,
+    }

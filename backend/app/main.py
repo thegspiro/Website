@@ -25,6 +25,7 @@ from app.ratelimit import close_redis, get_redis
 from app.routes import (
     admin,
     admin_customers,
+    admin_follow_ups,
     admin_inquiries,
     admin_legal,
     admin_passkeys,
@@ -155,6 +156,7 @@ def create_app() -> FastAPI:
     app.include_router(admin_customers.router)
     app.include_router(admin_support.router)
     app.include_router(admin_quotes.router)
+    app.include_router(admin_follow_ups.router)
     app.include_router(admin_legal.router)
     app.include_router(admin_passkeys.router)
     app.include_router(portal_api.router)

@@ -643,3 +643,33 @@ class TicketRating(Base):
     comment: Mapped[str] = mapped_column(String(1000), default="", server_default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class FollowUp(Base):
+    """A date an admin set to get back to someone, with a short note. Exactly
+    one of the four target columns is set. Seen by admins only."""
+
+    __tablename__ = "follow_ups"
+    __table_args__ = (Index("ix_follow_ups_open", "done_at", "due_on"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    quote_request_id: Mapped[int | None] = mapped_column(
+        ForeignKey("quote_requests.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    contact_message_id: Mapped[int | None] = mapped_column(
+        ForeignKey("contact_messages.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    quote_id: Mapped[int | None] = mapped_column(
+        ForeignKey("quotes.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    department_id: Mapped[int | None] = mapped_column(
+        ForeignKey("departments.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    due_on: Mapped[date] = mapped_column(Date)
+    note: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    created_by: Mapped[int | None] = mapped_column(
+        ForeignKey("admin_users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    # Set once it is dealt with; NULL while it is open.
+    done_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

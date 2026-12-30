@@ -17,6 +17,7 @@ from app.admin_auth import audit, check_csrf, require_admin, utcnow
 from app.admin_nav import admin_nav
 from app.config import Settings, get_settings
 from app.db import get_session
+from app.follow_ups import panel
 from app.models import Department, Quote, QuoteItem
 from app.quotes import (
     ITEM_KIND_LABELS,
@@ -153,6 +154,7 @@ async def _quote_page(
             "money": money,
             "hours_minutes": hours_minutes(items),
             "expired": bool(quote and is_expired(quote, today)),
+            "follow_up": (await panel(session, "quotation", quote.id, utcnow()) if quote else None),
             "today": today.isoformat(),
         },
         status_code=status_code,
