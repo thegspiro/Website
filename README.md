@@ -321,7 +321,9 @@ python3 scripts/refresh_screenshots.py /path/to/the-logbook
 
 The small `clip-` pictures on Home and the `crop-` pictures on Home and Features
 are cut out of those screenshots at fixed positions, so check them after a
-refresh and adjust `CLIPS`, `CROPS` and `PHONE_CROPS` in the script if the app's layout moved.
+refresh and adjust `CLIPS`, `CROPS` and `PHONE_CROPS` in the script if the
+app's layout moved. `static/img/share.png` is the picture other sites show for a
+link to ours: the station drawing beside the site's name, 1200 by 630.
 
 The cutaway fire station is drawn by a script (standard library only). Each room
 stands for one module. To change the drawing, edit the script and run it; it
@@ -536,8 +538,9 @@ value wherever one differs. `site.css` (admin and attachment pages) imports it.
 `public.css` adds the public pages' look on top of `site.css`; their colours,
 square corners and font (Public Sans) are the `.site-look` values in
 `tokens.css`, which the shared header and footer use on /help too. The portal
-links `tokens.css` from `frontend/index.html` and maps its Tailwind `brand`
-colours onto it in `frontend/src/index.css`. Change a value there, not in the
+has the same look: `frontend/index.html` links `tokens.css` and puts
+`site-look` on the body, and `frontend/src/index.css` maps Tailwind's colours,
+corners and font onto those values. Change a value there, not in the
 stylesheets that use it. Keep every text colour at 7:1
 contrast or better on the surfaces it sits on. A backend test fails if a
 stylesheet or template uses a token that `tokens.css` does not define.
