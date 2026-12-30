@@ -156,6 +156,14 @@ def test_apply_overlay(tmp_path: Path) -> None:
     assert (docs_site / "content" / "videos" / "quick-tips.md").is_file()
 
 
+def test_the_logo_the_reference_index_shows_is_published(tmp_path: Path) -> None:
+    docs_site = _docs_site(tmp_path)
+    (tmp_path / "static").mkdir()
+    (tmp_path / "static" / "logo.png").write_bytes(b"logo")
+    apply_overlay(docs_site, overlay_files(get_settings()))
+    assert (docs_site / "content" / "static" / "logo.png").read_bytes() == b"logo"
+
+
 def test_apply_overlay_refuses_a_docs_site_it_does_not_expect(tmp_path: Path) -> None:
     files = overlay_files(get_settings())
     docs_site = _docs_site(tmp_path)

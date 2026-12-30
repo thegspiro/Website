@@ -3,6 +3,8 @@ and pages that keep working without script or style attributes."""
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from tests.test_portal import _make_department
@@ -91,3 +93,18 @@ async def test_sidebar_counts_skip_a_made_up_cookie(db) -> None:  # noqa: ANN001
     async with get_sessionmaker()() as session:
         await admin_nav(request, session, settings)
     assert not hasattr(request.state, "admin_nav")
+
+
+async def test_department_fields_are_named_by_their_own_labels(client) -> None:  # noqa: ANN001
+    # The "Support hours" card and the "Hours" field once shared an id, so
+    # clicking the field's label did nothing.
+    await _admin(client)
+    dept_id = await _make_department()
+    html = (await client.get(f"/admin/departments/{dept_id}")).text
+    ids = re.findall(r'\sid="([^"]+)"', html)
+    assert len(ids) == len(set(ids)), sorted({i for i in ids if ids.count(i) > 1})
+    fields = set(re.findall(r'<(?:input|select|textarea)\b[^>]*\sid="([^"]+)"', html))
+    assert set(re.findall(r'<label for="([^"]+)"', html)) <= fields
+    assert "hours-bought" in fields and 'name="hours"' in html
+    # The dashboard and the form's redirect still link to the card.
+    assert '<div class="card stack" id="hours">' in html
