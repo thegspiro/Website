@@ -544,6 +544,11 @@ The lost sales upgrade (migration `20261230_0014`) adds two empty columns to
 quotes and to quote requests. Rolling it back (`alembic downgrade
 20261230_0013`) deletes the reasons saved in them.
 
+The price list upgrade (migration `20261230_0015`) adds an empty table and marks
+every existing quote line as paid once, so no total changes. Rolling it back
+(`alembic downgrade 20261230_0014`) deletes the price list and which lines
+repeat; the lines and totals stay.
+
 ### Server commands
 
 ```sh
