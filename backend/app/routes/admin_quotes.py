@@ -517,7 +517,9 @@ async def copy_quote(
     items = await quote_items(session, original.id)
     copy = Quote(
         department_id=original.department_id,
-        quote_request_id=original.quote_request_id,
+        # A copy of an accepted quote is a new sale, such as next year's
+        # renewal. Any other copy is another try at the same one.
+        quote_request_id=None if original.status == "accepted" else original.quote_request_id,
         status="draft",
         title=original.title,
         note=original.note,

@@ -20,6 +20,7 @@
         {% if c.cents is not none %}<strong>{{ money(c.cents) }}</strong>{% endif %}
         <span class="sales-foot">
           {% if c.waiting and stage.key == "sent" %}<em class="is-late">They wrote back</em>
+          {% elif c.expired %}<em class="is-late">Expired</em>
           {% elif c.next %}<em{% if c.late %} class="is-late"{% endif %}>Follow up {{ c.next.isoformat() }}</em>
           {% elif stage.key == "new" or c.waiting %}<em>Not answered yet</em>
           {% else %}<em class="is-missing">No follow-up set</em>{% endif %}
