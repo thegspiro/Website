@@ -24,6 +24,7 @@ from app.ratelimit import get_redis, hit
 from app.security import check_form_token, client_ip, ip_hash, make_form_token
 from app.support import PRIORITY_LABELS, response_targets
 from app.turnstile import verify_turnstile
+from app.videos import home_videos
 from app.web import local_markdown, render
 
 router = APIRouter()
@@ -159,6 +160,7 @@ async def home(request: Request, session: AsyncSession = Depends(get_session)) -
             "module_titles": module_titles,
             "stats": (content["repo_stats"].data if "repo_stats" in content else None),
             "latest": await _latest_release(session),
+            "videos": home_videos(),
         },
     )
 

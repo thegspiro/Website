@@ -1,8 +1,9 @@
 {% extends "base.html" %}
-{% from "_visuals.html" import icon, crop, clip, ask, tour, demo %}
+{% from "_visuals.html" import icon, crop, clip, ask, tour, demo, play_link %}
 {% set overview_video = "2IpX0L0YqGU" %}
 {% block title %}The Logbook: free, open-source fire department software{% endblock %}
 {% block description %}Free, open-source software for fire and EMS departments. Training, shifts, apparatus, inventory, meetings and elections in one system your department owns.{% endblock %}
+{% block head %}<script src="/static/js/videos.js" defer></script>{% endblock %}
 {% block main %}
 {# Radio buttons pick the module, so this works without any script and with
    the arrow keys. They come before the drawing, the tabs and the panels
@@ -47,6 +48,8 @@
     {% endfor %}
   </div>
 </div>
+
+{% if videos %}{% include "_videos.html" %}{% endif %}
 
 <section class="band-line">
   <div class="wrap">
@@ -104,7 +107,11 @@
     {# "Watch the video" jumps here, not to the section: on phones the text
        above would otherwise fill the screen. #}
     <div id="overview">
-      <iframe class="video" src="https://www.youtube-nocookie.com/embed/{{ overview_video }}?rel=0" title="The Logbook overview video" width="1280" height="720" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="fullscreen; encrypted-media; picture-in-picture"></iframe>
+      <div class="video">
+        {% call play_link(overview_video, "The Logbook overview") %}
+          <img src="/static/img/station/station.svg" width="1067" height="774" alt="" loading="lazy" decoding="async">
+        {% endcall %}
+      </div>
       <p><a href="https://www.youtube.com/watch?v={{ overview_video }}">Watch the overview on YouTube</a></p>
     </div>
   </div>

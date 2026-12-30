@@ -89,6 +89,44 @@
 .entry-lands img { max-width: 100%; height: auto; }
 .demo-note { margin: 0; padding-top: 1.5rem; border-top: 1px solid var(--border); color: var(--text-muted); }
 
+/* Home: the short videos, in a row that scrolls sideways. The row's padding
+   leaves room for the focus outline, which it would otherwise cut off. */
+.modules + .shorts { border-top: 1.5px solid var(--rule); }
+.shorts-head { display: flex; justify-content: space-between; align-items: end; gap: var(--space-8); margin-bottom: var(--space-6); }
+.shorts .section-title { margin-bottom: var(--space-3); }
+.shorts-head p { margin: 0; max-width: 44rem; color: var(--text-2); }
+.shorts-arrows { display: flex; gap: var(--space-2); }
+.shorts-arrows[hidden] { display: none; }
+.shorts-arrow { display: grid; place-items: center; width: 3.25rem; height: 3.25rem; padding: 0; border: 1.5px solid var(--rule); border-radius: var(--radius); background: var(--surface); color: var(--text); cursor: pointer; }
+.shorts-arrow:hover { background: var(--ink); color: var(--on-ink); }
+.shorts-arrow[aria-disabled="true"] { border-color: var(--border-strong); background: transparent; color: var(--border-strong); cursor: default; }
+.shorts-arrow .icon { width: 1.6rem; height: 1.6rem; }
+.shorts-back .icon { transform: rotate(90deg); }
+.shorts-next .icon { transform: rotate(-90deg); }
+.shorts-list { list-style: none; display: grid; grid-auto-flow: column; grid-auto-columns: calc((100% - 3 * var(--space-6)) / 4); gap: var(--space-6); margin: 0 -6px; padding: 6px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scroll-padding: 0 6px; }
+/* position: the hidden words for screen readers stay inside their card. */
+.shorts-list > li { position: relative; min-width: 0; scroll-snap-align: start; }
+.short-frame { aspect-ratio: 9 / 16; }
+.video { aspect-ratio: 16 / 9; }
+.video-play { position: relative; display: block; width: 100%; height: 100%; padding: 0; border: 1.5px solid var(--rule); border-radius: var(--radius); background: var(--ink); color: var(--on-ink); font: inherit; cursor: pointer; overflow: hidden; }
+.video-play[hidden] { display: none; }
+.video-play img { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* The overview's cover is the station drawing, whose lines need a light
+   ground in both themes. */
+.video .video-play { background: var(--on-ink); }
+.video .video-play img { object-fit: contain; }
+.short-blank { position: absolute; inset: 0; padding: var(--space-6) var(--space-5); font-size: var(--text-3xl); font-weight: 750; line-height: var(--leading-tight); letter-spacing: var(--tracking-tight); text-align: left; }
+.video-button { position: absolute; left: var(--space-4); bottom: var(--space-4); display: grid; place-items: center; width: 3.5rem; height: 3.5rem; border: 1.5px solid var(--on-brand); border-radius: var(--radius); background: var(--brand); color: var(--on-brand); }
+.video-play:hover .video-button { background: var(--brand-dark); }
+.video-button .icon { width: 1.6rem; height: 1.6rem; vertical-align: 0; }
+.short-frame iframe, .video iframe { display: block; width: 100%; height: 100%; border: 1.5px solid var(--rule); border-radius: var(--radius); background: var(--ink); }
+.shorts-list h3 { margin: var(--space-4) 0 0; font-size: var(--text-xl); }
+.shorts-list p { margin: var(--space-1) 0 0; color: var(--text-2); }
+.short-words summary { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; font-weight: 650; color: var(--link); cursor: pointer; list-style: none; text-decoration: underline; text-underline-offset: 0.2em; }
+.short-words summary::-webkit-details-marker { display: none; }
+.short-words summary::after { content: ""; flex: none; width: 0.5rem; height: 0.5rem; margin: 0 0.2rem 0.25rem; border: solid; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.short-words[open] summary::after { margin-bottom: -0.2rem; transform: rotate(225deg); }
+
 .more-modules { display: grid; grid-template-columns: 1fr 2fr; gap: var(--space-12); }
 .module-names { list-style: none; margin: 0 0 var(--space-8); padding: 0; columns: 2; column-gap: var(--space-10); }
 .module-names li { break-inside: avoid; padding: 0.6rem 0; border-top: 1px solid var(--border); font-weight: 600; }
@@ -101,7 +139,6 @@
 .facts .icon { width: 2rem; height: 2rem; stroke-width: 1.5; vertical-align: 0; color: var(--link); }
 .own-data p { margin: var(--space-2) 0 0; }
 .release-note { color: var(--text-muted); font-size: 0.95rem; }
-.video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; margin: 0; border: 1.5px solid var(--rule); border-radius: var(--radius); background: var(--ink); }
 
 /* Closing band. The footer's own rule would double the edge. */
 .cta-band { background: var(--brand); color: var(--on-brand); padding: 4rem 0; }
@@ -225,6 +262,7 @@
   .module-panels { min-height: 28rem; }
   .entry { grid-template-columns: minmax(0, 1fr); gap: var(--space-5); }
   .entry-lands { gap: var(--space-5); }
+  .shorts-list { grid-auto-columns: calc((100% - 2 * var(--space-6)) / 2.6); }
   .more-modules, .own-data, .form-layout { grid-template-columns: minmax(0, 1fr); gap: var(--space-8); }
   .more-modules .section-title { margin: 0; }
   .form-picture { display: none; }
@@ -235,6 +273,9 @@
 }
 @media (max-width: 47rem) {
   .actions .button { flex: 1 1 100%; }
+  /* Swiped by hand, out to the screen's edges, with the next card in view. */
+  .shorts-arrows { display: none; }
+  .shorts-list { grid-auto-columns: 72%; gap: var(--space-4); margin: 0 -1.25rem; padding: 6px 1.25rem; scroll-padding: 0 1.25rem; }
   .cta-band .button { width: 100%; }
   /* The tabs under the drawing name the rooms; painted labels would be too
      small to read. */
