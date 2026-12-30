@@ -549,6 +549,10 @@ every existing quote line as paid once, so no total changes. Rolling it back
 (`alembic downgrade 20261230_0014`) deletes the price list and which lines
 repeat; the lines and totals stay.
 
+The history upgrade (migration `20261230_0016`) adds one empty table. Rolling it
+back (`alembic downgrade 20261230_0015`) deletes the calls and notes written
+down since.
+
 ### Server commands
 
 ```sh
