@@ -1,0 +1,20 @@
+{% extends "admin/layout.html" %}
+{% set heading = "Change a note" if note else "Add a note" %}
+{% block title %}{{ heading }} · Admin · The Logbook{% endblock %}
+{% block admin %}
+<p><a href="/admin/departments/{{ dept.id }}#history">Back to {{ dept.name }} without saving</a></p>
+<h1>{{ heading }}</h1>
+{% if note_errors %}<div class="notice" role="alert">It was not saved yet. Check the marked {{ "box" if note_errors|length == 1 else "boxes" }}.</div>{% endif %}
+<form class="form stack" method="post" action="{% if note %}/admin/notes/{{ note.id }}{% else %}/admin/departments/{{ dept.id }}/notes{% endif %}" novalidate>
+  {% if note %}<input type="hidden" name="version" value="{{ version }}">{% endif %}
+  {% include "admin/_note_fields.html" %}
+  <button class="button" type="submit">Save</button>
+</form>
+{% if note %}
+<form class="inline-form" method="post" action="/admin/notes/{{ note.id }}/delete">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="version" value="{{ version }}">
+  <button class="button secondary" type="submit">Delete this note</button>
+</form>
+{% endif %}
+{% endblock %}

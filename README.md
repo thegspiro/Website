@@ -196,6 +196,11 @@ page to move them to the portal; once they sign up, they get the usual notices.
   expire within 2 days or already have. One with a follow-up set is left out
   until that is done. **Renewals** are plans whose renewal date is within 30
   days or has passed. Dates are in UTC.
+- **History** (on a department's page): their inquiries, quotes, tickets, done
+  follow-ups and bought hours in one dated list, newest first. Write down a
+  call, meeting or email there too, and change or delete it later; only admins
+  see these notes. An inquiry is listed when it became one of their tickets or
+  quotes, or came from the address of one of their contacts. Dates are in UTC.
 - **Follow-up on quiet tickets:** a ticket set to "Waiting on customer" with
   no new message for `TICKET_REMINDER_DAYS` (7 by default) gets one reminder
   email to the department. If they still have not replied by
@@ -543,6 +548,10 @@ The price list upgrade (migration `20261230_0015`) adds an empty table and marks
 every existing quote line as paid once, so no total changes. Rolling it back
 (`alembic downgrade 20261230_0014`) deletes the price list and which lines
 repeat; the lines and totals stay.
+
+The history upgrade (migration `20261230_0016`) adds one empty table. Rolling it
+back (`alembic downgrade 20261230_0015`) deletes the calls and notes written
+down since.
 
 ### Server commands
 

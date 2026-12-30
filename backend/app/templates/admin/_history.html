@@ -1,0 +1,15 @@
+{#- A department's history, on its page and on the full list. Expects
+    `entries` from app.history.department_history. -#}
+{% from "admin/_next_rows.html" import icon %}
+<ol class="history">
+  {% for e in entries %}
+  <li>
+    <time datetime="{{ e.day }}">{{ e.day }}</time>
+    <div>
+      <p class="history-kind">{{ icon(e.icon) }}{{ e.label }}{% if e.edit %} · <a href="{{ e.edit }}">Change<span class="visually-hidden"> this {{ e.label|lower }} from {{ e.day }}</span></a>{% endif %}</p>
+      {% if e.title %}<p>{% if e.href %}<a href="{{ e.href }}">{{ e.title }}</a>{% else %}{{ e.title }}{% endif %}{% if e.about %} <span class="hint">· {{ e.about }}</span>{% endif %}</p>{% endif %}
+      {% if e.text %}<p class="message-body">{{ e.text|truncate(400, leeway=80) }}</p>{% endif %}
+    </div>
+  </li>
+  {% endfor %}
+</ol>

@@ -32,6 +32,7 @@ from app.config import Settings, get_settings
 from app.db import get_session
 from app.follow_ups import panel
 from app.forms import PHONE_RE, Text, _email, errors_by_field
+from app.history import NOTE_KIND_LABELS, department_history
 from app.mail import (
     delivery_text,
     email_only_contact,
@@ -86,6 +87,8 @@ router = APIRouter(prefix="/admin", dependencies=[Depends(admin_nav)])
 
 NO_STORE = {"Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow"}
 PAGE_SIZE = 50
+# How much of its history a department's own page shows.
+HISTORY_SHOWN = 10
 TICKET_LABELS = {
     "new": "New",
     "waiting_on_us": "Waiting on you",
@@ -333,6 +336,7 @@ async def _department_page(
             )
         ).scalars()
     )
+    entries, older = await department_history(session, dept.id, TICKET_LABELS, limit=HISTORY_SHOWN)
     values = dept_values or {
         "name": dept.name,
         "department_type": dept.department_type,
@@ -348,6 +352,9 @@ async def _department_page(
             "dept": dept,
             "version": department_version(dept),
             "follow_up": await panel(session, "department", dept.id, utcnow()),
+            "entries": entries,
+            "older": older,
+            "note_kinds": NOTE_KIND_LABELS,
             "values": values,
             "errors": dept_errors or {},
             "contacts": [{"c": c, "state": _contact_state(c, pending.get(c.id))} for c in contacts],

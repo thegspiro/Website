@@ -10,6 +10,7 @@ from tests.conftest import (
     EMAIL_TABLES,
     FOLLOW_UP_TABLES,
     INQUIRY_TABLES,
+    NOTE_TABLES,
     PASSKEY_TABLES,
     PORTAL_TABLES,
     PRICE_TABLES,
@@ -81,6 +82,7 @@ def test_portal_downgrade_keeps_phase_1_tables_and_rows(migrated: None) -> None:
                 + PASSKEY_TABLES
                 + FOLLOW_UP_TABLES
                 + PRICE_TABLES
+                + NOTE_TABLES
             )
             & remaining
         )
@@ -97,6 +99,7 @@ def test_portal_downgrade_keeps_phase_1_tables_and_rows(migrated: None) -> None:
                 + PASSKEY_TABLES
                 + FOLLOW_UP_TABLES
                 + PRICE_TABLES
+                + NOTE_TABLES
             )
             <= remaining
         )
@@ -394,3 +397,11 @@ def test_price_list_migration_round_trips_and_keeps_items(migrated: None) -> Non
         with engine.begin() as conn:
             conn.exec_driver_sql("DELETE FROM departments WHERE id = 960")
         engine.dispose()
+
+
+def test_department_notes_migration_round_trips(migrated: None) -> None:
+    before = _tables()
+    run_alembic("downgrade", "20261230_0015")
+    assert before - _tables() == set(NOTE_TABLES)
+    run_alembic("upgrade", "head")
+    assert _tables() == before
