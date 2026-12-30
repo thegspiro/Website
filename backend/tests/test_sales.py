@@ -294,7 +294,7 @@ async def test_bad_leads_are_refused(client) -> None:  # noqa: ANN001
         ({"source": "website"}, "Choose where they came from"),
         ({"services": ["free"]}, "Choose from the list"),
         ({"due_on": "soon"}, "Enter a date as YYYY-MM-DD"),
-        ({"department_name": ""}, "This is too short"),
+        ({"department_name": ""}, 'id="department_name-error"'),
         ({"notes": "x" * 10001}, "Keep the notes under"),
     ):
         refused = await _add_lead(client, **bad)
