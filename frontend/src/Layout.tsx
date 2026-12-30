@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useNavigate } from 'react-router';
 import { AccountChangedError, useAuth } from './auth';
 
 function tabClass({ isActive }: { isActive: boolean }): string {
-  const base = 'inline-flex items-center gap-2 border-b-[3px] px-3 py-3 font-semibold no-underline';
+  const base = 'inline-flex items-center gap-2 border-b-[3px] px-2 py-3 font-semibold no-underline sm:px-3';
   return isActive
     ? `${base} border-brand text-brand dark:border-red-300 dark:text-red-200`
     : `${base} border-transparent text-slate-700 hover:border-slate-300 hover:text-slate-900 dark:text-slate-200 dark:hover:text-white`;
@@ -11,7 +11,7 @@ function tabClass({ isActive }: { isActive: boolean }): string {
 
 function TabIcon({ name }: { name: string }) {
   return (
-    <svg className="size-4" aria-hidden="true" focusable="false">
+    <svg className="hidden size-4 sm:block" aria-hidden="true" focusable="false">
       <use href={`/static/img/icons.svg#${name}`} />
     </svg>
   );
@@ -73,7 +73,7 @@ export function Layout() {
           )}
         </div>
         {me ? (
-          <nav aria-label="Portal" className="mx-auto mt-1 flex max-w-5xl flex-wrap gap-1 px-1">
+          <nav aria-label="Portal" className="mx-auto mt-1 flex max-w-5xl flex-wrap gap-1 px-2 sm:px-1">
             <NavLink to="/" end className={tabClass}>
               <TabIcon name="layout-dashboard" />
               Home
