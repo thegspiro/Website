@@ -17,7 +17,7 @@
   {% else %}
   <p class="hint">Pick a date and it shows on your dashboard that day.</p>
   {% endif %}
-  <details{% if not follow_up.open %} open{% endif %}>
+  <details{% if not follow_up.open and follow_up.target != "department" %} open{% endif %}>
     <summary>{% if follow_up.open %}Set another{% else %}Set a date{% endif %}</summary>
     <form class="form" method="post" action="/admin/follow-ups">
       {% with fields = {"target": follow_up.target, "target_id": follow_up.target_id, "due_on": follow_up.default_due, "note": ""}, field_errors = {} %}
