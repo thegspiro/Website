@@ -41,6 +41,11 @@ LEAD_FIELDS = (
     "services",
 )
 
+LEAD_EMPTY = {
+    "department_name": "Enter the department's name",
+    "contact_name": "Enter the name of the person you talked to",
+}
+
 
 @router.get("/sales", response_class=HTMLResponse)
 async def sales_board(
@@ -153,7 +158,7 @@ def _check(values: dict[str, Any]) -> tuple[LeadForm | None, dict[str, str]]:
     try:
         return LeadForm(**{k: values[k] for k in LEAD_FIELDS if k in values}), {}
     except ValidationError as exc:
-        errors = errors_by_field(exc)
+        errors = errors_by_field(exc, LEAD_EMPTY)
         if "form" in errors:  # neither an email nor a phone number
             errors["email"] = errors.pop("form")
         return None, errors
