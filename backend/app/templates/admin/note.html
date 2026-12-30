@@ -5,8 +5,7 @@
 <p><a href="/admin/departments/{{ dept.id }}#history">Back to {{ dept.name }} without saving</a></p>
 <h1>{{ heading }}</h1>
 {% if note_errors %}<div class="notice" role="alert">It was not saved yet. Check the marked {{ "box" if note_errors|length == 1 else "boxes" }}.</div>{% endif %}
-<div class="stack">
-<form class="form" method="post" action="{% if note %}/admin/notes/{{ note.id }}{% else %}/admin/departments/{{ dept.id }}/notes{% endif %}" novalidate>
+<form class="form stack" method="post" action="{% if note %}/admin/notes/{{ note.id }}{% else %}/admin/departments/{{ dept.id }}/notes{% endif %}" novalidate>
   {% if note %}<input type="hidden" name="version" value="{{ version }}">{% endif %}
   {% include "admin/_note_fields.html" %}
   <button class="button" type="submit">Save</button>
@@ -18,5 +17,4 @@
   <button class="button secondary" type="submit">Delete this note</button>
 </form>
 {% endif %}
-</div>
 {% endblock %}
