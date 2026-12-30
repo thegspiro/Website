@@ -12,6 +12,7 @@ from typing import Any
 
 from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.models import (
     ContactMessage,
@@ -92,19 +93,40 @@ def parse_due(text: str, now: datetime) -> date:
     return day
 
 
+def _set_elsewhere(follow_up: FollowUp, shown_on: Target) -> dict[str, str] | None:
+    """The page it was set on, if that is not the one showing it."""
+    target, item_id = target_of(follow_up)
+    if target is shown_on:
+        return None
+    label = "their request" if target.name == "quote" else f"quote #{item_id}"
+    return {"href": target.path(item_id), "label": label}
+
+
 async def panel(session: AsyncSession, name: str, item_id: int, now: datetime) -> dict[str, Any]:
-    """What the Follow-up card on an item's page shows."""
+    """What the Follow-up card on an item's page shows. A request and the
+    quotes written for it are one sale, so each shows the others' too."""
+    target = TARGETS[name]
+    wanted = target.column == item_id
+    if name == "quotation":
+        request_id = select(Quote.quote_request_id).where(Quote.id == item_id).scalar_subquery()
+        wanted = or_(wanted, FollowUp.quote_request_id == request_id)
+    elif name == "quote":
+        quotes = select(Quote.id).where(Quote.quote_request_id == item_id)
+        wanted = or_(wanted, FollowUp.quote_id.in_(quotes))
     open_ones = (
         await session.execute(
             select(FollowUp)
-            .where(TARGETS[name].column == item_id, FollowUp.done_at.is_(None))
+            .where(wanted, FollowUp.done_at.is_(None))
             .order_by(FollowUp.due_on, FollowUp.id)
         )
     ).scalars()
     return {
         "target": name,
         "target_id": item_id,
-        "open": [{"f": f, "late": is_late(f.due_on, now)} for f in open_ones],
+        "open": [
+            {"f": f, "late": is_late(f.due_on, now), "on": _set_elsewhere(f, target)}
+            for f in open_ones
+        ],
         "default_due": (now.date() + timedelta(days=DEFAULT_DAYS)).isoformat(),
     }
 
@@ -199,11 +221,25 @@ async def open_follow_ups(
     return {"rows": rows, "total": await _count(session, query)}
 
 
+def _same_sale(target: Target) -> Any:
+    """Follow-ups on the item, or on the other half of its sale: the request a
+    quote answers, or the quotes written for a request."""
+    own = target.column == target.model.id
+    if target.model is Quote:
+        # Never true for a quote without a request, whose link is NULL.
+        return or_(own, FollowUp.quote_request_id == Quote.quote_request_id)
+    if target.model is QuoteRequest:
+        other = aliased(Quote)
+        quotes = select(other.id).where(other.quote_request_id == QuoteRequest.id)
+        return or_(own, FollowUp.quote_id.in_(quotes.correlate(QuoteRequest)))
+    return own
+
+
 def _no_open_follow_up(target: Target) -> Any:
     """One that has a date set is not quiet: it comes back on that date."""
     return (
         ~select(FollowUp.id)
-        .where(target.column == target.model.id, FollowUp.done_at.is_(None))
+        .where(_same_sale(target), FollowUp.done_at.is_(None))
         .correlate(target.model)
         .exists()
     )
@@ -212,7 +248,7 @@ def _no_open_follow_up(target: Target) -> Any:
 def _last_done(target: Target) -> Any:
     return (
         select(func.max(FollowUp.done_at))
-        .where(target.column == target.model.id)
+        .where(_same_sale(target))
         .correlate(target.model)
         .scalar_subquery()
     )
