@@ -98,7 +98,7 @@ export function QuotePage() {
       <section className="card overflow-x-auto" aria-label="Items">
         <table className="w-full text-left">
           <thead>
-            <tr className="border-b border-slate-200 text-sm text-slate-600 dark:border-slate-700 dark:text-slate-300">
+            <tr className="border-b border-rule text-sm text-muted">
               <th scope="col" className="py-2 pr-3">
                 Item
               </th>
@@ -115,7 +115,7 @@ export function QuotePage() {
           </thead>
           <tbody>
             {items.map((item, index) => (
-              <tr key={index} className="border-b border-slate-100 dark:border-slate-800">
+              <tr key={index} className="border-b border-line">
                 <td className="py-2 pr-3">
                   {item.description}
                   {item.kind === 'hours' && <span className="hint"> · support hours</span>}
@@ -131,7 +131,7 @@ export function QuotePage() {
               <th scope="row" colSpan={3} className="pt-3 text-right">
                 Total
               </th>
-              <td className="pt-3 text-right text-xl font-extrabold">{money(quote.total_cents)}</td>
+              <td className="pt-3 pl-3 text-right text-xl font-bold">{money(quote.total_cents)}</td>
             </tr>
           </tfoot>
         </table>

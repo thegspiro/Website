@@ -1,44 +1,74 @@
 @import 'tailwindcss';
 
-/* The Logbook's brand tokens. The values live in the site's shared
-   tokens.css (linked from index.html); the fallbacks keep the portal on brand
-   if that file ever fails to load. */
+/* The portal has the look of the public pages. Its colours, corners and type
+   come from the .site-look values in the site's shared tokens.css (index.html
+   links it and puts that class on the body), which also change with the
+   device's dark setting. The fallbacks keep the portal readable if that file
+   ever fails to load. */
 @theme inline {
-  --color-brand: var(--brand, #991b1b);
-  --color-brand-light: var(--brand-light, #b91c1c);
-  --color-brand-dark: var(--brand-dark, #7f1d1d);
+  --color-brand: var(--brand, #a50f19);
+  --color-brand-dark: var(--brand-dark, #7d0a13);
+  --color-link: var(--link, #8f0d17);
+  --color-page: var(--bg, #ffffff);
+  --color-surface: var(--surface, #ffffff);
+  --color-surface-2: var(--surface-2, #f1f5f9);
+  --color-band: var(--band, #e4ebf3);
+  --color-ink: var(--text, #14233a);
+  --color-ink-2: var(--text-2, #2c3d56);
+  --color-muted: var(--text-muted, #3d4c63);
+  --color-line: var(--border, #cdd6e1);
+  --color-line-strong: var(--border-strong, #64748b);
+  --color-rule: var(--rule, #14233a);
+  --color-field: var(--input-bg, #ffffff);
+  --color-field-line: var(--input-border, #64748b);
+  --radius-md: var(--radius, 4px);
+  --radius-lg: var(--radius, 4px);
+  --font-sans: var(--font-site, 'Public Sans', system-ui, sans-serif);
+}
+
+/* The same file the rest of the site uses, so it is downloaded once. */
+@font-face {
+  font-family: 'Public Sans';
+  src: url('/static/fonts/public-sans.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
 }
 
 @layer base {
   body {
-    @apply bg-slate-50 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100;
+    @apply bg-page text-ink antialiased;
+  }
+  h1,
+  h2,
+  h3 {
+    @apply tracking-tight;
   }
   a {
-    @apply text-brand underline underline-offset-2 hover:text-brand-dark dark:text-red-300 dark:hover:text-red-200;
+    @apply text-link underline underline-offset-2 hover:decoration-2;
   }
   :focus-visible {
-    @apply outline-2 outline-offset-2 outline-brand dark:outline-red-300;
+    @apply outline-2 outline-offset-2 outline-link;
   }
 }
 
 @layer components {
   .button {
-    @apply inline-flex items-center justify-center rounded-md bg-brand px-4 py-2 font-semibold text-white no-underline hover:bg-brand-dark hover:text-white disabled:cursor-not-allowed disabled:opacity-60;
+    @apply inline-flex min-h-11 items-center justify-center rounded-md bg-brand px-4 py-2 font-semibold text-white no-underline hover:bg-brand-dark hover:text-white disabled:cursor-not-allowed disabled:opacity-60;
   }
   .button-secondary {
-    @apply inline-flex items-center justify-center rounded-md border-2 border-brand bg-white px-4 py-2 font-semibold text-brand no-underline hover:bg-red-50 dark:border-red-300 dark:bg-transparent dark:text-red-200 dark:hover:bg-slate-900;
+    @apply inline-flex min-h-11 items-center justify-center rounded-md border-2 border-line-strong bg-transparent px-4 py-2 font-semibold text-ink no-underline hover:border-ink hover:bg-surface-2;
   }
   .card {
-    @apply rounded-lg border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-900;
+    @apply rounded-lg border border-line bg-surface p-5;
   }
   .label {
     @apply mb-1 block font-semibold;
   }
   .input {
-    @apply block w-full rounded-md border border-slate-400 bg-white px-3 py-2 text-slate-900 dark:border-slate-500 dark:bg-slate-950 dark:text-slate-100;
+    @apply block w-full rounded-md border border-field-line bg-field px-3 py-2 text-ink;
   }
   .hint {
-    @apply text-sm text-slate-600 dark:text-slate-300;
+    @apply text-sm text-muted;
   }
   .alert {
     @apply mb-4 rounded-md border border-red-300 bg-red-50 px-4 py-3 text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-100;
