@@ -16,7 +16,28 @@
   {% else %}
   <div class="prose split">{{ buyer_faq }}</div>
   {% endif %}
-  {% if item %}
+  {% if sections %}
+  <nav class="on-page" aria-labelledby="on-page-title">
+    <h2 id="on-page-title">On this page</h2>
+    <ul>
+      {% for s in sections %}<li><a href="#{{ s.anchor }}">{{ s.title }}</a></li>{% endfor %}
+    </ul>
+  </nav>
+  {% if intro %}<div class="prose split">{{ intro | trusted_html }}</div>{% endif %}
+  {% for s in sections %}
+  {% if s.folded %}
+  <details class="fold" id="{{ s.anchor }}">
+    <summary><h2>{{ s.title }}</h2></summary>
+    <div class="prose split">{{ s.html | trusted_html }}</div>
+  </details>
+  {% else %}
+  <section class="prose split guide-part" id="{{ s.anchor }}">
+    <h2>{{ s.title }}</h2>
+    {{ s.html | trusted_html }}
+  </section>
+  {% endif %}
+  {% endfor %}
+  {% elif item %}
   <div class="prose split">{{ item.body_html | trusted_html }}</div>
   {% else %}
   <p>This page is loading from The Logbook's repository. See <a href="/help/">Help</a> in the meantime.</p>

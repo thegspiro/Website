@@ -76,16 +76,17 @@
 .module-panel h2 a { color: inherit; text-decoration-thickness: 1.5px; }
 .module-panel p { margin: var(--space-3) 0 0; font-size: 1.2rem; line-height: 1.55; color: var(--text-muted); }
 .module-panel .crop { justify-self: end; }
+.crop-picture { display: contents; }
 .crop, .entry-lands img { display: block; border: 1px solid var(--border); border-radius: var(--radius); }
 
 /* Home: what one entry turns into */
-.entry { display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: var(--space-10); padding: 1.9rem 0; border-top: 1px solid var(--border); }
+.entry { display: grid; grid-template-columns: 13rem minmax(0, 1fr); gap: var(--space-10); padding: 1.9rem 0; border-top: 1px solid var(--border); }
 .entry h3 { margin: 0; font-size: var(--text-2xl); }
 .entry p { margin: var(--space-1) 0 0; color: var(--text-muted); }
 .entry-lands { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-8); }
 .entry-lands strong { display: flex; align-items: center; gap: 0.55rem; margin-bottom: var(--space-3); font-weight: 650; }
 .entry-lands strong::before { content: ""; flex: none; width: 11px; height: 11px; background: var(--brand); }
-.entry-lands img { width: 100%; }
+.entry-lands img { max-width: 100%; height: auto; }
 .demo-note { margin: 0; padding-top: 1.5rem; border-top: 1px solid var(--border); color: var(--text-muted); }
 
 .more-modules { display: grid; grid-template-columns: 1fr 2fr; gap: var(--space-12); }
@@ -154,6 +155,22 @@
 .prose { overflow-wrap: break-word; }
 .story-picture { border-bottom: 1.5px solid var(--rule); padding: 2.5rem 0; }
 .story-picture img { display: block; width: 100%; max-width: 60rem; margin: 0 auto; }
+/* Install: its sections, listed at the top; the ones for later are folded. */
+.on-page { margin: 2rem 0 2.5rem; }
+.page .on-page h2 { margin: 0 0 var(--space-3); font-size: var(--text-xl); }
+.on-page ul { list-style: none; margin: 0; padding: 0; columns: 3 15rem; column-gap: var(--space-10); }
+.on-page li { break-inside: avoid; }
+.on-page a { display: block; padding: 0.45rem 0; }
+.fold, .guide-part { scroll-margin-top: 5.5rem; border-top: 1.5px solid var(--rule); }
+.guide-part { padding: 1.9rem 0 1rem; }
+.guide-part > h2 { margin-top: 0; }
+.fold > summary { display: flex; align-items: center; gap: var(--space-3); min-height: 3.75rem; cursor: pointer; list-style: none; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary::after { content: ""; flex: none; width: 0.6rem; height: 0.6rem; margin: 0 0.4rem 0.3rem auto; border: solid var(--link); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
+.fold[open] > summary::after { margin-bottom: -0.2rem; transform: rotate(225deg); }
+.fold > summary h2 { margin: 0; font-size: var(--text-xl); }
+.fold > summary:hover h2 { color: var(--link); text-decoration: underline; text-underline-offset: 0.2em; }
+.fold > .prose { padding: 0.5rem 0 1.5rem; }
 @media (min-width: 60.01rem) {
   .split { max-width: none; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
   .split > * { grid-column: 2; min-width: 0; margin: 0 0 1.1rem; }
@@ -164,7 +181,8 @@
   .split > h2 { grid-column: 1; grid-row: span 3; margin: 0; padding: 1.9rem 2rem 1.9rem 0; border-top: 1.5px solid var(--rule); }
   .split > h2 + * { margin-top: 0; padding-top: 2.1rem; border-top: 1.5px solid var(--rule); }
   .split > h2:first-child, .split > h2:first-child + * { padding-top: 0; border-top: 0; }
-  .split + .split { border-top: 1.5px solid var(--rule); margin-top: 1rem; padding-top: 2.1rem; }
+  .split.guide-part > h2 { grid-row: span 6; }
+  .split + .split:not(.guide-part) { border-top: 1.5px solid var(--rule); margin-top: 1rem; padding-top: 2.1rem; }
 }
 .story > p:first-child { grid-column: 1 / -1; max-width: 52rem; margin-bottom: 2.5rem; font-size: 1.35rem; line-height: 1.5; }
 .story ul { list-style: none; padding: 0; }
@@ -200,6 +218,7 @@
   .module-panel .crop { justify-self: start; }
   .module-panels { min-height: 28rem; }
   .entry { grid-template-columns: minmax(0, 1fr); gap: var(--space-5); }
+  .entry-lands { gap: var(--space-5); }
   .more-modules, .own-data, .form-layout { grid-template-columns: minmax(0, 1fr); gap: var(--space-8); }
   .more-modules .section-title { margin: 0; }
   .form-picture { display: none; }

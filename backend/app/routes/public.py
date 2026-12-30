@@ -16,6 +16,7 @@ from app.config import Settings, get_settings
 from app.db import get_session
 from app.forms import CONTACT_EMPTY, QUOTE_EMPTY, ContactForm, QuoteForm, errors_by_field
 from app.help_site import current_release
+from app.install_guide import split_guide
 from app.legal import PAGES, is_live, legal_html, live_pages
 from app.mail import notify_new_request
 from app.models import SERVICE_CHOICES, ContactMessage, ContentItem, QuoteRequest, Release
@@ -193,7 +194,7 @@ async def one_place(request: Request) -> Response:
 
 
 # The comparison never names another product. Each answer about The Logbook
-# follows from its MIT licence, public code and self-hosted design; each
+# follows from its MIT License, public code and self-hosted design; each
 # answer about other applications describes the hosted subscription model in
 # general, and the page says that products differ.
 COMPARE_ROWS = (
@@ -296,7 +297,13 @@ async def compare(request: Request) -> Response:
 @router.get("/install", response_class=HTMLResponse)
 async def install(request: Request, session: AsyncSession = Depends(get_session)) -> Response:
     content = await _content(session, "install")
-    return render(request, "synced_page.html", {"item": content.get("install"), "kind": "install"})
+    item = content.get("install")
+    intro, sections = split_guide(item.body_html) if item else ("", [])
+    return render(
+        request,
+        "synced_page.html",
+        {"item": item, "kind": "install", "intro": intro, "sections": sections},
+    )
 
 
 @router.get("/faq", response_class=HTMLResponse)

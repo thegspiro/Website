@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ast
 import re
 import subprocess
 import sys
@@ -322,9 +323,7 @@ async def test_menus_reach_every_page_without_script(client) -> None:  # noqa: A
     from app.web import NAV
 
     html = (await client.get("/features")).text
-    assert re.findall(r"<script\b[^>]*>", html) == [
-        '<script src="/static/js/site-menu.js" defer>'
-    ]
+    assert re.findall(r"<script\b[^>]*>", html) == ['<script src="/static/js/site-menu.js" defer>']
     assert (await client.get("/static/js/site-menu.js")).status_code == 200
     header = html.split("</header>", 1)[0]
     wide = header.split('class="site-nav nav-wide"', 1)[1].split("</nav>", 1)[0]
@@ -540,3 +539,27 @@ async def test_public_pages_use_their_own_look_and_font(client) -> None:  # noqa
     assert response.headers["content-type"] == "font/woff2"
     chrome = (STATIC / "css" / "chrome.css").read_text("utf-8")
     assert f'url("..{font.group(1).removeprefix("/static")}")' in chrome
+
+
+def _cuts(name: str) -> dict:
+    """A table of picture cuts in scripts/refresh_screenshots.py, read without
+    running it (it needs Pillow, which the site doesn't)."""
+    script = Path(__file__).resolve().parents[2] / "scripts" / "refresh_screenshots.py"
+    for node in ast.parse(script.read_text("utf-8")).body:
+        if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") == name:
+            return ast.literal_eval(node.value)
+    raise AssertionError(name)
+
+
+async def test_app_pictures_have_a_phone_cut_and_true_sizes(
+    client,
+) -> None:  # noqa: ANN001
+    """The sizes written in the page keep it from jumping as pictures load, so
+    they have to be the ones the pictures were cut to."""
+    html = (await client.get("/")).text
+    for table, suffix in (("CROPS", ""), ("PHONE_CROPS", "-phone")):
+        for name, (left, top, right, bottom) in _cuts(table).items():
+            picture = f"/static/img/screens/crop-{name}{suffix}.webp"
+            size = f'"{picture}" width="{right - left}" height="{bottom - top}"'
+            assert size in html, picture
+            assert (await client.get(picture)).status_code == 200

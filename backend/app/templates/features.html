@@ -20,19 +20,28 @@
 </section>
 {% endfor %}
 <div class="page"><div class="wrap">
-  {% if features %}<div class="prose">{{ features.body_html | trusted_html }}</div>{% endif %}
-  {% if core and core.body_html %}
-  <h2>Core modules</h2>
-  <div class="prose">{{ core.body_html | trusted_html }}</div>
+  {% if modules or (core and core.body_html) or features %}
+  <h2 class="section-title">Every module in detail</h2>
   {% endif %}
   {% if modules %}
-  <h2>Modules</h2>
   {% for module in modules %}
   <details class="module card">
     <summary>{{ module.title }}</summary>
     <div class="prose">{{ module.html | trusted_html }}</div>
   </details>
   {% endfor %}
+  {% endif %}
+  {% if core and core.body_html %}
+  <details class="module card">
+    <summary>Core modules</summary>
+    <div class="prose">{{ core.body_html | trusted_html }}</div>
+  </details>
+  {% endif %}
+  {% if features %}
+  <details class="module card">
+    <summary>Security, access and integrations</summary>
+    <div class="prose">{{ features.body_html | trusted_html }}</div>
+  </details>
   {% endif %}
   {% if not features and not modules %}
   <p>The feature list is loading from The Logbook's repository. Until it's here, see the <a href="https://github.com/{{ source_repo }}">project on GitHub</a>.</p>

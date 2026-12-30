@@ -10,10 +10,10 @@ Each picture is cropped to the top of the screen, resized and saved as WebP
 in a full and a half width, so pages can offer the smaller one to phones. A
 "-detail" pair leaves out the app's side menu, so the module itself is large
 enough to read in the smaller tiles. The "clip-" pictures are small pieces of
-those details for "One entry, three places" on Home, and the "crop-" pictures
-are the part of each module worth reading, for Home and Features. Both are cut
-at fixed positions, so look at them after a refresh and adjust CLIPS and CROPS
-if the app's layout moved.
+screens for "One entry, three places" on Home, and the "crop-" pictures are the
+part of each module worth reading, for Home and Features, with a closer
+"-phone" cut of each. All are cut at fixed positions, so look at them after a
+refresh and adjust CLIPS, CROPS and PHONE_CROPS if the app's layout moved.
 Needs Pillow with WebP support (pip install Pillow==13.0.0).
 """
 
@@ -41,28 +41,51 @@ SOURCES = {
     "inventory": "docs/training/images/05-06-item-detail.png",
     "apparatus": "docs/training/images/06-03-apparatus-detail.png",
 }
-# name -> (source name, box inside its "-detail" picture: left, top, right, bottom).
-# The sizes and descriptions are repeated in templates/_visuals.html ("demo").
+# name -> (path inside the-logbook, box on the screenshot drawn 1440 wide: left,
+# top, right, bottom). Each group of three follows one entry (the same drill,
+# shift or coat) to the places it shows up, so keep to screenshots that share
+# it. About 320 wide is the size they are shown at. The sizes and descriptions
+# are repeated in templates/_visuals.html ("demo").
+IMAGES = "docs/training/images/"
 CLIPS = {
-    "clip-checkin": ("events", (64, 352, 560, 424)),
-    "clip-hours": ("training", (405, 288, 763, 391)),
-    "clip-requirement": ("training", (779, 288, 1138, 391)),
-    "clip-crew": ("scheduling", (738, 370, 1138, 650)),
-    "clip-week": ("scheduling", (310, 203, 578, 292)),
-    "clip-dept-hours": ("scheduling", (870, 203, 1138, 292)),
-    "clip-gear": ("inventory", (32, 125, 400, 215)),
-    "clip-location": ("inventory", (594, 237, 1138, 414)),
-    "clip-inspection": ("inventory", (594, 648, 1138, 740)),
+    "clip-checkin": (
+        IMAGES + "04-54-training-check-in-confirmation.png",
+        (555, 283, 905, 500),
+    ),
+    "clip-record": (
+        IMAGES + "02-107-my-training-history-tab.png",
+        (296, 608, 616, 800),
+    ),
+    "clip-hours": (
+        IMAGES + "02-107-my-training-history-tab.png",
+        (895, 676, 1215, 790),
+    ),
+    "clip-crew": (IMAGES + "03-102-shift-details-modal.png", (214, 604, 534, 822)),
+    "clip-calendar": (IMAGES + "03-01-scheduling-tabs.png", (684, 430, 982, 610)),
+    "clip-open": (IMAGES + "03-105-open-shifts-admin.png", (285, 342, 563, 480)),
+    "clip-assigned": (IMAGES + "05-06-item-detail.png", (296, 812, 616, 908)),
+    "clip-issued": (IMAGES + "05-66-my-equipment.png", (300, 512, 543, 670)),
+    "clip-inspection": (IMAGES + "05-06-item-detail.png", (846, 640, 1166, 752)),
 }
 # name -> box inside its "-detail" picture. The sizes are repeated in
 # templates/_visuals.html ("crops").
 CROPS = {
     "members": (75, 295, 640, 677),
     "training": (28, 285, 768, 640),
-    "scheduling": (735, 365, 1140, 660),
-    "events": (60, 350, 720, 716),
+    "scheduling": (735, 370, 1140, 632),
+    "events": (60, 400, 720, 690),
     "inventory": (8, 126, 600, 470),
     "apparatus": (8, 126, 780, 560),
+}
+# The same screens cut closer, for phones: about 350 wide, so the text in them
+# is shown at its own size. The sizes are repeated in "phone_crops" there.
+PHONE_CROPS = {
+    "members": (112, 295, 462, 677),
+    "training": (28, 405, 408, 650),
+    "scheduling": (747, 370, 1129, 628),
+    "events": (74, 400, 474, 613),
+    "inventory": (28, 126, 378, 470),
+    "apparatus": (28, 126, 408, 560),
 }
 PHONE = ("dashboard-phone", "frontend/public/screenshots/narrow-dashboard.png")
 
@@ -83,11 +106,18 @@ def screen(source: Path, name: str) -> None:
     _save(detail, f"{name}-detail")
     half = (DETAIL[0] // 2, DETAIL[1] // 2)
     _save(detail.resize(half, Image.LANCZOS), f"{name}-detail-592")
-    for clip, (origin, box) in CLIPS.items():
-        if origin == name:
-            _save(detail.crop(box), clip)
     if name in CROPS:
         _save(detail.crop(CROPS[name]), f"crop-{name}")
+        _save(detail.crop(PHONE_CROPS[name]), f"crop-{name}-phone")
+
+
+def clip(source: Path, box: tuple[int, int, int, int], name: str) -> None:
+    with Image.open(source) as opened:
+        image = opened.convert("RGB")
+    # 03-102 is a window cut from its screenshot, already at full size.
+    if image.width > WIDTH:
+        image = image.resize((WIDTH, round(image.height * WIDTH / image.width)), Image.LANCZOS)
+    _save(image.crop(box), name)
 
 
 def phone(source: Path, name: str) -> None:
@@ -100,10 +130,11 @@ def main() -> int:
     parser.add_argument("logbook", type=Path, help="path to a checkout of the-logbook")
     args = parser.parse_args()
     root: Path = args.logbook.resolve()
-    missing = [p for p in [*SOURCES.values(), PHONE[1]] if not (root / p).is_file()]
+    wanted = [*SOURCES.values(), *(path for path, _ in CLIPS.values()), PHONE[1]]
+    missing = [p for p in dict.fromkeys(wanted) if not (root / p).is_file()]
     if missing:
         print(
-            "Not found in the checkout (update SOURCES):",
+            "Not found in the checkout (update SOURCES and CLIPS):",
             *missing,
             sep="\n  ",
             file=sys.stderr,
@@ -112,8 +143,10 @@ def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
     for name, rel in SOURCES.items():
         screen(root / rel, name)
+    for name, (rel, box) in CLIPS.items():
+        clip(root / rel, box, name)
     phone(root / PHONE[1], PHONE[0])
-    print(f"Wrote {len(SOURCES) * 4 + len(CLIPS) + len(CROPS) + 1} images to {OUT}")
+    print(f"Wrote {len(SOURCES) * 4 + len(CLIPS) + len(CROPS) * 2 + 1} images to {OUT}")
     return 0
 
 

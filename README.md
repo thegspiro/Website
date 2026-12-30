@@ -321,7 +321,7 @@ python3 scripts/refresh_screenshots.py /path/to/the-logbook
 
 The small `clip-` pictures on Home and the `crop-` pictures on Home and Features
 are cut out of those screenshots at fixed positions, so check them after a
-refresh and adjust `CLIPS` and `CROPS` in the script if the app's layout moved.
+refresh and adjust `CLIPS`, `CROPS` and `PHONE_CROPS` in the script if the app's layout moved.
 
 The cutaway fire station is drawn by a script (standard library only). Each room
 stands for one module. To change the drawing, edit the script and run it; it
