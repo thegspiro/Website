@@ -5,14 +5,14 @@ import { api, ApiError, money, QUOTE_STATUS_LABELS, type QuoteSummary } from '..
 export function QuoteBadge({ quote }: { quote: Pick<QuoteSummary, 'status' | 'expired'> }) {
   const expired = quote.status === 'sent' && quote.expired;
   const tone = expired
-    ? 'border-slate-300 bg-slate-100 text-slate-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200'
+    ? 'border-line bg-surface-2 text-ink-2'
     : quote.status === 'sent'
       ? 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100'
       : quote.status === 'accepted'
         ? 'border-green-300 bg-green-50 text-green-900 dark:border-green-700 dark:bg-green-950 dark:text-green-100'
-        : 'border-slate-300 bg-slate-100 text-slate-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200';
+        : 'border-line bg-surface-2 text-ink-2';
   return (
-    <span className={`rounded-full border px-3 py-1 text-sm font-semibold ${tone}`}>
+    <span className={`rounded-md border px-3 py-1 text-sm font-semibold ${tone}`}>
       {expired ? 'Expired' : QUOTE_STATUS_LABELS[quote.status]}
     </span>
   );
@@ -54,7 +54,7 @@ export function QuotesPage() {
         </div>
       )}
       {quotes && quotes.length > 0 && (
-        <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white dark:divide-slate-700 dark:border-slate-700 dark:bg-slate-900">
+        <ul className="divide-y divide-line border-y border-t-rule border-b-rule">
           {quotes.map((quote) => (
             <li key={quote.id} className="flex flex-wrap items-center justify-between gap-2 px-5 py-4">
               <div>

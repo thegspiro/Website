@@ -136,7 +136,7 @@ function Passkeys() {
       )}
       <div role="status">{status && <p className="notice-ok">{status}</p>}</div>
       {passkeys && passkeys.length > 0 && (
-        <ul className="divide-y divide-slate-200 dark:divide-slate-700">
+        <ul className="divide-y divide-line">
           {passkeys.map((passkey) => (
             <li key={passkey.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
               <div className="min-w-0">

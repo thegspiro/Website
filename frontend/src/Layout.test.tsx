@@ -116,3 +116,18 @@ describe('sign out', () => {
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
   });
 });
+
+describe('portal header', () => {
+  it('names the page, the department and the account even where a phone shows less', async () => {
+    mockApi((url) => {
+      if (url === '/api/portal/me') return { status: 200, body: ME };
+      if (url.startsWith('/api/portal/tickets')) return { status: 200, body: EMPTY };
+      return undefined;
+    });
+    renderApp('/tickets');
+    expect(
+      await screen.findByRole('link', { name: new RegExp(`The Logbook support\\s*${ME.department.name}`) })
+    ).toHaveAttribute('href', '/');
+    expect(screen.getByRole('link', { name: 'Account' })).toHaveAttribute('href', '/account');
+  });
+});

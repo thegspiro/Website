@@ -93,7 +93,7 @@ export function TicketPage() {
       {data && (
         <>
           <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
-            <div>
+            <div className="min-w-0 [overflow-wrap:anywhere]">
               <h1 className="text-3xl font-bold">{data.ticket.subject}</h1>
               <p className="hint">
                 #{data.ticket.id} · opened {formatWhen(data.ticket.created_at)}
@@ -105,11 +105,10 @@ export function TicketPage() {
             {data.messages.map((message) => (
               <li
                 key={message.id}
-                className={`card ${message.author_type === 'admin' ? 'border-l-4 border-l-brand dark:border-l-red-300' : ''}`}
+                className={`card ${message.author_type === 'admin' ? 'border-transparent bg-band' : ''}`}
               >
                 <p className="hint mb-2">
-                  <strong className="text-slate-900 dark:text-white">{message.author_name}</strong> ·{' '}
-                  {formatWhen(message.created_at)}
+                  <strong className="text-ink">{message.author_name}</strong> · {formatWhen(message.created_at)}
                 </p>
                 <p className="break-words whitespace-pre-wrap">{message.body}</p>
                 <AttachmentList files={message.attachments} />

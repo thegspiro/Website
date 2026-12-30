@@ -3,10 +3,10 @@ import { Link, NavLink, Outlet, useNavigate } from 'react-router';
 import { AccountChangedError, useAuth } from './auth';
 
 function tabClass({ isActive }: { isActive: boolean }): string {
-  const base = 'inline-flex items-center gap-2 border-b-[3px] px-2 py-3 font-semibold no-underline sm:px-3';
+  const base = 'inline-flex items-center gap-2 border-b-[3px] py-3 font-semibold no-underline sm:px-3';
   return isActive
-    ? `${base} border-brand text-brand dark:border-red-300 dark:text-red-200`
-    : `${base} border-transparent text-slate-700 hover:border-slate-300 hover:text-slate-900 dark:text-slate-200 dark:hover:text-white`;
+    ? `${base} border-link text-link`
+    : `${base} border-transparent text-ink-2 hover:border-line-strong hover:text-ink`;
 }
 
 function TabIcon({ name }: { name: string }) {
@@ -48,32 +48,41 @@ export function Layout() {
 
   return (
     <div className="flex min-h-screen flex-col">
-      <header className="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 pt-3">
-          <Link to="/" className="flex items-center gap-2 font-bold text-slate-900 no-underline dark:text-white">
-            <img src="/static/img/logo-128.png" alt="" width="32" height="32" />
-            <span>The Logbook support</span>
+      <header className="border-b-[1.5px] border-rule bg-surface">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 pt-3">
+          <Link to="/" className="flex min-w-0 items-center gap-2 text-ink no-underline hover:text-ink">
+            <img src="/static/img/logo-128.png" alt="" width="40" height="40" />
+            <span className="min-w-0">
+              <span className="block leading-tight font-extrabold">
+                The Logbook {/* Signed in, a phone has no room for the last word. */}
+                <span className={me ? 'max-sm:sr-only' : undefined}>support</span>
+              </span>
+              {me && <span className="block truncate text-sm text-muted">{me.department.name}</span>}
+            </span>
           </Link>
           {me && (
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="text-sm text-slate-700 dark:text-slate-200">{me.department.name}</span>
-              <Link to="/account" className="flex items-center gap-2 font-semibold no-underline">
+            <div className="flex shrink-0 items-center gap-3">
+              <Link to="/account" className="flex min-h-11 items-center gap-2 font-semibold no-underline">
                 <span
                   aria-hidden="true"
-                  className="flex size-9 items-center justify-center rounded-full bg-red-50 text-sm font-extrabold text-brand-dark dark:bg-red-950 dark:text-red-100"
+                  className="flex size-9 items-center justify-center rounded-md bg-band text-sm font-bold text-ink"
                 >
                   {initials(me.user.name)}
                 </span>
-                <span className="underline underline-offset-2">Account</span>
+                {/* Phones show only the initials; the word stays for screen readers. */}
+                <span className="sr-only underline underline-offset-2 sm:not-sr-only">Account</span>
               </Link>
-              <button type="button" className="button-secondary py-1" onClick={handleSignOut}>
+              <button type="button" className="button-secondary px-3 py-1 whitespace-nowrap" onClick={handleSignOut}>
                 Sign out
               </button>
             </div>
           )}
         </div>
         {me ? (
-          <nav aria-label="Portal" className="mx-auto mt-1 flex max-w-5xl flex-wrap gap-1 px-2 sm:px-1">
+          <nav
+            aria-label="Portal"
+            className="mx-auto mt-1 flex max-w-5xl flex-wrap justify-between gap-x-1 px-4 sm:justify-start sm:px-1"
+          >
             <NavLink to="/" end className={tabClass}>
               <TabIcon name="layout-dashboard" />
               Home
@@ -103,7 +112,7 @@ export function Layout() {
         )}
         <Outlet />
       </main>
-      <footer className="border-t border-slate-200 py-6 text-sm text-slate-600 dark:border-slate-800 dark:text-slate-300">
+      <footer className="border-t-[1.5px] border-rule py-6 text-sm text-muted">
         <div className="mx-auto max-w-5xl px-4">
           <a href="/">Main site</a> · <a href="/help/">Help</a> · <a href="/contact">Contact</a>
         </div>

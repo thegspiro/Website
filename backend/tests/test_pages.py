@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ast
 import re
 import subprocess
 import sys
@@ -317,11 +318,13 @@ async def test_support_policy_shows_the_response_targets(client) -> None:  # noq
 async def test_menus_reach_every_page_without_script(client) -> None:  # noqa: ANN001
     """The wide menu and the phone menu both list every page, open with
     <details> (no script), and mark the current page, also on the Product
-    menu when one of its pages is open."""
+    menu when one of its pages is open. The one script on the page only
+    closes an open menu on Escape or a click elsewhere."""
     from app.web import NAV
 
     html = (await client.get("/features")).text
-    assert "<script" not in html
+    assert re.findall(r"<script\b[^>]*>", html) == ['<script src="/static/js/site-menu.js" defer>']
+    assert (await client.get("/static/js/site-menu.js")).status_code == 200
     header = html.split("</header>", 1)[0]
     wide = header.split('class="site-nav nav-wide"', 1)[1].split("</nav>", 1)[0]
     phone = header.split('class="nav-phone-panel"', 1)[1].split("</nav>", 1)[0]
@@ -536,3 +539,39 @@ async def test_public_pages_use_their_own_look_and_font(client) -> None:  # noqa
     assert response.headers["content-type"] == "font/woff2"
     chrome = (STATIC / "css" / "chrome.css").read_text("utf-8")
     assert f'url("..{font.group(1).removeprefix("/static")}")' in chrome
+
+
+def _cuts(name: str) -> dict:
+    """A table of picture cuts in scripts/refresh_screenshots.py, read without
+    running it (it needs Pillow, which the site doesn't)."""
+    script = Path(__file__).resolve().parents[2] / "scripts" / "refresh_screenshots.py"
+    for node in ast.parse(script.read_text("utf-8")).body:
+        if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") == name:
+            return ast.literal_eval(node.value)
+    raise AssertionError(name)
+
+
+async def test_app_pictures_have_a_phone_cut_and_true_sizes(
+    client,
+) -> None:  # noqa: ANN001
+    """The sizes written in the page keep it from jumping as pictures load, so
+    they have to be the ones the pictures were cut to."""
+    html = (await client.get("/")).text
+    for table, suffix in (("CROPS", ""), ("PHONE_CROPS", "-phone")):
+        for name, (left, top, right, bottom) in _cuts(table).items():
+            picture = f"/static/img/screens/crop-{name}{suffix}.webp"
+            size = f'"{picture}" width="{right - left}" height="{bottom - top}"'
+            assert size in html, picture
+            assert (await client.get(picture)).status_code == 200
+
+
+async def test_shared_links_show_the_station_picture(client) -> None:  # noqa: ANN001
+    html = (await client.get("/")).text
+    address = re.search(r'property="og:image" content="([^"]+)"', html).group(1)
+    assert address.startswith(get_settings().public_base_url)
+    picture = await client.get(address.removeprefix(get_settings().public_base_url))
+    assert picture.status_code == 200
+    # Its real size, from the PNG header, is the one the page gives.
+    width, height = (int.from_bytes(picture.content[n : n + 4], "big") for n in (16, 20))
+    assert f'og:image:width" content="{width}"' in html
+    assert f'og:image:height" content="{height}"' in html
