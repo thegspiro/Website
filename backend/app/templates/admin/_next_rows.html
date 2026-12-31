@@ -1,5 +1,5 @@
 {#- The rows of a "Next up" group, on the dashboard and the Follow-ups page. -#}
-{% macro icon(name) %}<svg class="icon" aria-hidden="true" focusable="false"><use href="/static/img/icons.svg#{{ name }}"></use></svg>{% endmacro %}
+{% macro icon(name) %}<svg class="icon" aria-hidden="true" focusable="false"><use href="{{ asset('img/icons.svg') }}#{{ name }}"></use></svg>{% endmacro %}
 {% macro next_rows(rows, priority_labels) %}
     <ul class="next-list">
       {% for row in rows %}

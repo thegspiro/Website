@@ -659,6 +659,13 @@ stylesheets that use it. Keep every text colour at 7:1
 contrast or better on the surfaces it sits on. A backend test fails if a
 stylesheet or template uses a token that `tokens.css` does not define.
 
+Templates link stylesheets, scripts and fonts with `{{ asset("css/public.css") }}`
+(`backend/app/assets.py`). The address it gives has a version in it that
+changes when any file in `backend/app/static/` does, so browsers and
+Cloudflare never show a new page with the last version's files. Restart the
+API after editing one of them to get a new version. Addresses without a
+version still work.
+
 ## Credits
 
 The logo, favicon and screenshots in `backend/app/static/img/` are copied from

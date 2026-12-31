@@ -2,7 +2,7 @@
    screenshots of The Logbook's demo department (scripts/refresh_screenshots.py). #}
 
 {% macro icon(name, cls="icon") -%}
-<svg class="{{ cls }}" aria-hidden="true" focusable="false"><use href="/static/img/icons.svg#{{ name }}"></use></svg>
+<svg class="{{ cls }}" aria-hidden="true" focusable="false"><use href="{{ asset('img/icons.svg') }}#{{ name }}"></use></svg>
 {%- endmacro %}
 
 {# A video's cover, passed in as the body. It links to YouTube, and

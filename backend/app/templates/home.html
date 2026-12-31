@@ -3,7 +3,7 @@
 {% set overview_video = "2IpX0L0YqGU" %}
 {% block title %}The Logbook: free, open-source fire department software{% endblock %}
 {% block description %}Free, open-source software for fire and EMS departments. Training, shifts, apparatus, inventory, meetings and elections in one system your department owns.{% endblock %}
-{% block head %}<script src="/static/js/videos.js" defer></script>{% endblock %}
+{% block head %}<script src="{{ asset('js/videos.js') }}" defer></script>{% endblock %}
 {% block main %}
 {# Radio buttons pick the module, so this works without any script and with
    the arrow keys. They come before the drawing, the tabs and the panels

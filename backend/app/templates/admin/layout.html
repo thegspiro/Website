@@ -5,7 +5,7 @@
 {%- macro side_link(href, label, icon_name, count=None, exact=False) -%}
 {%- set on = (path == href) if exact else (path == href or path.startswith(href ~ "/")) -%}
 <a class="side-link{% if on %} is-current{% endif %}" href="{{ href }}"{% if on %} aria-current="page"{% endif %}>
-  <svg class="icon" aria-hidden="true" focusable="false"><use href="/static/img/icons.svg#{{ icon_name }}"></use></svg>
+  <svg class="icon" aria-hidden="true" focusable="false"><use href="{{ asset('img/icons.svg') }}#{{ icon_name }}"></use></svg>
   <span>{{ label }}</span>
   {% if count %}<span class="side-count">{{ count }}<span class="visually-hidden"> waiting</span></span>{% endif %}
 </a>
@@ -27,7 +27,7 @@
   {{ side_link("/admin/legal", "Legal pages", "file-text") }}
   {{ side_link("/admin/passkeys", "Passkeys", "lock") }}
   <p class="side-heading">Site</p>
-  <a class="side-link" href="/"><svg class="icon" aria-hidden="true" focusable="false"><use href="/static/img/icons.svg#door-open"></use></svg><span>Public site</span></a>
+  <a class="side-link" href="/"><svg class="icon" aria-hidden="true" focusable="false"><use href="{{ asset('img/icons.svg') }}#door-open"></use></svg><span>Public site</span></a>
 </nav>
 <div class="admin-user">
   <p>Signed in as {{ user.email }}</p>
@@ -45,7 +45,7 @@
   <meta name="robots" content="noindex, nofollow">
   <title>{% block title %}Admin · The Logbook{% endblock %}</title>
   <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/static/css/site.css">
+  <link rel="stylesheet" href="{{ asset('css/site.css') }}">
 </head>
 <body class="admin-body">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -57,7 +57,7 @@
           panel on phones. CSS shows one or the other. -#}
       <div class="admin-side-wide">{{ admin_links() }}</div>
       <details class="admin-menu">
-        <summary><svg class="icon" aria-hidden="true" focusable="false"><use href="/static/img/icons.svg#menu"></use></svg> Menu</summary>
+        <summary><svg class="icon" aria-hidden="true" focusable="false"><use href="{{ asset('img/icons.svg') }}#menu"></use></svg> Menu</summary>
         {{ admin_links() }}
       </details>
     </aside>

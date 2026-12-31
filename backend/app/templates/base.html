@@ -17,9 +17,9 @@
   <meta property="og:image:alt" content="Cutaway drawing of a fire station, each room a part of The Logbook, with the words: Enter it once. Use it everywhere.">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
-  <link rel="preload" href="/static/fonts/public-sans.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/static/css/public.css">
-  <script src="/static/js/site-menu.js" defer></script>
+  <link rel="preload" href="{{ asset('fonts/public-sans.woff2') }}" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="{{ asset('css/public.css') }}">
+  <script src="{{ asset('js/site-menu.js') }}" defer></script>
   {% block head %}{% endblock %}
 </head>
 <body class="site-look">
