@@ -50,7 +50,9 @@ A background worker checks The Logbook's repository every
   `video-production/youtube-links.csv`. New videos and
   playlists need no change here. A change to the
   overlay rebuilds `/help` at the next check even if the source has not
-  changed.
+  changed. Until that build is ready, visitors see the last one. Each build
+  carries its own copy of its stylesheet and scripts (`/help/lb/`), so the
+  last one keeps its look while the new one is being made.
 
 - **Help library**: the training guides, the wiki and the reference pages
   explain the same things in different places, so before the build
