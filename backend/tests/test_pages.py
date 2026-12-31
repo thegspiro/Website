@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from app.assets import STATIC_URL, asset
 from app.config import get_settings
 from app.db import get_sessionmaker
 from app.models import ContentItem, Release, ResponseTarget
@@ -323,7 +324,9 @@ async def test_menus_reach_every_page_without_script(client) -> None:  # noqa: A
     from app.web import NAV
 
     html = (await client.get("/features")).text
-    assert re.findall(r"<script\b[^>]*>", html) == ['<script src="/static/js/site-menu.js" defer>']
+    assert re.findall(r"<script\b[^>]*>", html) == [
+        f'<script src="{asset("js/site-menu.js")}" defer>'
+    ]
     assert (await client.get("/static/js/site-menu.js")).status_code == 200
     header = html.split("</header>", 1)[0]
     wide = header.split('class="site-nav nav-wide"', 1)[1].split("</nav>", 1)[0]
@@ -388,7 +391,7 @@ async def test_home_shows_the_overview_video(client) -> None:  # noqa: ANN001
     html = response.text
     assert "<iframe" not in html
     assert not re.search(r'\bsrc(?:set)?="[^"]*(?:youtu|ytimg)', html)
-    assert '<script src="/static/js/videos.js" defer></script>' in html
+    assert f'<script src="{asset("js/videos.js")}" defer></script>' in html
     # "Watch the video" jumps to the video itself, not to text above it.
     assert 'href="#overview"' in html
     cover = re.search(
@@ -535,15 +538,17 @@ def test_station_drawing_is_up_to_date() -> None:
 
 async def test_public_pages_use_their_own_look_and_font(client) -> None:  # noqa: ANN001
     html = (await client.get("/")).text
-    assert '<link rel="stylesheet" href="/static/css/public.css">' in html
+    assert f'<link rel="stylesheet" href="{asset("css/public.css")}">' in html
     assert '<body class="site-look">' in html
-    font = re.search(r'<link rel="preload" href="(/static/fonts/[^"]+)" as="font"', html)
+    font = re.search(
+        r'<link rel="preload" href="(/static/v-[0-9a-f]{12}/fonts/[^"]+)" as="font"', html
+    )
     assert font is not None
     response = await client.get(font.group(1))
     assert response.status_code == 200
     assert response.headers["content-type"] == "font/woff2"
     chrome = (STATIC / "css" / "chrome.css").read_text("utf-8")
-    assert f'url("..{font.group(1).removeprefix("/static")}")' in chrome
+    assert f'url("..{font.group(1).removeprefix(STATIC_URL)}")' in chrome
 
 
 def _cuts(name: str) -> dict:

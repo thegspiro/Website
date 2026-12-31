@@ -5,8 +5,9 @@ from __future__ import annotations
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, Request
-from fastapi.responses import FileResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 
+from app.assets import STATIC_URL
 from app.config import Settings, get_settings
 from app.web import render
 
@@ -39,9 +40,10 @@ def _app_shell(request: Request, root: Path) -> Response:
             {"status": 503, "message": "The customer portal is not available right now."},
             status_code=503,
         )
-    return FileResponse(
-        index,
-        media_type="text/html",
+    # The build names the site's stylesheet, font and icon by fixed addresses.
+    html = index.read_text("utf-8").replace('="/static/', f'="{STATIC_URL}/')
+    return HTMLResponse(
+        html,
         headers={"Cache-Control": "no-cache", "X-Robots-Tag": "noindex, nofollow"},
     )
 

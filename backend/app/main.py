@@ -11,12 +11,12 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.routing import APIRoute
-from fastapi.staticfiles import StaticFiles
 from loguru import logger
 from sqlalchemy import text
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.admin_auth import NotSignedIn
+from app.assets import STATIC_DIR, VersionedStaticFiles
 from app.attachments import MAX_FILE_BYTES, MAX_FILES_PER_MESSAGE, UploadLimit
 from app.config import get_settings
 from app.db import dispose_engine, get_sessionmaker
@@ -43,7 +43,7 @@ from app.routes import (
     portal_quotes,
     public,
 )
-from app.web import APP_DIR, render
+from app.web import render
 
 # Request bodies are capped as they arrive. The upload routes allow their
 # files; every other request with a body (forms, the portal's JSON) gets 1 MB,
@@ -175,7 +175,7 @@ def create_app() -> FastAPI:
 
     app.add_middleware(UploadLimit, limit_for=upload_limit, is_upload=is_upload_path)
 
-    app.mount("/static", StaticFiles(directory=str(APP_DIR / "static")), name="static")
+    app.mount("/static", VersionedStaticFiles(directory=str(STATIC_DIR)), name="static")
     _answer_head()
     for router in ROUTERS:
         app.include_router(router)

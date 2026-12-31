@@ -12,6 +12,7 @@ from fastapi.templating import Jinja2Templates
 from markdown_it import MarkdownIt
 from markupsafe import Markup
 
+from app.assets import asset
 from app.config import get_settings
 from app.markdown import sanitize_html
 
@@ -43,6 +44,8 @@ def trusted_html(html: str) -> Markup:
 
 
 templates.env.filters["trusted_html"] = trusted_html
+# {{ asset("css/public.css") }}: an address that changes with the files.
+templates.env.globals["asset"] = asset
 
 
 def render(

@@ -154,7 +154,7 @@ async def test_member_count_is_not_cut_short_by_the_browser(client) -> None:  # 
 
 async def test_quote_page_loads_its_typing_filter(client) -> None:  # noqa: ANN001
     page = (await client.get("/quote")).text
-    src = re.search(r'<script src="(/static/js/[^"]+)" defer>', page)
+    src = re.search(r'<script src="(/static/v-[0-9a-f]{12}/js/[^"]+)" defer>', page)
     assert src
     script = await client.get(src.group(1))
     assert script.status_code == 200

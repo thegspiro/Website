@@ -77,6 +77,8 @@
 .module-panel p { margin: var(--space-3) 0 0; font-size: 1.2rem; line-height: 1.55; color: var(--text-muted); }
 .module-panel .crop { justify-self: end; }
 .crop-picture { display: contents; }
+/* Without this it takes a grid cell of its own and pushes the picture down. */
+.crop-picture source { display: none; }
 .crop, .entry-lands img { display: block; border: 1px solid var(--border); border-radius: var(--radius); }
 
 /* Home: what one entry turns into */
