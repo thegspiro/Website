@@ -10,6 +10,8 @@ website's header and footer and read as part of the site:
   place of Material's header, and a plain help home page.
 - The website's own _site_header.html and _site_footer.html are rendered here
   and written beside them, so the menus always match the rest of the site.
+- The stylesheet and scripts those pages use are published with them, in
+  /help/lb/, so a build keeps working after a deploy changes the website's.
 - docs-site/mkdocs.yml becomes mkdocs.base.yml, and a small mkdocs.yml that
   inherits it renames the site and turns off the light/dark switch.
 - The tabs for pages the website has its own copy of (Features, Why The
@@ -41,21 +43,21 @@ from app.help_theme.library import arrange
 from app.help_theme.videos import split_videos
 
 OVERRIDES_DIR = Path(__file__).resolve().parent / "overrides"
+STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 # The look of the pages, linked by overrides/main.html.
-HELP_CSS = Path(__file__).resolve().parent.parent / "static" / "css" / "help.css"
-HELP_CSS_URL = "/static/css/help.css"
+HELP_CSS = STATIC_DIR / "css" / "help.css"
 # The large search box, linked by overrides/partials/lb-find.html.
-HELP_JS = Path(__file__).resolve().parent.parent / "static" / "js" / "help-tasks.js"
-HELP_JS_URL = "/static/js/help-tasks.js"
+HELP_JS = STATIC_DIR / "js" / "help-tasks.js"
 # Finds the page that answers what was typed, for that box and the help bar's.
-FIND_JS = Path(__file__).resolve().parent.parent / "static" / "js" / "help-find.js"
-FIND_JS_URL = "/static/js/help-find.js"
+FIND_JS = STATIC_DIR / "js" / "help-find.js"
 # Loads the guides' search index only once search opens, and closes the site
 # header's menus. Both are linked by overrides/main.html.
-SEARCH_JS = Path(__file__).resolve().parent.parent / "static" / "js" / "help-search.js"
-SEARCH_JS_URL = "/static/js/help-search.js"
-MENU_JS = Path(__file__).resolve().parent.parent / "static" / "js" / "site-menu.js"
-MENU_JS_URL = "/static/js/site-menu.js"
+SEARCH_JS = STATIC_DIR / "js" / "help-search.js"
+MENU_JS = STATIC_DIR / "js" / "site-menu.js"
+# Where a build keeps its own copies of the files above, under /help/. After a
+# deploy the last build is served until the next one is ready; with its own
+# copies it keeps the look its pages were written for in the meantime.
+ASSETS = "lb"
 SITE_NAME = "The Logbook Help"
 BASE_CONFIG = "mkdocs.base.yml"
 LOGO = Path("static/logo.png")
@@ -98,6 +100,7 @@ theme:
     - toc.follow
 """
 
+_CSS_IMPORT_RE = re.compile(r'@import url\("([a-z-]+\.css)"\);')
 _NAV_ENTRY_RE = re.compile(r"^(\s*-\s*)([^:\n]+?)(\s*:\s*)([A-Za-z0-9_./-]+\.md)\s*$")
 
 
@@ -133,23 +136,40 @@ def render_chrome(settings: Settings) -> dict[str, str]:
     return out
 
 
+def bundle_css(path: Path) -> str:
+    """A stylesheet with the ones it imports written in, for a /help build to
+    keep. Its pictures and fonts are still the website's, under /static/."""
+    css = _CSS_IMPORT_RE.sub(
+        lambda match: (path.parent / match.group(1)).read_text("utf-8"), path.read_text("utf-8")
+    )
+    if "@import" in css:
+        raise OverlayError(f"{path.name} imports a stylesheet that cannot be carried into /help")
+    return css.replace('url("../', 'url("/static/')
+
+
 def overlay_files(settings: Settings) -> dict[str, str]:
     """Every file the overlay writes, by its path under docs-site/."""
     files = {
         f"overrides/{path.relative_to(OVERRIDES_DIR).as_posix()}": path.read_text("utf-8")
         for path in sorted(OVERRIDES_DIR.rglob("*.html"))
     }
-    # Browsers and Cloudflare keep these for hours. Their addresses change with
-    # their content, so new pages are never drawn with an old copy.
-    for page, url, path in (
-        ("overrides/main.html", HELP_CSS_URL, HELP_CSS),
-        ("overrides/main.html", FIND_JS_URL, FIND_JS),
-        ("overrides/main.html", SEARCH_JS_URL, SEARCH_JS),
-        ("overrides/main.html", MENU_JS_URL, MENU_JS),
-        ("overrides/partials/lb-find.html", HELP_JS_URL, HELP_JS),
+    # Browsers and Cloudflare may keep these. Their addresses change with their
+    # content, so new pages are never drawn with an old copy.
+    for page, path in (
+        ("overrides/main.html", HELP_CSS),
+        ("overrides/main.html", FIND_JS),
+        ("overrides/main.html", SEARCH_JS),
+        ("overrides/main.html", MENU_JS),
+        ("overrides/partials/lb-find.html", HELP_JS),
     ):
-        version = hashlib.sha256(path.read_bytes()).hexdigest()[:12]
-        files[page] = files[page].replace(url, f"{url}?v={version}")
+        text = bundle_css(path) if path.suffix == ".css" else path.read_text("utf-8")
+        name = f"{ASSETS}/{path.name}"
+        link = f"{{{{ '{name}' | url }}}}"
+        if link not in files[page]:
+            raise OverlayError(f"{page} does not link {name}")
+        version = hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
+        files[page] = files[page].replace(link, f"{link}?v={version}")
+        files[f"content/{name}"] = text
     files.update(render_chrome(settings))
     files["mkdocs.yml"] = CONFIG
     return files

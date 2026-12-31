@@ -10,8 +10,8 @@
 {#- After the docs-site's own stylesheets, so the site's look wins. -#}
 {% block extrahead %}
   {{ super() }}
-  <link rel="stylesheet" href="/static/css/help.css">
-  <script src="/static/js/site-menu.js" defer></script>
+  <link rel="stylesheet" href="{{ 'lb/help.css' | url }}">
+  <script src="{{ 'lb/site-menu.js' | url }}" defer></script>
 {% endblock %}
 
 {% block header %}
@@ -30,8 +30,8 @@
 
 {#- Before the theme's script, whose request for the search index it holds. -#}
 {% block scripts %}
-  <script src="/static/js/help-find.js"></script>
-  <script src="/static/js/help-search.js"></script>
+  <script src="{{ 'lb/help-find.js' | url }}"></script>
+  <script src="{{ 'lb/help-search.js' | url }}"></script>
   {{ super() }}
 {% endblock %}
 

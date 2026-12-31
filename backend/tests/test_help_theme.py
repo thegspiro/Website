@@ -11,13 +11,16 @@ import pytest
 from app.config import get_settings
 from app.help_theme import (
     BASE_CONFIG,
+    FIND_JS,
     HELP_CSS,
     HELP_JS,
     HIDDEN_PAGES,
     MENU_JS,
     SEARCH_JS,
+    STATIC_DIR,
     OverlayError,
     apply_overlay,
+    bundle_css,
     filter_nav,
     fingerprint,
     overlay_files,
@@ -110,13 +113,41 @@ def test_overlay_files_and_fingerprint() -> None:
     } <= set(files)
     assert files["mkdocs.yml"].count(f"INHERIT: {BASE_CONFIG}") == 1
     assert "site_name: The Logbook Help" in files["mkdocs.yml"]
-    version = hashlib.sha256(HELP_CSS.read_bytes()).hexdigest()[:12]
-    assert f'href="/static/css/help.css?v={version}"' in files["overrides/main.html"]
+    version = hashlib.sha256(files["content/lb/help.css"].encode()).hexdigest()[:12]
+    link = f"{{{{ 'lb/help.css' | url }}}}?v={version}"
+    assert f'href="{link}"' in files["overrides/main.html"]
     version = hashlib.sha256(HELP_JS.read_bytes()).hexdigest()[:12]
-    assert f'src="/static/js/help-tasks.js?v={version}"' in files["overrides/partials/lb-find.html"]
+    link = f"{{{{ 'lb/help-tasks.js' | url }}}}?v={version}"
+    assert f'src="{link}"' in files["overrides/partials/lb-find.html"]
     assert fingerprint(files) == fingerprint(dict(files))
     changed = {**files, "overrides/main.html": files["overrides/main.html"] + " "}
     assert fingerprint(changed) != fingerprint(files)
+
+
+def test_a_build_keeps_the_stylesheet_and_scripts_it_was_made_with() -> None:
+    """The last build is served until the next one is ready, so it must not
+    depend on files a deploy replaces."""
+    files = overlay_files(get_settings())
+    pages = "".join(text for name, text in files.items() if name.endswith(".html"))
+    assert not re.search(r"/static/(css|js)/[a-z-]+\.(css|js)\"", pages)
+    for script in (FIND_JS, HELP_JS, MENU_JS, SEARCH_JS):
+        assert files[f"content/lb/{script.name}"] == script.read_text("utf-8")
+    css = files["content/lb/help.css"]
+    # The site's colours, header and footer are in it, not fetched beside it.
+    assert "@import" not in css
+    for part in ("tokens.css", "chrome.css"):
+        assert (HELP_CSS.parent / part).read_text("utf-8").splitlines()[-2] in css
+    fonts = re.findall(r'url\("([^"]+)"\)', css)
+    assert fonts
+    for font in fonts:
+        assert (STATIC_DIR / font.removeprefix("/static/")).is_file()
+
+
+def test_a_stylesheet_it_cannot_carry_whole_is_refused(tmp_path: Path) -> None:
+    (tmp_path / "a.css").write_text('@import url("b.css");\n')
+    (tmp_path / "b.css").write_text('@import url("https://example.com/c.css");\n')
+    with pytest.raises(OverlayError):
+        bundle_css(tmp_path / "a.css")
 
 
 def test_help_bar_carries_the_sections_and_search_on_one_line() -> None:
@@ -154,6 +185,7 @@ def test_apply_overlay(tmp_path: Path) -> None:
     assert (docs_site / "mkdocs.yml").read_text() == files["mkdocs.yml"]
     assert (docs_site / "overrides" / "home.html").read_text() == files["overrides/home.html"]
     assert (docs_site / "overrides" / "partials" / "lb-site-footer.html").is_file()
+    assert (docs_site / "content" / "lb" / "help.css").is_file()
     nav = (docs_site / "nav" / "root.nav.yml").read_text()
     assert "faq.md" not in nav and "Help home: index.md" in nav
     assert "      - videos/quick-tips.md\n" in nav
@@ -325,17 +357,17 @@ def test_search_index_waits_until_search_opens() -> None:
     files = overlay_files(get_settings())
     main = files["overrides/main.html"]
     version = hashlib.sha256(SEARCH_JS.read_bytes()).hexdigest()[:12]
-    held = main.index(f'<script src="/static/js/help-search.js?v={version}"></script>')
+    held = main.index(f"<script src=\"{{{{ 'lb/help-search.js' | url }}}}?v={version}\"></script>")
     assert main.index("{% block scripts %}") < held < main.index("{{ super() }}", held)
     assert "search_index" in SEARCH_JS.read_text("utf-8")
     # The best matches it lists come from the script before it.
-    assert main.index("help-find.js?v=") < held
+    assert main.index("'lb/help-find.js'") < held
 
 
 def test_help_pages_close_the_site_menus_too() -> None:
     main = overlay_files(get_settings())["overrides/main.html"]
     version = hashlib.sha256(MENU_JS.read_bytes()).hexdigest()[:12]
-    assert f'<script src="/static/js/site-menu.js?v={version}" defer></script>' in main
+    assert f"<script src=\"{{{{ 'lb/site-menu.js' | url }}}}?v={version}\" defer></script>" in main
 
 
 def test_help_search_window_has_a_name() -> None:
