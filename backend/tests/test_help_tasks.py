@@ -20,6 +20,7 @@ from app.help_theme.task_titles import (
     TITLES,
 )
 from app.help_theme.tasks import (
+    _take_videos,
     blocks,
     first_steps,
     parse_guide,
@@ -352,3 +353,27 @@ def test_named_sections_are_in_known_guides() -> None:
     assert not NOT_TASKS & {*TITLES, *ALSO_TASKS}
     folders = [slug for slug, _, _ in GUIDES.values()]
     assert len(folders) == len(set(folders))
+
+
+def test_a_short_in_a_section_is_a_vertical_player() -> None:
+    text = "> **Short:** [RSVP in 30 Seconds](https://www.youtube.com/shorts/_zK4iIi1I0Y)\n\n1. Go."
+    body, videos = _take_videos(text)
+    assert body == "1. Go."
+    assert [video.line for video in videos] == ["!youtube-short _zK4iIi1I0Y RSVP in 30 Seconds"]
+
+
+def test_a_short_follows_the_steps_and_a_guide_video_leads(tmp_path: Path) -> None:
+    docs_site = _clone(tmp_path)
+    guide = docs_site.parent / "docs" / "training" / "14-elections.md"
+    text = guide.read_text("utf-8")
+    line = "> **Video:** [The Voting Experience](https://www.youtube.com/watch?v=rRIihPM2NQA)"
+    assert line in text
+    short = "> **Short:** [RSVP in 30 Seconds](https://www.youtube.com/shorts/_zK4iIi1I0Y)"
+    guide.write_text(text.replace(line, f"{short}\n\n{line}"), "utf-8")
+    arrange(docs_site)
+    page = (docs_site / "content/tasks/elections/cast-your-vote-in-the-app.md").read_text("utf-8")
+    assert (
+        page.index("!youtube rRIihPM2NQA")
+        < page.index('<div class="lb-steps" markdown>')
+        < page.index("!youtube-short _zK4iIi1I0Y")
+    )

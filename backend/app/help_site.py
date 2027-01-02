@@ -11,6 +11,8 @@ Layout under HELP_DIR:
     releases/<sha>-<build id>/site/   the built pages
     releases/<sha>-<build id>/csp     the Content-Security-Policy for them
     releases/<sha>-<build id>/overlay the website overlay it was built with
+    releases/<sha>-<build id>/uploads the YouTube uploads it was built with
+    releases/<sha>-<build id>/videos.json  what was done with those uploads
     current -> releases/<sha>-<build id>
 
 Every build gets a new directory, even a forced rebuild of the commit already
@@ -24,6 +26,7 @@ from __future__ import annotations
 
 import fcntl
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -36,8 +39,10 @@ from pathlib import Path
 
 from loguru import logger
 
+from app import youtube
 from app.config import Settings
 from app.help_theme import OverlayError, apply_overlay, fingerprint, overlay_files
+from app.help_videos import SCRIPT, VideoReport, link_uploads
 
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 RELEASE_RE = re.compile(r"^([0-9a-f]{40})-([0-9a-f]{16})$")
@@ -62,6 +67,9 @@ class HelpRelease:
     # The fingerprint of the website overlay (app.help_theme) the release was
     # built with; empty for a release built before the overlay existed.
     overlay: str = ""
+    # The fingerprint of the YouTube uploads (app.youtube) it was built with;
+    # empty when there were none.
+    uploads: str = ""
 
 
 def _root(settings: Settings) -> Path:
@@ -80,13 +88,26 @@ def current_release(settings: Settings) -> HelpRelease | None:
     if not match or not site.is_dir() or not csp_file.is_file():
         return None
     overlay_file = target / "overlay"
+    uploads_file = target / "uploads"
     return HelpRelease(
         sha=match.group(1),
         name=target.name,
         site=site,
         csp=csp_file.read_text("utf-8").strip(),
         overlay=overlay_file.read_text("utf-8").strip() if overlay_file.is_file() else "",
+        uploads=uploads_file.read_text("utf-8").strip() if uploads_file.is_file() else "",
     )
+
+
+def video_report(settings: Settings) -> VideoReport | None:
+    """What the build being served did with the channel's uploads."""
+    release = current_release(settings)
+    if release is None:
+        return None
+    try:
+        return VideoReport(**json.loads((release.site.parent / "videos.json").read_text("utf-8")))
+    except (OSError, ValueError, TypeError):
+        return None
 
 
 def resolve_file(release: HelpRelease, url_path: str) -> tuple[Path | None, bool]:
@@ -262,9 +283,12 @@ def _build_locked(settings: Settings, *, force: bool) -> str | None:
 
     overlay = overlay_files(settings)
     overlay_id = fingerprint(overlay)
+    uploads = youtube.saved_uploads(settings)
+    uploads_id = youtube.fingerprint(uploads)
     sha = remote_head(settings, env)
     current = current_release(settings)
-    if current and current.sha == sha and current.overlay == overlay_id and not force:
+    built = (current.sha, current.overlay, current.uploads) if current else None
+    if built == (sha, overlay_id, uploads_id) and not force:
         logger.info("help build: already at {}", sha[:12])
         return None
 
@@ -291,6 +315,16 @@ def _build_locked(settings: Settings, *, force: bool) -> str | None:
         if not requirements.is_file() or not build_script.is_file():
             raise HelpBuildError("source repository has no docs-site build")
         venv = _ensure_venv(root, requirements, env, timeout)
+        report = link_uploads(
+            repo,
+            uploads,
+            place=lambda: _run(
+                [sys.executable, str(repo / SCRIPT)], cwd=repo, env=env, timeout=timeout
+            ),
+            undo=lambda: _run(
+                ["git", "checkout", "--quiet", "--", "."], cwd=repo, env=env, timeout=timeout
+            ),
+        )
         try:
             apply_overlay(repo / "docs-site", overlay)
         except (OverlayError, OSError) as exc:
@@ -317,6 +351,9 @@ def _build_locked(settings: Settings, *, force: bool) -> str | None:
         shutil.move(str(built_site), str(staging / "site"))
         (staging / "csp").write_text(match.group(1), "utf-8")
         (staging / "overlay").write_text(overlay_id, "utf-8")
+        (staging / "uploads").write_text(uploads_id, "utf-8")
+        if report:
+            (staging / "videos.json").write_text(report.to_json(), "utf-8")
         os.replace(staging, release)
 
     _switch_current(root, name)

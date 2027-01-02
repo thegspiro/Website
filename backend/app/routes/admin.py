@@ -28,6 +28,7 @@ from app.admin_auth import (
 from app.admin_nav import admin_nav
 from app.config import Settings, get_settings
 from app.db import get_session
+from app.help_site import video_report
 from app.mail import outbox_status, reading_enabled
 from app.mailbox import READ_JOB
 from app.models import (
@@ -46,7 +47,8 @@ from app.security import (
 )
 from app.support import PRIORITY_LABELS, hours_text, support_overview
 from app.web import render
-from app.worker import celery_app
+from app.worker import VIDEOS_JOB, celery_app
+from app.youtube import enabled as youtube_enabled
 
 router = APIRouter(prefix="/admin", dependencies=[Depends(admin_nav)])
 
@@ -308,6 +310,9 @@ async def dashboard(
     reading_on = reading_enabled(settings)
     reading = next((j for j in jobs if j.job == READ_JOB), None)
     jobs = [j for j in jobs if j.job != READ_JOB]
+    videos_on = youtube_enabled(settings)
+    if not videos_on:
+        jobs = [j for j in jobs if j.job != VIDEOS_JOB]
     mail = await outbox_status(session, settings)
     system_ok, system_text = _system_status(mail, reading if reading_on else None, jobs)
     return render(
@@ -319,6 +324,7 @@ async def dashboard(
             "next_up": await next_up(session, now, user.id),
             "support": await support_overview(session, now),
             "jobs": jobs,
+            "videos": video_report(settings) if videos_on else None,
             "reading_on": reading_on,
             "reading": reading,
             "mail": mail,
@@ -341,6 +347,7 @@ async def trigger_sync(
     admin_session, user = auth
     await check_csrf(request, admin_session)
     celery_app.send_task("app.worker.sync_content_task")
+    celery_app.send_task("app.worker.check_videos_task", kwargs={"force": True})
     celery_app.send_task("app.worker.build_help_task")
     await audit(session, request, settings, "sync_requested", user.id)
     await session.commit()

@@ -1,5 +1,5 @@
-"""Background jobs: content refresh from GitHub, the /help build, email and
-ticket follow-up.
+"""Background jobs: content refresh from GitHub, the /help build, the daily look
+for new YouTube videos, email and ticket follow-up.
 
 Run with `celery -A app.worker worker --beat --concurrency 1`. One process is
 enough for this site; --beat in the same process keeps it to one container.
@@ -9,10 +9,12 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime
 from typing import TypeVar
 
 import httpx
 from celery import Celery
+from celery.schedules import crontab
 from celery.signals import worker_ready
 from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
@@ -24,10 +26,15 @@ from app.help_site import HelpBuildError, build_help, current_release
 from app.mail import mail_enabled, reading_enabled, send_pending
 from app.mailbox import READ_EVERY_SECONDS, read_mailbox
 from app.ticket_followup import FollowUpRun, follow_up_tickets, followup_enabled
+from app.youtube import YouTubeError, check_youtube
+from app.youtube import due as youtube_due
+from app.youtube import enabled as youtube_enabled
 
 T = TypeVar("T")
 
 _settings = get_settings()
+
+VIDEOS_JOB = "youtube"  # its row in sync_state
 
 celery_app = Celery("logbook_website", broker=_settings.redis_url)
 celery_app.conf.update(
@@ -58,6 +65,12 @@ celery_app.conf.update(
         "build-help": {
             "task": "app.worker.build_help_task",
             "schedule": _settings.content_sync_minutes * 60,
+        },
+        # On the hour; app.youtube.due() lets one good check a day through, at
+        # YOUTUBE_CHECK_HOUR, and retries one that failed.
+        "check-videos": {
+            "task": "app.worker.check_videos_task",
+            "schedule": crontab(minute=0),
         },
     },
 )
@@ -101,6 +114,41 @@ async def run_help_build(force: bool = False) -> str | None:
 
     await _with_session(ok)
     return sha
+
+
+async def run_video_check() -> int:
+    """Save the channel's list of videos. The next /help build uses it."""
+    try:
+        uploads = await asyncio.to_thread(check_youtube, _settings, datetime.now(UTC))
+    except (YouTubeError, OSError) as exc:
+        message = str(exc)
+        logger.error("youtube check failed: {}", message)
+
+        async def failed(session: AsyncSession) -> None:
+            await record_job(session, VIDEOS_JOB, sha=None, error=message)
+
+        await _with_session(failed)
+        raise
+
+    async def ok(session: AsyncSession) -> None:
+        await record_job(session, VIDEOS_JOB, sha=None, error=None)
+
+    await _with_session(ok)
+    return len(uploads)
+
+
+@celery_app.task(name="app.worker.check_videos_task")
+def check_videos_task(force: bool = False) -> None:
+    if not youtube_enabled(_settings):
+        return
+    if not force and not youtube_due(_settings, datetime.now(UTC)):
+        return
+    try:
+        asyncio.run(run_video_check())
+    except (YouTubeError, OSError):
+        # Already logged and recorded; the next hour tries again.
+        return
+    build_help_task.delay()
 
 
 @celery_app.task(name="app.worker.sync_content_task")
@@ -164,4 +212,5 @@ def _run_on_start(**_: object) -> None:
     # Beat waits a full interval before its first run; a fresh install should
     # not wait an hour for its content and /help.
     sync_content_task.delay()
+    check_videos_task.delay()
     build_help_task.delay()
