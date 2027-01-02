@@ -78,6 +78,12 @@ class Playlist:
         return [video for page in self.pages for video in page.videos]
 
 
+def upload_id(value: str) -> str:
+    """The YouTube id in a row of the list of uploads, or ""."""
+    found = _UPLOAD_RE.search(value.strip())
+    return found.group(1) if found else ""
+
+
 def _text(value: str) -> str:
     """Plain text as Markdown that shows exactly that text."""
     return re.sub(r"[^\w\s,.'’?-]", lambda m: f"&#{ord(m.group())};", value)
@@ -92,9 +98,9 @@ def chapters(source_repo: Path) -> dict[str, int]:
     with path.open(newline="", encoding="utf-8") as handle:
         for row in csv.DictReader(handle):
             chapter = _CHAPTER_RE.match(row.get("file") or "")
-            upload = _UPLOAD_RE.search((row.get("youtube") or "").strip())
+            upload = upload_id(row.get("youtube") or "")
             if chapter and upload:
-                found[upload.group(1)] = int(chapter.group(1))
+                found[upload] = int(chapter.group(1))
     return found
 
 

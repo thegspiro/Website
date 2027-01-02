@@ -86,6 +86,19 @@
   {% endfor %}
   </tbody>
 </table>
+{% if videos %}
+<h2>New YouTube videos</h2>
+<p>{{ videos.added|length }} added to Help from your channel, besides those already listed in The Logbook.</p>
+{% for titles, problem in (
+  (videos.blocked, "cannot play in Help because embedding is off. In YouTube Studio, open Content, select them, then choose Edit, Embedding."),
+  (videos.unmatched, "left out because the title does not match one of The Logbook's videos."),
+) if titles %}
+<details>
+  <summary>{{ titles|length }} {{ problem }}</summary>
+  <ul>{% for title in titles %}<li>{{ title }}</li>{% endfor %}</ul>
+</details>
+{% endfor %}
+{% endif %}
 <form method="post" action="/admin/sync">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <button class="button secondary" type="submit">Refresh content and help now</button>

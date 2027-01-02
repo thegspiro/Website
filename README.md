@@ -48,12 +48,24 @@ A background worker checks The Logbook's repository every
   its own page, continued on further pages after 24 videos. Playlists and
   their videos are in chapter order, from the number that starts each file name in
   `video-production/youtube-links.csv`. New videos and
-  playlists need no change here. A change to the
+  playlists need no change here; see "New YouTube videos" below for how
+  uploads get here without a row in that file. A change to the
   overlay rebuilds `/help` at the next check even if the source has not
   changed. Until that build is ready, visitors see the last one. Each build
   carries its own copy of its stylesheet and scripts (`/help/lb/`), so the
   last one keeps its look while the new one is being made.
 
+- **New YouTube videos**: once a day, at `YOUTUBE_CHECK_HOUR` in
+  `YOUTUBE_CHECK_TIMEZONE` (5 AM Eastern by default), the worker reads the
+  channel's videos and public playlists from the YouTube Data API
+  (`backend/app/youtube.py`) and keeps the list in the help volume. The help
+  build adds the uploads that `youtube-links.csv` does not have to its own
+  clone, matched by title, and runs The Logbook's `place_videos.py` there, so
+  they appear on the Videos pages and in the guides. A row in the file always
+  wins. An upload whose title matches no video, or that YouTube will not play
+  on other sites, is left out and listed on the admin dashboard. If YouTube
+  cannot be reached, the last list stays in use and the check runs again at
+  the next hour. Off until `YOUTUBE_API_KEY` is set.
 - **Help library**: the training guides, the wiki and the reference pages
   explain the same things in different places, so before the build
   `backend/app/help_theme/library.py` brings them together. Nothing changes in
@@ -598,10 +610,24 @@ down since.
 ```sh
 docker compose exec api python -m app.cli sync-content        # refresh content now
 docker compose exec worker python -m app.cli build-help --force   # rebuild /help now
+docker compose exec worker python -m app.cli check-videos     # look for new YouTube videos now
 docker compose exec api python -m app.cli disable-admin you@example.com
 ```
 
 The admin page also has a "Refresh content and help now" button.
+
+### New YouTube videos
+
+1. In the [Google Cloud console](https://console.cloud.google.com/), create or
+   pick a project, then enable
+   [YouTube Data API v3](https://console.cloud.google.com/apis/library/youtube.googleapis.com).
+2. Under [Credentials](https://console.cloud.google.com/apis/credentials),
+   create an API key. Restrict it to YouTube Data API v3.
+3. Set `YOUTUBE_API_KEY` in `.env` and run `docker compose up -d`. The first
+   check runs when the worker starts.
+
+To turn it off, empty `YOUTUBE_API_KEY` and run `docker compose up -d` again;
+the next help build drops the videos it had added.
 
 ## Configuration
 

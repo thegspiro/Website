@@ -79,7 +79,8 @@ _ATTRIBUTES_RE = re.compile(r"\s*\{[^{}]*\}$")
 _COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
 _IMAGE_RE = re.compile(r"^!\[")
 _VIDEO_RE = re.compile(
-    r"^>\s*\*\*Video:\*\*\s*\[([^\]]+)\]\(https://(?:www\.)?(?:youtube\.com/(?:watch\?v=|(shorts)/)"
+    r"^>\s*\*\*(?:Video|Short):\*\*\s*\[([^\]]+)\]"
+    r"\(https://(?:www\.)?(?:youtube\.com/(?:watch\?v=|(shorts)/)"
     r"|youtu\.be/)([A-Za-z0-9_-]{11})[^)]*\)\s*$"
 )
 _INLINE_CODE_RE = re.compile(r"(`+)(?:.+?)\1", re.DOTALL)
@@ -645,8 +646,10 @@ def task_page(task: Task, links: Links) -> str:
     # A short first paragraph says what the task is for, so it always shows.
     lead = intro[:1] if not steps or _words(intro[:1]) <= LEAD_WORDS else []
     out += lead
-    if videos:
-        out.append(videos[0].line)
+    # A Short's tall player would push the steps off the screen, so those follow.
+    first = next((video for video in videos if not video.short), None)
+    if first:
+        out.append(first.line)
     # So does a short line just before the steps, which often says where to go.
     before = intro[len(lead) :]
     last = before[-1:] if _words(before[-1:]) <= LAST_WORDS else []
@@ -674,7 +677,7 @@ def task_page(task: Task, links: Links) -> str:
             more += [f"## {name} {{ #{child.anchor} }}", *body]
     out += _more(more)
     out += what_ifs
-    out += [video.line for video in videos[1:]]
+    out += [video.line for video in videos if video is not first]
 
     out.append("## Related")
     out.append(

@@ -13,6 +13,7 @@ import ipaddress
 import re
 from functools import lru_cache
 from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -91,6 +92,17 @@ class Settings(BaseSettings):
     github_token: str = ""
     github_api_url: str = "https://api.github.com"
     content_sync_minutes: int = Field(default=60, ge=5, le=1440)
+
+    # New videos on The Logbook's YouTube channel, added to /help once a day.
+    # Off until YOUTUBE_API_KEY is set: a Google API key that may use only the
+    # YouTube Data API v3.
+    youtube_api_key: str = ""
+    youtube_channel_id: str = Field(
+        default="UCMNJacGMXHzFb0J211eKjAA", pattern=r"^UC[A-Za-z0-9_-]{22}$"
+    )
+    youtube_check_hour: int = Field(default=5, ge=0, le=23)
+    youtube_check_timezone: str = "America/New_York"
+
     # Terms and Privacy pages; also need every [FILL-IN] field replaced.
     legal_pages_enabled: bool = False
 
@@ -132,6 +144,23 @@ class Settings(BaseSettings):
     # /.well-known/security.txt (RFC 9116): an email address or an https://
     # page. Empty means the file is not served.
     security_contact: str = ""
+
+    @field_validator("youtube_api_key")
+    @classmethod
+    def _header_safe_key(cls, value: str) -> str:
+        value = value.strip()
+        if value and not re.fullmatch(r"[A-Za-z0-9_.-]+", value):
+            raise ValueError("must be a Google API key: letters, digits, '-', '_' and '.' only")
+        return value
+
+    @field_validator("youtube_check_timezone")
+    @classmethod
+    def _known_timezone(cls, value: str) -> str:
+        try:
+            ZoneInfo(value)
+        except (ZoneInfoNotFoundError, ValueError, OSError) as exc:
+            raise ValueError("must be a time zone name, such as America/New_York") from exc
+        return value
 
     @field_validator("security_contact")
     @classmethod

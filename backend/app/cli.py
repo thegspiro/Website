@@ -6,6 +6,8 @@
     python -m app.cli disable-admin EMAIL    stop an admin signing in
     python -m app.cli sync-content           refresh content from GitHub now
     python -m app.cli build-help [--force]   rebuild /help now
+    python -m app.cli check-videos           look for new YouTube videos now
+                                             and rebuild /help if there are any
 
 Run inside the api container, e.g.
     docker compose exec api python -m app.cli create-admin you@example.com
@@ -27,7 +29,8 @@ from app.config import get_settings
 from app.db import dispose_engine, get_sessionmaker
 from app.models import AdminPasskey, AdminSession, AdminUser
 from app.security import MIN_PASSWORD_LENGTH, encrypt_secret, hash_password
-from app.worker import run_content_sync, run_help_build
+from app.worker import run_content_sync, run_help_build, run_video_check
+from app.youtube import enabled as youtube_enabled
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
@@ -114,6 +117,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("sync-content")
     p_help = sub.add_parser("build-help")
     p_help.add_argument("--force", action="store_true")
+    sub.add_parser("check-videos")
     args = parser.parse_args(argv)
 
     async def run() -> None:
@@ -126,6 +130,12 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"Content synced at {(await run_content_sync())[:12]}")
             elif args.command == "build-help":
                 sha = await run_help_build(force=args.force)
+                print(f"Help built at {sha[:12]}" if sha else "Help already up to date")
+            elif args.command == "check-videos":
+                if not youtube_enabled(get_settings()):
+                    raise SystemExit("YOUTUBE_API_KEY is not set.")
+                print(f"{await run_video_check()} videos on YouTube")
+                sha = await run_help_build()
                 print(f"Help built at {sha[:12]}" if sha else "Help already up to date")
         finally:
             await dispose_engine()
